@@ -138,6 +138,9 @@ def build(cast, f, out, atlas=4096):
         """how a part hangs: -> fn(points, root sway, tip sway). Nothing moves at the root, and the curve leaves it with no kink. `roots`: a pair (earrings), each side from its own."""
         roots = np.array(spec.get("roots") or [spec["root"]], float) * [W_, H_]; ys, xs = np.nonzero(a[::4, ::4, 3] > 60); pts = np.c_[xs * 4 * box[2] + box[0], ys * 4 * box[2] + box[1]]; amp = np.radians(spec.get("amount", 9)); pin = spec.get("pin", .06); near = lambda P: np.argmin([np.hypot(*(P - r).T) for r in roots], 0)
         w = near(pts); Ls = np.array([max(float(np.percentile(np.hypot(*(pts[w == i] - r).T), 98)) if (w == i).any() else 1.0, 1.0) for i, r in enumerate(roots)])
+        if len(roots) == 2 and not spec.get("rigid"):                                      # two halves of one thing (long hair): each swings from its own root, and behind the head the one passes into the other
+            one = [swing(a, box, {**{k_: v_ for k_, v_ in spec.items() if k_ != "roots"}, "root": list(r / [W_, H_])}, names) for r in roots]; mid = roots[:, 0].mean(); o_ = 1 if roots[1, 0] > roots[0, 0] else -1
+            return lambda V, s, t: (lambda h: one[0](V, s, t) * (1 - h) + one[1](V, s, t * .8) * h)(ss(-.4 * R, .4 * R, o_ * (V[:, 0] - mid))[:, None])
         def go(V, s, t):
             i = near(V); root, L = roots[i], Ls[i]; d = V - root; q = np.clip((np.hypot(d[:, 0], d[:, 1]) / L - pin) / (1 - pin), 0, 1.15); an = -(s * amp * (q ** .8 if not spec.get("rigid") else np.ones(len(V))) + t * amp * .9 * np.clip((q - .35) / .65, 0, 1.2) ** 1.6 * (0 if spec.get("rigid") else 1)); c, n = np.cos(an), np.sin(an); return root + np.stack([d[:, 0] * c - d[:, 1] * n, d[:, 0] * n + d[:, 1] * c], 1)
         return go
@@ -188,9 +191,14 @@ def build(cast, f, out, atlas=4096):
                 def hook(p, g, rt=rt): d = H.turn(rt, "face", p["ParamAngleX"], p["ParamAngleY"]) - rt; return g + d[np.argmin([np.abs(g[:, 0] - r[0]) for r in rt], 0)]
                 m.warp(T_, "Skull", _rect(a, box, .3), 8, 15, XY, hook)
             else: T_ = top if pt.get("on") == "body" else turn(depth, _rect(a, box, .15), (12, 12), f"Turn{id}")
-            if (sp := pt.get("swing")):
+            sp = pt.get("swing") or (dict(roots=[[(cx - .6 * R) / W_, H.eye / H_], [(cx + .6 * R) / W_, H.eye / H_]], amount=5, length=14, pin=.12) if k == "hair_long" else None)
+            if sp:
                 n1, n2 = f"ParamSwing{id}", f"ParamSwing{id}Tip"; P(n1, -1, 1); P(n2, -1, 1); go = swing(a, box, sp, None); ln = float(sp.get("length", 10))
-                fn = lambda p, V, go=go, n1=n1, n2=n2: go(V, p[n1], p[n2]); ax = {n1: (-1, 0, 1), n2: (-1, 0, 1)}; phys.append((id, HAIR, [(n1, 1, 1.0), (n2, 2, 1.0)], [(0, 0, 1, 1, 1, 0), (0, ln, .92, .85, 1.2, ln), (0, 2 * ln, .9, .8, 1.1, ln)]))
+                fn = lambda p, V, go=go, n1=n1, n2=n2: go(V, p[n1], p[n2]); ax = {n1: (-1, 0, 1), n2: (-1, 0, 1)}; drive = HAIR
+                if sp.get("rigid") and depth == EAR:                                       # an earring hangs down, whatever the head does: gravity is in the mesh, physics only adds the swing
+                    rr = np.array(sp.get("roots") or [sp["root"]], float) * [W_, H_]; drive = [("ParamAngleX", 60, "X"), ("ParamAngleZ", 45, "X"), ("ParamBodyAngleX", 40, "X")]; ax["ParamAngleZ"] = (-30, 0, 30); f0 = fn
+                    def fn(p, V, f0=f0, rr=rr): q = f0(p, V); c = rr[np.argmin([np.hypot(*(V - r).T) for r in rr], 0)]; w = -np.radians(.85 * ROLL * p["ParamAngleZ"] / 30); d = q - c; return c + np.c_[d[:, 0] * np.cos(w) - d[:, 1] * np.sin(w), d[:, 0] * np.sin(w) + d[:, 1] * np.cos(w)]
+                phys.append((id, drive, [(n1, 1, 1.0), (n2, 2, 1.0)], [(0, 0, 1, 1, 1, 0), (0, ln, .92, .85, 1.2, ln), (0, 2 * ln, .9, .8, 1.1, ln)]))
             else: fn, ax = (lambda p, V: V), {}
             add(id, a, box, T_, 18 if t else 40, ax, fn)
         if k == cast.order[max(cast.order.index(x) for x in FEATURES if x in cast.order)] and f.get("mouth"): _mouth(f, H, m, Mouth(f, o.get("mouth", "plain")), turn("face", face_rect, (18, 18), "TurnFace"), cast.run)

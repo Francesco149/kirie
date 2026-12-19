@@ -66,6 +66,9 @@ def _copy(run, d):
     shutil.copytree(run / "cels", d / "cels", ignore=shutil.ignore_patterns(".final")); return Cast(d)      # the finished ones are made again, by the code under test
 
 
+def _num(v): return float(max(v)) if isinstance(v, (list, tuple)) and v else float(v) if isinstance(v, (int, float)) else 0.0
+
+
 def _one(job):
     run, kind, i = job; fn, want = (CELS if kind == "cel" else RIGS)[i]
     with tempfile.TemporaryDirectory() as t:
@@ -76,12 +79,13 @@ def _one(job):
             except BaseException: f = None                                              # noqa: BLE001
             gates.check_cels(c, R, f)
         else: fn(); rig.build(c, f0, c.run / "model"); gates_model.check_model(c, f0, R)
-        return fn.__name__, want, [(r["gate"], r["part"]) for r in R.bad()]
+        return fn.__name__, want, [(r["gate"], r["part"], _num(r["value"])) for r in R.bad()]
 
 
 def run(cast, workers=5):
-    base = gates.Report(); f = face.measure(cast); C = gates.check_cels(cast, base, f); gates_model.check_model(cast, f, base, C); healthy = {(r["gate"], r["part"]) for r in base.bad()}; jobs = [(str(cast.run), "cel", i) for i in range(len(CELS))] + [(str(cast.run), "rig", i) for i in range(len(RIGS))]; out = []
+    base = gates.Report(); f = face.measure(cast); C = gates.check_cels(cast, base, f); gates_model.check_model(cast, f, base, C); healthy = {(r["gate"], r["part"]): _num(r["value"]) for r in base.bad()}; jobs = [(str(cast.run), "cel", i) for i in range(len(CELS))] + [(str(cast.run), "rig", i) for i in range(len(RIGS))]; out = []
     with ProcessPoolExecutor(workers) as ex:
         for name, want, bad in ex.map(_one, jobs):
-            new = [b for b in bad if b not in healthy]; hit = sorted({g for g, _ in new if g in want}); out.append(dict(fault=name, meant=list(want), caught_by=hit, also=sorted({g for g, _ in new} - set(want)), ok=bool(hit))); print(f"  {'caught' if hit else 'MISSED'}  {name:13} by {', '.join(hit) or '-':18} (meant: {', '.join(want)}; also: {', '.join(out[-1]['also']) or '-'})", flush=True)
+            new = [(g, k) for g, k, v in bad if (g, k) not in healthy or v > 1.4 * healthy[g, k]];      # or fails far worse than it did
+            hit = sorted({g for g, _ in new if g in want}); out.append(dict(fault=name, meant=list(want), caught_by=hit, also=sorted({g for g, _ in new} - set(want)), ok=bool(hit))); print(f"  {'caught' if hit else 'MISSED'}  {name:13} by {', '.join(hit) or '-':18} (meant: {', '.join(want)}; also: {', '.join(out[-1]['also']) or '-'})", flush=True)
     n = sum(o["ok"] for o in out); (cast.run / "sabotage.json").write_text(json.dumps(dict(healthy_failures=sorted(healthy), faults=out), indent=1)); print(f"  {n}/{len(out)} faults caught; on the healthy character {len(healthy)} gates fail"); return n == len(out)
