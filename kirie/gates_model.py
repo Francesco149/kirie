@@ -14,7 +14,7 @@ A = "ParamAngle"; B = "ParamBodyAngle"
 
 class Window:
     """a Shot seen through the window of one sheet of a whole figure: its pixels, its size"""
-    def __init__(self, S, at, px, size): self.S, self.at_, self.px = S, np.array(at, float), px; self.W, self.H = size; self.ids, self.T, self.n, self.j = S.ids, S.T, S.n, S.j
+    def __init__(self, S, at, px, size, sheets=()): self.sheets = set(sheets); self.S, self.at_, self.px = S, np.array(at, float), px; self.W, self.H = size; self.ids, self.T, self.n, self.j = S.ids, S.T, S.n, S.j
     def points(self, k, id): return (self.S.points(k, id) - self.at_) / self.px
     def layers(self, k, box=None, width=700, **o): return self.S.layers(k, (self.at_[0], self.at_[1], self.at_[0] + self.W * self.px, self.at_[1] + self.H * self.px), width, **o)
 
@@ -62,7 +62,7 @@ def check_model(cast, f, R, C=None, width=640):
     _motion(cast, S, PS, C, parts, R, width, inner)
     if info.get("sheets"):                                                                 # the rest of a whole figure, sheet by sheet, in poses of its own
         Q = body_poses(params); F = Shot(m3, Q)
-        for c in cast.sheets(): s = json.loads((c.run / "sheet.json").read_text()); _motion(c, Window(F, s["at"], s["px"], s["size"]), Q, Cels(c), {i: q for i, (sh, q) in info["sheets"].items() if sh == c.sheet}, R, width, only=True)
+        for c in cast.sheets(): s = json.loads((c.run / "sheet.json").read_text()); _motion(c, Window(F, s["at"], s["px"], s["size"], info["sheets"]), Q, Cels(c), {i: q for i, (sh, q) in info["sheets"].items() if sh == c.sheet}, R, width, only=True)
     _rest(cast, S, f, R); _turn(S, PS, f, R, W and width / W); _travel(cast, S, PS, f, R, parts); _eyes(m3, f, R); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
     n = sum(S.j["verts"]); lim = (LIM["verts"], LIM["moc_mb"]) if not info.get("sheets") else (1.4 * LIM["verts"], 2 * LIM["moc_mb"]); R.add("size", "moc3", [n, round(st_, 1)], list(lim), n <= lim[0] and st_ <= lim[1]); return S
 
@@ -101,6 +101,12 @@ def _motion(cast, S, PS, C, parts, R, width, inner=None, only=False):
                         hi, lo = float(np.percentile(s1[t], 99)), float(np.percentile(np.abs(s2[t]), 1)); w = max(hi / LIM["stretch"], LIM["squash"] / max(lo, 1e-3))
                         if w > st.get(id, (0,))[0]: st[id] = (w, k, round(hi, 2), round(lo, 2))
             over *= 1 - a[..., 3]
+    if only:                                                                               # at rest the meshes of a sheet are its cels, nothing moved
+        a = C.stack(); L = dict(S.layers(0, None, width)); c = np.empty((h, width, 3), np.float32); c[:] = C.bg
+        for id, l in S.layers(0, None, width):
+            if id in (S.sheets if cast.sheet == "body" else parts): c = l[..., :3] * 255 + c * (1 - l[..., 3:])
+        for g in C.guests[1]: g = cv2.resize(g, (width, h), interpolation=cv2.INTER_AREA); c = g[..., :3] + c * (1 - g[..., 3:] / 255)
+        d = nd.binary_opening(nd.uniform_filter(np.abs(cv2.resize(a, (width, h), interpolation=cv2.INTER_AREA) - c).max(-1), 3) > 58, iterations=1); d[:int(.06 * h) if cast.sheet == "body" else 0] = False; v = 1e4 * d.sum() / d.size; R.add("rest", cast.sheet, round(v, 1), LIM["rest_total"], v <= LIM["rest_total"], [pct(_b(d), (width, h))] if v > LIM["rest_total"] else [], note="the model at rest against this sheet's cels")
     seam = {}                                                                              # two meshes over one drawing: where they share a point at rest they share it in every pose
     for q in {v for v in parts.values()}:
         for i, j in itertools.combinations([i for i in ids if parts.get(i) == q], 2):
@@ -122,6 +128,11 @@ def _b(z): ys, xs = np.nonzero(z); return (xs.min(), ys.min(), xs.max() + 1, ys.
 def _rest(cast, S, f, R):
     """the finished model at rest is the master: all of it, and by itself the mouth, which no cel gate sees (code draws it)"""
     M = np.asarray(Image.open(cast.master).convert("RGB")); w = S.W // 3; m = cv2.resize(M, (w, S.H // 3), interpolation=cv2.INTER_AREA).astype(int); a = cv2.resize(S.draw(0, None, w, bg=tuple(int(v) for v in np.median(m[:20].reshape(-1, 3), 0))), (w, S.H // 3)).astype(int); D = np.abs(a - m).max(-1); z = nd.binary_opening(nd.uniform_filter(D.astype(np.float32), 3) > 58, iterations=1); h = f["head"]; yy, xx = np.mgrid[:m.shape[0], :w] * 3; z &= ~((np.abs(xx - h["cx"]) < .9 * h["R"]) & (yy > h["chin"] - .5 * h["R"]) & (yy < h["chin"] + .45 * h["R"]) & (m.mean(-1) < a.mean(-1) - 20))      # the master's own shadow under the chin is not wanted: the rig throws one that moves
+    info = json.loads((cast.run / "model/parts.json").read_text()); far = info.get("sheets") or {}
+    if far:                                                                                # a whole figure's body is drawn anew on its own sheet and measured there: here only what lies on it, the head and the hair
+        top = np.zeros(z.shape, bool)
+        for id, a_ in S.layers(0, None, w): al = cv2.resize(a_[..., 3], (w, S.H // 3)) > .5; top = (top & ~al) if id in far else (top | al)
+        z &= nd.binary_erosion(top, iterations=2)
     v = 1e4 * z.sum() / z.size; R.add("rest", "model", round(v, 1), LIM["rest_total"], v <= LIM["rest_total"], [pct(_b(z), (z.shape[1], z.shape[0]))] if v > LIM["rest_total"] else [], note="the model at rest against the master, hundredths of a percent of the canvas")
     if f.get("mouth"):
         L = np.array(f["mouth"]["line"]) / 3; hw = np.ptp(L[:, 0]) / 2; y0, y1, x0, x1 = int(L[:, 1].min() - .55 * hw), int(L[:, 1].max() + .6 * hw), int(L[:, 0].min() - .15 * hw), int(L[:, 0].max() + .15 * hw); d = nd.uniform_filter(D[y0:y1, x0:x1].astype(np.float32), 3); v = float((d > 40).mean()); R.add("rest", "mouth", round(v, 3), LIM["rest_mouth"], v <= LIM["rest_mouth"], [pct((x0, y0, x1, y1), (w, S.H // 3))] if v > LIM["rest_mouth"] else [], note="the closed mouth does not look like the master's" if v > LIM["rest_mouth"] else "")

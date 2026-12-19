@@ -32,7 +32,9 @@ def scaled(a, box, scale):
 
 def _limb(q, far, B, m, add, P, phys, S, size):
     """one part of a whole figure besides the torso: the legs, an arm, a skirt, something that hangs from a belt"""
-    c, box = far[q]; a, box = scaled(cel(c, q), box, S); pt = c.parts[q]; id = "".join(w.title() for w in q.split("_")); sp = pt.get("swing"); W_, H_ = size; R = B.R; shift = lambda q_: (lambda p, V: V)
+    c, box = far[q]; over = c.parts[q].get("derived")
+    if over: c.rigged[over](q); return                                                     # a piece of another cel that lies further forward: the same movement
+    a, box = scaled(cel(c, q), box, S); pt = c.parts[q]; id = "".join(w.title() for w in q.split("_")); sp = pt.get("swing"); W_, H_ = size; R = B.R; shift = lambda q_: (lambda p, V: V)
     if q in ("arm_r", "arm_l"):
         A = Arm(a[..., 3], box, -1 if q == "arm_r" else 1, B.cx, {k: np.array(v) * [W_, H_] for k, v in pt.get("joints", {}).items()}); s = q[-1].upper(); far_ = float(pt.get("reach", 1.0)); X = dict(ParamBodyAngleX=(-10, 0, 10), ParamBodyAngleY=(-10, 0, 10), ParamBodyAngleZ=(-10, 0, 10), ParamBreath=(0, 1))
         for k, r in ((f"ParamArm{s}A", 30), (f"ParamArm{s}B", 30), (f"ParamHand{s}", 10)): P(k, -r, r)      # the names of Live2D's standard list; + spreads the arm
@@ -40,7 +42,7 @@ def _limb(q, far, B, m, add, P, phys, S, size):
         m.warp(f"Carry{s}", None, _rect(a, box, .25), 12, 6, X, lambda p, g: A.carry(g, B, p["ParamBodyAngleX"], p["ParamBodyAngleY"], p["ParamBodyAngleZ"], p["ParamBreath"]))
         m.rotation(f"Shoulder{s}", f"Carry{s}", A.S, {f"ParamArm{s}A": (-30, 0, 30), "ParamSwingArms": (-1, 0, 1)}, lambda p: -A.side * (26 if p[f"ParamArm{s}A"] > 0 else 5) * far_ * p[f"ParamArm{s}A"] / 30 - 4 * p["ParamSwingArms"])
         def fn(p, V): e, h, t = p[f"ParamArm{s}B"] / 30, p[f"ParamHand{s}"] / 10, p["ParamSwingArmsTip"] * A.side; return A.bend(V, (42 if e > 0 else 10) * e + 5 * t, 16 * h + 4 * t)
-        add(id, a, box, f"Shoulder{s}", 50, {f"ParamArm{s}B": (-30, 0, 15, 30), f"ParamHand{s}": (-10, 0, 10), "ParamSwingArmsTip": (-1, 0, 1)}, fn); return A
+        add(id, a, box, f"Shoulder{s}", 50, {f"ParamArm{s}B": (-30, 0, 15, 30), f"ParamHand{s}": (-10, 0, 10), "ParamSwingArmsTip": (-1, 0, 1)}, fn); c.rigged = {**getattr(c, "rigged", {}), q: lambda o_: add(id + "Over", *scaled(cel(c, o_), far[o_][1], S), f"Shoulder{s}", 50, {f"ParamArm{s}B": (-30, 0, 15, 30), f"ParamHand{s}": (-10, 0, 10), "ParamSwingArmsTip": (-1, 0, 1)}, fn)}; return A
     if not sp: add(id, a, box, "Breath", 80, {}, lambda p, V: V); return
     n1, n2 = f"ParamSwing{id}", f"ParamSwing{id}Tip"; P(n1, -1, 1); P(n2, -1, 1); ln = float(sp.get("length", 9)); x0, y0, x1, y1 = _rect(a, box, 0); amp = np.radians(sp.get("amount", 6)); L = y1 - y0
     if sp.get("root") == "waist":                                                         # cloth that hangs from a waistband all the way round: it sways, and the side it swings to flares while the other one closes
@@ -196,6 +198,7 @@ def build(cast, f, out, atlas=4096):
             id, T_, step, ax, fn = made[pt["derived"]]; a, box = tex(k, S); add(id + "Over", a, box, T_, step, ax, fn); continue
         if k == "body":
             for q in far or ["body"]:
+                if q == "body_over": add("BodyOver", *scaled(cel(far[q][0], q), far[q][1], S), top, 56, {}, lambda p, V: V); continue
                 if q != "body": _limb(q, far, B, m, add, P, phys, S, (W_, H_)); continue
                 a, box = tex(k, S); x0, y0 = m.texture("Body", a); V, Q, T = grid(a, 56 / box[2], box)
                 up = V[T][:, :, 1].min(1) < B.nape                                         # two meshes over one picture: only the neck needs the head's angles, and where they meet nothing moves

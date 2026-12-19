@@ -42,8 +42,9 @@ class Cast:
         if self.said: order = [k for k in said if k in self.parts] + [k for k in order if k not in said]
         self.first = list(order)                                                         # as the cast file has it, before the pictures were asked
         f = self.run / "order.json"                                                      # solved from the cels (gates.solve_order); a part added since keeps its place from the cast file
-        if f.exists() and not self.said:
+        if f.exists():
             o = json.loads(f.read_text())
+            if self.said and [k for k in o if not k.endswith("_over")] != order: o = []
             for k in o:
                 if k.endswith("_over") and (self.cels / f"{k}.png").exists(): self.parts[k] = dict(derived=k[:-5], part="", hidden="", without="", **({"tile": "face"} if k[:-5] in FEATURES else {}))
             if set(o) == set(self.parts): order = o

@@ -2,13 +2,13 @@ Redraw the character in the attached picture as the master drawing for a rigged 
 
 FRAMING: portrait canvas. Upper body from the top of the hair down to the waist. The figure is centred. Leave about 8% empty space above the highest point of hair or headwear, and empty space on both sides so that no hair, ear, horn, shoulder or sleeve touches the left or right edge. The figure is cut off only by the bottom edge, straight across the waist. The head (chin to crown) is about 38% of the canvas height.
 
-POSE: seen exactly from the front, orthographic, no perspective. Head upright and not tilted, nose and chin on the vertical centre line, shoulders level and relaxed. Both arms hang straight down at the sides and leave the picture at the bottom edge; no hands, no held objects, nothing in front of the body or face.
+POSE: seen exactly from the front, orthographic, no perspective. Head upright and not tilted, nose and chin on the vertical centre line, shoulders level and relaxed. Both arms hang straight down at the sides, a little away from the body, and leave the picture at the bottom edge; no hands, no held objects, nothing in front of the body or face.
 
-FACE: both eyes open, looking straight at the viewer, iris fully drawn. Keep the character's own eye shape, lid height, lashes, brows and attitude. Mouth closed in the character's natural resting expression, drawn as a single clean line. Fringe in its own style, but the eyes are not covered by hair.
+FACE: both eyes open, looking straight at the viewer, iris fully drawn. Keep the character's own eye shape, lid height, lashes and brows, also where the two sides differ, and above all the attitude: whoever knows the picture knows at once what she is thinking. Mouth closed in the character's natural resting expression, drawn as a single clean line. Fringe in its own style, but the eyes are not covered by hair.
 
 KEEP: hairstyle, hair colours, eye colour, skin tone, marks, jewellery, headwear, glasses, clothes and their details, exactly as designed, on the same side of the body as in the picture. Asymmetric things stay asymmetric.
 
-STYLE: match the line work and colouring of the attached picture. Clean closed outlines, flat cel colours with hard-edged shadows, even front lighting. No cast shadow on the background, no glow, no texture, no gradient background.
+STYLE: the same artist draws this picture too, with the same hand. The same ink: outlines as heavy as in the attached picture, swelling and thinning, the outer contour heaviest. The same shadows: as much pure black as there, in the same large hard-edged shapes in the folds of hair and cloth, and the same single hard shadow tone on skin and colours. The same loose, irregular locks and edges. Nothing is smoothed, softened, evened out or made prettier: no gradients, no gloss, no airbrush, no mirrored halves. The light comes evenly from the front, and no shadow of the head or the chin falls on the neck: neck and collarbones are plain lit skin. No cast shadow on the background, no glow, no texture.
 
 BACKGROUND: one flat even colour, {bg}, with nothing else in it. No text, no border.
 {notes}

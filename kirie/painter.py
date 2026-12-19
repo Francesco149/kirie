@@ -123,9 +123,9 @@ class Painter:
             if not f.exists():
                 f.parent.mkdir(parents=True, exist_ok=True)
                 im = Image.open(path)
-                q = f.with_suffix(".png")
+                q = f.with_name(f"{h}.{os.getpid()}.png")                                      # (two runs may send the same picture at the same time)
                 if im.mode == "RGB" and pathlib.Path(path).stat().st_size > 3e6:      # a 15 MB picture takes 40 s to go up; nothing is lost that the model would see
-                    q = f.with_suffix(".jpg"); im.save(q, quality=96, subsampling=0)
+                    q = q.with_suffix(".jpg"); im.save(q, quality=96, subsampling=0)
                 else:
                     q.write_bytes(pathlib.Path(path).read_bytes())
                 f.write_text(self._hf("upload", "create", str(q))["id"]); q.unlink()

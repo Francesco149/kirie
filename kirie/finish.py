@@ -26,7 +26,12 @@ def _behind(cast):
 def cel(cast, k):
     """a cel as it is used (full size, master coordinates or its tile's)"""
     f = cast.cels / f"{k}.png"
-    if cast.sheet: return _cap(cast, k, rgba(f)) if k in ("arm_l", "arm_r") else rgba(f)
+    if cast.sheet:
+        if cast.parts[k].get("derived") or not _above(cast, k): return rgba(f)
+        from .cast import Cast
+        key = hashlib.sha256("".join(f"{p.name}{p.stat().st_mtime_ns}" for p in [f, *_above(cast, k)]).encode() + open(__file__, "rb").read()).hexdigest()[:16]; d = cast.cels / ".final"; o = d / f"{k}-{key}.png"
+        if not o.exists(): d.mkdir(exist_ok=True); [x.unlink(missing_ok=True) for x in d.glob(f"{k}-*.png")]; a = _cap(cast, k, rgba(f)) if k in ("arm_l", "arm_r") else rgba(f); a = _under(cast, k, a, Skull(Cast(cast.run.parent)).R / json.loads((cast.run / "sheet.json").read_text())["px"]); t = o.with_suffix(f".{id(a)}.part"); Image.fromarray(a, "RGBA").save(t, "PNG"); t.rename(o)
+        return rgba(o)
     if not (cast.cels / "head.png").exists(): return rgba(f)
     if k not in ("body", "hair_back"):
         over = [q for q in cast.order if q.endswith("_over") and (j := cast.cels / f"{q}.json").exists() and k in json.loads(j.read_text()).get("in_front_of", [])]      # only where locks really come out in front of this very part

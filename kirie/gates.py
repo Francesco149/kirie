@@ -97,7 +97,7 @@ class Cels:
 
 def solve_order(cast):
     """which extra part lies over which: the order that gives the master back. Needs no opinion, only the cels. -> runs/<name>/order.json"""
-    if getattr(cast, "said", False): return cast.order
+    if getattr(cast, "said", False): full = interleave(cast, [k for k in cast.order if not k.endswith("_over")]); (cast.run / "order.json").write_text(json.dumps(full)); cast.order = full; return full
     C = Cels(cast, 6); base = [k for k in cast.order if k in C.a]; free = [k for k in base if (k not in STANDARD or cast.sheet) and not cast.parts[k].get("new")]
     if not free: return cast.order
     for k in free:                                                                        # an order from an earlier run may still have it in front
@@ -138,7 +138,7 @@ def interleave(cast, order):
     into a cel of their own (<part>_over) that lies on top and moves with the part it came from."""
     for k in [k for k in order if k.endswith("_over")]: order.remove(k); (cast.cels / f"{k}.png").unlink(missing_ok=True); cast.parts.pop(k, None)
     cast.order = order; C = Cels(cast); out = list(order); d = {k: np.abs(C.a[k][..., :3].astype(int) - C.M).max(-1) for k in C.order}
-    for q in [q for q in C.order if q in ("hair_back", "hair_front", "body", "hair_long")]:
+    for q in [q for q in C.order if q in ("hair_back", "hair_front", "body", "hair_long", "arm_r", "arm_l")]:
         lift = np.zeros((C.H, C.W), bool); top = None; tops = []
         for k in C.order[C.order.index(q) + 1:]:
             if k in FEATURES or (k in STANDARD if q != "hair_back" else k != "body") or cast.parts[k].get("tile") or cast.parts[k].get("derived"): continue      # tips of the back hair may hang in front of a hood or a collar
