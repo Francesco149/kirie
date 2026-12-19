@@ -41,6 +41,9 @@ point with ours.
 its time: the first run missed three faults. Two were repaired by a later step before any gate saw them. The third was a real blind spot: a
 clean cut counted as "inked" because dark strands cross it.
 
+On a second character two more slipped through: one gate skipped differences that nobody had been blamed for, and one of the faults was no fault (it moved
+lid and eye white together). Run it on more than one character.
+
 Found by the gates before any person saw it, in our runs: horns stacked in the wrong order, a face tile that moved under already painted eyes,
 glasses taken for a mouth, a mouth taken for a chin, a strip of hair ending in mid-air at one head angle.
 
