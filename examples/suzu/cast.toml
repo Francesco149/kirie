@@ -24,6 +24,7 @@ over = "hair_front"
 part = "BOTH BLACK BOWS: the two big black ribbons with their loops, knots and hanging ends"
 without = "no hair, no head, no face, no ears, no body"
 rides = "hair_front"
+shape = "lies"
 swing = {roots = [[0.327, 0.158], [0.670, 0.158]], amount = 6, length = 9, pin = 0.25}
 
 [parts.head]
