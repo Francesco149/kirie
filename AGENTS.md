@@ -1,6 +1,6 @@
 # kirie: for the agent that runs it
 
-One picture of a character in, a rigged Live2D-compatible upper body out (`.moc3`, an editable Mochi Maker project, a page to try
+One picture of a character in, a rigged Live2D-compatible figure out (`.moc3`, an editable Mochi Maker project, a page to try
 it in). You are the director: the painter (an image model) paints, the code measures, assembles and rigs, the gates say what is
 wrong and where. You look at two things with your own eyes, the master and the final sheets, and you write one file.
 
@@ -16,6 +16,10 @@ kirie master NAME 0                     # your pick
 $EDITOR runs/NAME/cast.toml             # the character file (docs/CAST.md), from what you see in the master
 kirie paint NAME                        # every cel
 kirie fix NAME                          # gates -> tickets -> repaint, until nothing fails (--rounds 3)
+kirie whole NAME                        # the rest of the figure, drawn on from the master: two candidates  -> LOOK
+kirie whole NAME --pick 0               # the two sheets below the head                                     -> LOOK
+kirie paint NAME --sheet body           # torso, arms, skirt ...; then --sheet legs
+kirie fix NAME --sheet body
 kirie rig NAME                          # landmarks, rig, export -> runs/NAME/model/export
 kirie check NAME                        # all gates, the exported model included
 kirie sheet NAME                        # pictures and a film  -> LOOK
@@ -29,8 +33,11 @@ Everything is cached by what was asked: running a step again costs nothing unles
 
 1. **The master.** Compare it with the reference: is it the same person, with the same attitude? Same marks, on the same side? Say what is
    wrong in `kirie new NAME picture.png --notes "..."` and draw again. Two more candidates cost less than one wrong character.
+   If the drawing has become smoother and sweeter than the reference, try another painter for this one step: `kirie new NAME picture.png --painter gpt`.
+   `kirie master` then has it drawn again sharp.
 2. **The character file.** Go over the master from back to front and ask of each thing: *does it move on its own, or lie between two
    other things?* Then it is a part. What hangs (a braid, an earring, a tassel) gets `swing`. docs/CAST.md has a worked example.
+   For the whole figure say what she wears below the waist and how she is built; then describe her parts in `[body.*]` and `[legs.*]`. An upper body alone needs none of that.
 3. **What the loop could not settle.** `kirie check` prints every failure with a place. First ask whether the part is defined right:
    two failed rounds on one part nearly always mean the character file asks for the wrong thing, not that the painter is bad.
 4. **The sheets.** Look at all of them, full size, before you call it done.

@@ -86,7 +86,10 @@ class Head:
 
     def plumb(self, P, az, roots, length, share, pin=.06):
         """what hangs from the head keeps hanging down when the head tilts: below its root it turns back against the roll, the more the further down. It lives in the skull's space, so this is a turn the other way. `share`: 1 hangs like a plumb line"""
-        P = np.asarray(P, float); i = np.argmin([np.hypot(*(P - r).T) for r in roots], 0); r, L = np.asarray(roots, float)[i], np.asarray(length, float)[i]; d = P - r; q = np.hypot(*d.T) / L; a = -np.radians(ROLL * az / 30) * share * ss(pin, pin + .55, q) * ss(-.1, .15, d[:, 1] / L)
+        P = np.asarray(P, float); roots = np.asarray(roots, float); length = np.asarray(length, float)
+        if len(roots) == 2:                                                               # two tails, or the two sides of one mane: behind the head the one passes into the other
+            i = np.argsort(roots[:, 0]); l, r = (self.plumb(P, az, roots[j:j + 1], length[j:j + 1], share, pin) for j in i); return l + (r - l) * ss(-.4 * self.R, .4 * self.R, P[:, 0] - roots[:, 0].mean())[:, None]
+        r, L = roots[0], length[0]; d = P - r; q = np.hypot(*d.T) / L; a = -np.radians(ROLL * az / 30) * share * ss(pin, pin + .55, q) * ss(-.1, .15, d[:, 1] / L)
         return r + np.stack([d[:, 0] * np.cos(a) - d[:, 1] * np.sin(a), d[:, 0] * np.sin(a) + d[:, 1] * np.cos(a)], 1)
 
     def hang(self, P, ax, ay, az, keep=.22):

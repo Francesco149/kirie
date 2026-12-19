@@ -1,6 +1,6 @@
 # The method
 
-One picture in, a rigged upper body out, with as few round trips as possible. The order of the work, and why each step is the
+One picture in, a rigged figure out, with as few round trips as possible. The order of the work, and why each step is the
 way it is. The numbers are from our own runs (README "Proof").
 
 ## 1. One master
@@ -9,6 +9,13 @@ The reference can be any picture: a tilted head, a hand on the cheek, a whole sc
 pictures) first redraws the character once: from the front, upright, calm, arms down, on flat grey. Everything after this is
 measured against that picture, so **this is the one place where somebody should look hard**: is it still her? Does she keep
 her attitude? Nothing later can repair a wrong master, and everything later is automatic.
+
+**The hand of the artist is lost here or nowhere.** Our first masters were the right person in a smoother, sweeter drawing: thinner ink, grey where the picture had
+black, a polite face. Two things cured it. The prompt names what makes a hand (how much pure black, in which shapes, how the line swells, which irregularities) and forbids the usual
+improvements. And the models differ: with the same prompt GPT Image kept ink, palette and expression where Nano Banana evened them out, but it draws smaller. So one model may draw the master
+(`kirie new NAME picture.png --painter gpt`), and `kirie master` then has it drawn again, stroke for stroke, at full size by the painter that keeps every line in its place (0.2 to 0.3 px off).
+
+The same goes for making a character in somebody's style: a style sentence alone gave generic faces, the same sentence with two pictures of the style attached did not.
 
 ## 2. Cels are painted, never cut
 
@@ -47,7 +54,27 @@ Hair that runs out of the bottom of the picture gets its tips in code (`finish.t
 Two rules came out of it: **painters understand whole, natural pictures better than masks**, and **a ticket needs a place and
 an amount**, not a complaint.
 
-## 4. Gates, tickets, and a loop
+**What is still cut goes on in code.** Whatever the prompt says, a part behind others now and then stops where they begin: at an edge with no ink, or at a bite in the shape of an ear. At rest
+nobody sees it, in the first movement everybody does. `finish._under` lets such an edge grow on underneath its cover by a third of the head's half width, in its own shade, and closes it with its own
+ink. It never changes a pixel that shows at rest. This one function cured more failures of the gate `bare` than all repaints together.
+
+## 4. The whole figure
+
+A model that ends at the waist falls apart as soon as it leans: the arms are pinned to the edge of the picture. Asking for a whole figure as the master costs half of the face's pixels. So:
+
+1. **The master stays the upper body**, as large as the painter can draw it.
+2. `kirie whole` lays it, smaller, at the top of a tall empty canvas, tells the painter that the artist has stopped at the hips, and lets it **finish the drawing**. Painters do this very well: they go on in the same
+   hand, and what is there already stays in place (0.1 to 0.9 px after a fit that the code measures).
+3. Two **sheets** are opened on that tall picture, each a picture of its own at about the master's scale: `body` (mouth to fingertips, with head and hair taken off) and `legs`. Each is drawn again sharp, and from each its parts are painted
+   like any other cel, with the same gates and the same loop.
+
+The joint is the neck, behind the chin, where two cels have always met. Everywhere else the parts of the body overlap, and **torso, skirt and legs move by one and the same function of the place**, so nothing slips at a waist or a hem.
+The figure stands on its soles, leans from the hips with the hips going the other way, and turns as a solid: the chest all the way, the hips half, the feet not at all. An arm hangs from its shoulder joint:
+it goes where the shoulder goes, on a real rotation, and bends at elbow and wrist.
+
+**An open jacket is five parts**, not two: each sleeve with its hand, each front panel, and the inside of its back. Panel and sleeve in one picture look fine until the elbow bends.
+
+## 5. Gates, tickets, and a loop
 
 Every cel goes through gates (GATES.md). A gate that fails writes the ticket itself, with the place in percent of the picture,
 and `kirie fix` sends it back to the painter. How the loop decides is worth as much as the gates:
@@ -66,11 +93,19 @@ and `kirie fix` sends it back to the painter. How the loop decides is worth as m
 
 `kirie best NAME PART` tries every picture of a part that was already paid for, also those of earlier rounds.
 
-## 5. One pose function
+## 6. One pose function
 
 Where a point goes when she turns, tilts, breathes, blinks or speaks is one function (`kirie/pose.py`). Every keyform of the
 model is that function sampled at the model's keys. A turn is the turn of a solid: every point has a depth, is rotated, and is
 looked at from the front again; the outline of the jaw has its own depth so that the far cheek comes round and the chin leads.
+
+**What is behind the axis travels less than the face.** Long back hair once had the depth of the front hair it grows out of, and slid with the nose: every viewer saw it at once, no gate and no reviewer named it. Now the hair on
+her back turns with the back of the skull, and below the shoulders it lies on the body and hardly follows the head. The gate `travel` watches that.
+
+**What hangs keeps hanging.** When the head tilts, locks, tails, ribbons and chains turn back against the tilt, the more the further down. Without it they stick to the head like a helmet, and no physics makes up for that.
+
+**The shadow under the chin is a layer of its own.** Drawn on the neck it stays behind when the chin moves; glued to the chin it slides over the neck like a beard. So the neck is painted clean, and the rig lays a shade on it that only darkens
+(multiply: it works on skin, choker and collar alike). Its upper edge is the jaw, its lower edge follows half the way, so it gets shorter when she looks down and longer when she looks up. `chin_shadow = 0` turns it off.
 
 The landmarks are **measured on the cels**. They are separate drawings, so where the eye opening, the lid line, the iris or
 the jaw is takes arithmetic, not a detector.
@@ -78,12 +113,12 @@ the jaw is takes arithmetic, not a detector.
 Two meshes over one drawing (the neck and the shoulders, locks that lie in front of a horn) share their points where they meet, and the
 gate `seam` checks that they still do in every pose.
 
-## 6. Judge the exported file
+## 7. Judge the exported file
 
 The gates on motion load the exported `.moc3` and look at that, in the poses that break models. A preview can look right while
 the file is wrong; we found published models whose irises cannot follow the gaze although their web demo does it.
 
-## 7. Then a pair of eyes
+## 8. Then a pair of eyes
 
 A fresh reviewer (a person, or a model with good eyes that has not seen the work) gets the sheets and REVIEW.md. What it finds
 goes back as a ticket, and, if it can be measured, becomes a gate.

@@ -165,7 +165,7 @@ def build(cast, f, out, atlas=4096):
 
     def tex(k, scale=1.0):
         a, box = (torso, far["body"][1]) if far and k == "body" else load(cast, k)
-        if (k == "hair_long" or cast.parts[k].get("from") == "nobody") and cast.parts[k].get("on") != "body" and not cast.parts[k].get("derived") and box[1] + a.shape[0] * box[2] >= H_ - 4: a = tips(a)      # hair that leaves the picture at the bottom
+        if (k == "hair_long" or cast.parts[k].get("from") in ("nobody", "behind")) and cast.parts[k].get("on") != "body" and not cast.parts[k].get("derived") and box[1] + a.shape[0] * box[2] >= H_ - 4: a = tips(a)      # hair that leaves the picture at the bottom
         return scaled(a, box, scale)
     S = o.get("texture_scale", .75)
 

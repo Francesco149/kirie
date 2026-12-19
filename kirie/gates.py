@@ -38,6 +38,22 @@ def say(p): return f"between {p[0]:.0f}% and {p[2]:.0f}% of the width and betwee
 def half(a, f): return cv2.resize(a, (a.shape[1] // f, a.shape[0] // f), interpolation=cv2.INTER_AREA)
 
 
+_SMALL = {}                                                                               # cels at the size the gates use, by file and time: one look needs each of them three times
+
+
+def small(f, size):
+    k = (str(f), f.stat().st_mtime_ns, size)
+    if k not in _SMALL:
+        if len(_SMALL) > 90: _SMALL.clear()
+        big = next((q for (g, t, z), q in _SMALL.items() if g == k[0] and t == k[1] and z[0] % size[0] == 0 and z[1] % size[1] == 0 and z != size), None); a = rgba(f) if big is None else big; m = a.shape[1] // size[0]
+        if a.shape[1] != m * size[0] or a.shape[0] != m * size[1]: _SMALL[k] = premul_resize(a, size)
+        else:                                                                             # only the window that holds the cel
+            o = np.zeros((size[1], size[0], 4), np.uint8); al = a[..., 3]; ys, xs = np.flatnonzero(al.max(1)), np.flatnonzero(al.max(0))
+            if len(ys): y0, y1, x0, x1 = ys[0] // m, ys[-1] // m + 1, xs[0] // m, xs[-1] // m + 1; o[y0:y1, x0:x1] = premul_resize(a[y0 * m:y1 * m, x0 * m:x1 * m], (x1 - x0, y1 - y0))
+            _SMALL[k] = o
+    return _SMALL[k].copy()
+
+
 class Cels:
     """all cels at a third of their size, in master coordinates"""
     def __init__(self, cast, f=3):
@@ -46,13 +62,15 @@ class Cels:
         for k in cast.order:
             p = cast.cels / f"{k}.png"
             if not p.exists(): continue
-            a = cel(cast, k)
+            o = cel(cast, k, file=True); a = o if o is not None and not isinstance(o, np.ndarray) else None
+            if a is not None and not cast.parts[k].get("tile"): self.a[k] = small(a, (self.W, self.H)); continue
+            a = o if a is None else rgba(a)
             if cast.parts[k].get("tile"):
                 x0, y0, x1, y1 = [v // f for v in b]; c = np.zeros((self.H, self.W, 4), np.uint8); q = premul_resize(a, (x1 - x0, y1 - y0)); X0, Y0, X1, Y1 = max(x0, 0), max(y0, 0), min(x1, self.W), min(y1, self.H); c[Y0:Y1, X0:X1] = q[Y0 - y0:Y1 - y0, X0 - x0:X1 - x0]; a = c
             else: a = premul_resize(a, (self.W, self.H))
             self.a[k] = a
         self.bg = np.median(self.M[:20].reshape(-1, 3), 0); e = np.abs(self.M.astype(int) - self.bg).max(-1) < 10; lab, _ = nd.label(e); t = np.unique(np.r_[lab[0], lab[:, 0], lab[:, -1]]); self.empty = np.isin(lab, t[t > 0]); self.f = f      # the background proper: what hangs together with the picture's edge (a white shirt is not background)
-        self.shade = None
+        self.shade = None; self.pm = {}
         if cast.opt("hair_shadow", .5) and "hair_front" in self.a and "head" in self.a:                  # the fringe's shadow on the skin, which the rig adds
             al = self.a["hair_front"][..., 3] / 255.; hd = self.a["head"][..., 3] > 128; w = np.ptp(np.flatnonzero(hd.any(0))) / 2 if hd.any() else 0; self.shade = nd.shift(al, (.050 * w, .010 * w), order=1) * cast.opt("hair_shadow", .5)
         self.order = [k for k in cast.order if k in self.a and not cast.parts[k].get("new")]; self.guests = self._guests(cast) if cast.sheet else ([], []); self.deep = {k: cast.parts[k].get("behind") == "legs" for k in self.order}
@@ -81,11 +99,13 @@ class Cels:
                 for a in self.guests[0]: c = a[..., :3] + c * (1 - a[..., 3:] / 255)
                 continue
             if k in skip: continue
-            a = self.a[k].astype(np.float32); al = a[..., 3:] / 255
+            if k not in self.pm:                                                          # each cel once, premultiplied, in the window that holds it
+                a = self.a[k].astype(np.float32); al = a[..., 3:] / 255; z = a[..., 3] > 0
+                if k == "iris" and "eye_white" in self.a: al = al * (self.a["eye_white"][..., 3:] / 255)
+                ys, xs = np.flatnonzero(z.any(1)), np.flatnonzero(z.any(0)); w = (slice(ys[0], ys[-1] + 1), slice(xs[0], xs[-1] + 1)) if len(ys) else (slice(0, 0), slice(0, 0)); self.pm[k] = (w, (a[..., :3] * al)[w], (1 - al)[w])
             if k == "head" and self.chin is not None and "body" in self.a: h = self.chin[..., 3:] / 255 * (self.a["body"][..., 3:] / 255.); c = self.chin[..., :3] * h + c * (1 - h)
-            if k == "iris" and "eye_white" in self.a: al = al * (self.a["eye_white"][..., 3:] / 255)
-            c = a[..., :3] * al + c * (1 - al)
-            if k == "head" and self.shade is not None: h = (self.shade * (self.a["head"][..., 3] / 255.))[..., None]; c = c * (1 - h) + np.array([.80, .62, .60]) * np.median(a[a[..., 3] > 250][:, :3], 0) * h
+            w, p_, q_ = self.pm[k]; c[w] = p_ + c[w] * q_
+            if k == "head" and self.shade is not None: a = self.a[k].astype(np.float32); h = (self.shade * (self.a["head"][..., 3] / 255.))[..., None]; c = c * (1 - h) + np.array([.80, .62, .60]) * np.median(a[a[..., 3] > 250][:, :3], 0) * h
         for a in self.guests[1]: c = a[..., :3] + c * (1 - a[..., 3:] / 255)
         return c
 
@@ -101,13 +121,13 @@ def solve_order(cast):
     C = Cels(cast, 6); base = [k for k in cast.order if k in C.a]; free = [k for k in base if (k not in STANDARD or cast.sheet) and not cast.parts[k].get("new")]
     if not free: return cast.order
     for k in free:                                                                        # an order from an earlier run may still have it in front
-        if cast.parts[k].get("from") == "nobody" and "body" in C.order and k in cast.first and cast.first.index(k) < cast.first.index("body") < len(cast.first) and C.order.index(k) > C.order.index("body"): C.order.remove(k); C.order.insert(C.order.index("body"), k)
+        if cast.parts[k].get("from") in ("nobody", "behind") and "body" in C.order and k in cast.first and cast.first.index(k) < cast.first.index("body") < len(cast.first) and C.order.index(k) > C.order.index("body"): C.order.remove(k); C.order.insert(C.order.index("body"), k)
     D = lambda: np.minimum(np.abs(C.stack() - C.M).max(-1), 90); e0 = e = float(D().mean()); now = D()
     for _ in range(2):
         moved = False
         for k in free:
             keep = list(C.order); rest = [q for q in keep if q != k]; best = (3.0, None, None); n = max(int((C.a[k][..., 3] > 128).sum()), 1)      # it must match the master better by 3 levels over the part's own area
-            behind = cast.parts[k].get("from") == "nobody" and "body" in keep and k in cast.first and cast.first.index(k) < cast.first.index("body")      # what hangs behind the shoulders stays behind them, however well its edge fits theirs
+            behind = cast.parts[k].get("from") in ("nobody", "behind") and "body" in keep and k in cast.first and cast.first.index(k) < cast.first.index("body")      # what hangs behind the shoulders stays behind them, however well its edge fits theirs
             for i in range(len(rest) + 1):
                 if behind and i > rest.index("body"): break
                 if cast.sheet and cast.parts[k].get("under") in rest and i > rest.index(cast.parts[k]["under"]): break      # said in the character file: what lies behind a body may look like it
@@ -126,7 +146,7 @@ def solve_order(cast):
     if full != cast.order: print(f"  order: {' < '.join(k for k in full if k not in FEATURES)}  ({e0:.2f} -> {e:.2f} off the master)")
     d = {k: np.abs(C.a[k][..., :3].astype(int) - C.M).max(-1) for k in C.order}
     for q in [q for q in ("hair_front", "hair_long", "body") if q in full and q in C.a]:      # a part that wins somewhere against what now lies on it goes above it: interleave() gives the other its places back
-        for k in [k for k in full[:full.index(q)] if k in free and not (cast.sheet and cast.parts[k].get("under") == q)]:
+        for k in [k for k in full[:full.index(q)] if k in free and not (cast.sheet and cast.parts[k].get("under") == q) and not (cast.parts[k].get("from") in ("nobody", "behind") and "body" in cast.first and k in cast.first and cast.first.index(k) < cast.first.index("body"))]:      # (what hangs behind her stays there, also when it holds a copy of the front hair that fits better than the front hair itself)
             both = (C.a[k][..., 3] > 128) & (C.a[q][..., 3] > 200); e = {i: nd.uniform_filter(np.minimum(d[i], 90).astype(np.float32) * both, 5) / np.maximum(nd.uniform_filter(both.astype(np.float32), 5), .05) for i in (q, k)}; win = nd.binary_opening(both & (e[k] + 7 < e[q]) & (e[k] < 30), iterations=1)
             if 1e4 * win.sum() / win.size > .8: full.remove(k); full.insert(full.index(q) + 1, k)
     full = interleave(cast, full); (cast.run / "order.json").write_text(json.dumps(full)); cast.order = full; return full
@@ -149,6 +169,7 @@ def interleave(cast, order):
             if z.any() and dark.any() and q != "hair_back": w = clear & allb; i = nd.distance_transform_edt(~w, return_distances=False, return_indices=True); z |= dark & z[i[0], i[1]]
             mid = [C.a[x][..., 3] > 60 for x in C.order[C.order.index(q) + 1:C.order.index(k)] if x not in FEATURES and not x.endswith("_over")]      # what lies between the two stays in front of the lower one
             if mid: z &= ~np.any(mid, 0)
+            if q == "hair_back" and "head" in C.a: hd_ = C.a["head"][..., 3] > 128; r_ = np.ptp(np.flatnonzero(hd_.any(0))) / 2; y_ = np.flatnonzero(hd_.any(1))[-1]; x_ = np.flatnonzero(hd_.any(0)).mean(); yy_, xx_ = np.mgrid[:C.H, :C.W]; z &= ~((np.abs(xx_ - x_) < .75 * r_) & (yy_ > y_ - .45 * r_) & (yy_ < y_ + .35 * r_))      # black right under the jaw is the head's shadow, not hair
             if z.any(): w_ = np.ptp(np.flatnonzero((C.a["head"][..., 3] > 128).any(0))) / 2 if "head" in C.a else 160; lift |= (nd.distance_transform_edt(~z) < .15 * w_) & ~((C.a[k][..., 3] > 128) & (d[k] < 30) & ~z) & (C.a[q][..., 3] > 0) & (~np.any(mid, 0) if mid else True) & (clear if q == "hair_back" else True); top = k; tops.append(k)
         if top is None: continue
         a = cel(cast, q).copy(); m = cv2.resize(nd.gaussian_filter(lift.astype(np.float32), .8), (a.shape[1], a.shape[0]), interpolation=cv2.INTER_CUBIC); a[..., 3] = (a[..., 3] * np.clip((m - .5) * 6 + .5, 0, 1)).astype(np.uint8); a[a[..., 3] == 0] = 0; id = f"{q}_over"

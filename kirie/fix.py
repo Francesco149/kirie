@@ -40,7 +40,7 @@ def _alone(job):
             d = d / sheet; d.mkdir()
         for f in run.iterdir():
             if f.is_file() and f.suffix in (".toml", ".json", ".png"): shutil.copy(f, d / f.name)
-        shutil.copytree(run / "cels", d / "cels", ignore=shutil.ignore_patterns(".final"))
+        shutil.copytree(run / "cels", d / "cels")                                          # the finished ones too: they are named by what they were made from, so only what the new picture touches is made again
         for x in ("png", "json"): shutil.copy(run / "tries" / f"{k}.{n}.new.{x}", d / "cels" / f"{k}.{x}")
         with contextlib.redirect_stdout(io.StringIO()): return badness(look(Cast(d) if not sheet else Cast(d.parent, sheet)), k)
 
@@ -101,7 +101,8 @@ def run(cast, rounds=3, painter=None):
             else: j = json.loads((cast.cels / f"{k}.json").read_text()); j["take"] = take[k]; (cast.cels / f"{k}.json").write_text(json.dumps(j))
         R = _trim(cast, look(cast), tries)
     for k in dict.fromkeys(r["part"] for r in R.bad() if r["gate"] == "double" and r["part"] in cast.parts and not cast.parts[r["part"]].get("code")):
-        shutil.copy(cast.cels / f"{k}.png", tries / f"{k}.copies.png"); t = cels.uncopy(cast, k, [q for q in cast.order[cast.order.index(k) + 1:] if not cast.parts[q].get("tile") and not cast.parts[q].get("derived")]); was = badness(R, k); Q = look(cast); ok = badness(Q, k) < was - .5; log.append(dict(part=k, kept="copies taken out" if ok else "old")); print(f"  {k}: copies of what lies on it taken out in code ({100 * t:.1f}% of it){'' if ok else ', no better: put back'}")
+        shutil.copy(cast.cels / f"{k}.png", tries / f"{k}.copies.png"); t = cels.uncopy(cast, k, [q for q in cast.order[cast.order.index(k) + 1:] if not cast.parts[q].get("tile") and not cast.parts[q].get("derived")]); was = badness(R, k); Q = look(cast); ok = badness(Q, k) < was - .5 and t < .18;      # (a cel that is mostly copies is the wrong picture: what is left of it is rags)
+        log.append(dict(part=k, kept="copies taken out" if ok else "old")); print(f"  {k}: copies of what lies on it taken out in code ({100 * t:.1f}% of it){'' if ok else ', no better: put back'}")
         if ok: R = Q
         else: shutil.copy(tries / f"{k}.copies.png", cast.cels / f"{k}.png"); R = look(cast)
     f = cast.run / "fix.json"; f.write_text(json.dumps(dict(failures_before=n0, failures_after=len(R.bad()), log=log), indent=1)); gates.show(R, "cels: "); return R

@@ -54,7 +54,21 @@ def fit(cast, f):
     """where the tall picture lies on the master: x = a u + b, y = c v + d, from the lines they share. The painter keeps the drawing, but not always its size to the last pixel"""
     from .cels import drift
     M = rgb(cast.master); w = rgb(f); H, W = w.shape[:2]; _, bg, g = frame(cast, float(cast.opt("whole", {}).get("heads", 6.5)), tuple(cast.opt("whole", {}).get("canvas", SIZE))); sx = g["px"] * tuple(cast.opt("whole", {}).get("canvas", SIZE))[0] / W; sy = g["px"] * tuple(cast.opt("whole", {}).get("canvas", SIZE))[1] / H      # master pixels to one of its own
-    h = int(M.shape[0] * .97 / sy); T = np.array([[1 / sx, 0, -g["at"][0] / sx], [0, 1 / sy, -g["at"][1] / sy]], np.float32); m = cv2.warpAffine(cv2.GaussianBlur(M, (0, 0), .45 * sx), T, (W, h), flags=cv2.INTER_LINEAR, borderValue=tuple(float(v) for v in bg)); a = np.dstack([m, np.where(np.abs(m.astype(int) - bg).max(-1) > 10, 255, 0).astype(np.uint8)]); d = np.array(drift(a, w[:h]))
+    h = int(M.shape[0] * .97 / sy); T = np.array([[1 / sx, 0, -g["at"][0] / sx], [0, 1 / sy, -g["at"][1] / sy]], np.float32); m = cv2.warpAffine(cv2.GaussianBlur(M, (0, 0), .45 * sx), T, (W, h), flags=cv2.INTER_LINEAR, borderValue=tuple(float(v) for v in bg)); a = np.dstack([m, np.where(np.abs(m.astype(int) - bg).max(-1) > 10, 255, 0).astype(np.uint8)])
+    g4 = lambda i: nd.gaussian_filter(cv2.resize(cv2.cvtColor(i, cv2.COLOR_RGB2GRAY), None, fx=.25, fy=.25, interpolation=cv2.INTER_AREA).astype(np.float32), 1); (ox, oy), _ = cv2.phaseCorrelate(g4(m), g4(w[:h]), cv2.createHanningWindow((W // 4, h // 4), cv2.CV_32F)); ox, oy = round(4 * ox), round(4 * oy)      # the whole drawing may have slipped by more than the fine measure can see
+    if max(abs(ox), abs(oy)) > 6: a = cv2.warpAffine(a, np.float32([[1, 0, ox], [0, 1, oy]]), (W, h)); print(f"  the figure slipped by {ox}, {oy} px")
+    else: ox = oy = 0
+    d = np.array(drift(a, w[:h])).reshape(-1, 5)
+    if len(d) < 6:                                                                         # drawn again more freely: whole patches still find their place where single lines do not
+        G, Gw = cv2.cvtColor(a[..., :3], cv2.COLOR_RGB2GRAY), cv2.cvtColor(w[:h], cv2.COLOR_RGB2GRAY); n, r, d = 260, 60, []
+        for y in range(r, h - n - r, 200):
+            for x in range(r, W - n - r, 200):
+                if (a[y:y + n, x:x + n, 3] > 128).mean() < .6 or G[y:y + n, x:x + n].std() < 18: continue
+                q = cv2.matchTemplate(Gw[y - r:y + n + r, x - r:x + n + r], G[y:y + n, x:x + n], cv2.TM_CCOEFF_NORMED); _, v, _, t = cv2.minMaxLoc(q)
+                if v > .8: d.append((x + n / 2, y + n / 2, t[0] - r, t[1] - r, v))
+        d = np.array(d, float).reshape(-1, 5)
+    if len(d) < 6: return dict(x=[sx, g["at"][0]], y=[sy, g["at"][1]], feet=g["feet"], note="DOES NOT LIE ON THE MASTER: the painter moved or redrew the figure. Draw again")
+    d[:, 0] -= ox; d[:, 1] -= oy; d[:, 2] += ox; d[:, 3] += oy
     def line(p, q):                                                                       # q = k p + t, the regions that disagree lose their vote
         v = np.ones(len(p))
         for _ in range(12): k, t = np.polyfit(p, q, 1, w=np.sqrt(v)); r = np.abs(k * p + t - q); v = 1 / (1 + (r / 1.2) ** 2)
@@ -66,7 +80,7 @@ def windows(cast, w):
     """the two windows, from the figure's own outline: the fingertips are where the arms end beside the hips"""
     W = rgb(cast.run / "whole.png"); bg = np.median(W[:40].reshape(-1, 3), 0); z = nd.binary_opening(np.abs(W.astype(int) - bg).max(-1) > 16, iterations=3); H = z.shape[0]; ys = np.flatnonzero(z.any(1)); X = lambda u: w["x"][0] * u + w["x"][1]; Y = lambda v: w["y"][0] * v + w["y"][1]; f = json.loads((cast.run / "face.json").read_text()); h = f["head"]; cx = (h["cx"] - w["x"][1]) / w["x"][0]
     def runs(r): e = np.flatnonzero(np.diff(np.r_[0, r.astype(np.int8), 0])); return [(a, b) for a, b in zip(e[::2], e[1::2]) if b - a > 4]
-    half = np.ptp(np.flatnonzero(z[int(.3 * H):int(.6 * H)].any(0))) / 2; tips = max((y for y in range(int(.3 * H), int(.75 * H)) if (q := runs(z[y])) and (q[0][1] < cx - .35 * half or q[-1][0] > cx + .35 * half) and len(q) >= 2 and max(abs(q[0][0] - cx), abs(q[-1][1] - cx)) > .6 * half and any(a < cx - .05 * half and b > cx + .05 * half or abs((a + b) / 2 - cx) < .5 * half for a, b in q)), default=int(.55 * H)); feet = ys[-1]
+    half = np.ptp(np.flatnonzero(z[int(.3 * H):int(.6 * H)].any(0))) / 2; tips = max((y for y in range(int(.3 * H), int(.75 * H)) if (q := runs(z[y])) and (q[0][1] < cx - .35 * half or q[-1][0] > cx + .35 * half) and len(q) >= 2 and max(abs(q[0][0] - cx), abs(q[-1][1] - cx)) > .6 * half and any(a < cx - .05 * half and b > cx + .05 * half or abs((a + b) / 2 - cx) < .5 * half for a, b in q)), default=int(.55 * H)); tips = int(cast.opt("whole", {}).get("hands", 0) * H) or tips; feet = ys[-1]      # `hands`: said in the character file where a coat or a wide skirt hangs lower than the fingertips
     def window(y0, y1, x0, x1, pad):
         best = None
         for asp, (tw, th) in LARGE.items():
@@ -74,7 +88,7 @@ def windows(cast, w):
             if best is None or px < best["px"] - .02: c = (x0 + x1) / 2; best = dict(at=[round(c - px * tw / 2, 1), round(y0, 1)], px=round(px, 5), size=[tw, th], aspect=asp)
         return best
     box = lambda a, b: (lambda c: (X(c[0]), X(c[-1])))(np.flatnonzero(z[a:b].any(0)))
-    top = f["mouth"]["line"][24][1] if f.get("mouth") else h["chin"] - .4 * h["R"]; low = tips + .035 * (feet - tips); up = tips - .42 * (feet - tips); y_ = int((Y(0) * 0 + h["chin"] + .6 * h["R"] - w["y"][1]) / w["y"][0]); w["tips"], w["soles"] = Y(tips), Y(feet)
+    top = f["mouth"]["line"][24][1] if f.get("mouth") else h["chin"] - .4 * h["R"]; low = tips + .07 * (feet - tips); up = cast.opt("whole", {}).get("legs_from", 0) * H or tips - .42 * (feet - tips); y_ = int((Y(0) * 0 + h["chin"] + .6 * h["R"] - w["y"][1]) / w["y"][0]); w["tips"], w["soles"] = Y(tips), Y(feet)
     inner = z[int(up):int(tips)].copy(); inner[:, :max(int(cx - .72 * half), 0)] = False; inner[:, int(cx + .72 * half):] = False; lx = np.flatnonzero(inner.any(0)); fx = np.flatnonzero(z[int(tips) + 8:].any(0)); a, b = min(lx[0], fx[0]), max(lx[-1], fx[-1])
     return dict(body=window(top - .12 * h["R"], Y(low), *box(y_, int(low)), .03), legs=window(Y(up), Y(feet) + .02 * (Y(feet) - Y(up)), X(a), X(b), .08))
 

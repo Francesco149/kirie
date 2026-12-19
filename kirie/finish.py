@@ -7,6 +7,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
 from .cels import rgba
+_rgba = rgba
 
 
 class Skull:
@@ -23,26 +24,27 @@ def _behind(cast):
     return behind(cast)
 
 
-def cel(cast, k):
-    """a cel as it is used (full size, master coordinates or its tile's)"""
+def cel(cast, k, file=False):
+    """a cel as it is used (full size, master coordinates or its tile's). file: the file that holds it, where there is one"""
+    rgba = (lambda p: p) if file else _rgba
     f = cast.cels / f"{k}.png"
     if cast.sheet:
         if cast.parts[k].get("derived") or not _above(cast, k): return rgba(f)
         from .cast import Cast
         key = hashlib.sha256("".join(f"{p.name}{p.stat().st_mtime_ns}" for p in [f, *_above(cast, k)]).encode() + open(__file__, "rb").read()).hexdigest()[:16]; d = cast.cels / ".final"; o = d / f"{k}-{key}.png"
-        if not o.exists(): d.mkdir(exist_ok=True); [x.unlink(missing_ok=True) for x in d.glob(f"{k}-*.png")]; a = _cap(cast, k, rgba(f)) if k in ("arm_l", "arm_r") else rgba(f); a = _under(cast, k, a, Skull(Cast(cast.run.parent)).R / json.loads((cast.run / "sheet.json").read_text())["px"]); t = o.with_suffix(f".{id(a)}.part"); Image.fromarray(a, "RGBA").save(t, "PNG"); t.rename(o)
+        if not o.exists(): d.mkdir(exist_ok=True); [x.unlink(missing_ok=True) for x in d.glob(f"{k}-*.png")]; a = _cap(cast, k, _rgba(f)) if k in ("arm_l", "arm_r") else _rgba(f); a = _under(cast, k, a, Skull(Cast(cast.run.parent)).R / json.loads((cast.run / "sheet.json").read_text())["px"]); t = o.with_suffix(f".{id(a)}.part"); Image.fromarray(a, "RGBA").save(t, "PNG"); t.rename(o)
         return rgba(o)
     if not (cast.cels / "head.png").exists(): return rgba(f)
     if k not in ("body", "hair_back"):
         over = [q for q in cast.order if q.endswith("_over") and (j := cast.cels / f"{q}.json").exists() and k in json.loads(j.read_text()).get("in_front_of", [])]      # only where locks really come out in front of this very part
-        if cast.parts[k].get("from") != "nobody" or cast.parts[k].get("derived") or cast.parts[k].get("on") == "body": return _root(cast, k, rgba(f), over) if over else rgba(f)
+        if cast.parts[k].get("from") not in ("nobody", "behind") or cast.parts[k].get("derived") or cast.parts[k].get("on") == "body": return _root(cast, k, _rgba(f), over) if over else rgba(f)
         key = hashlib.sha256("".join(f"{p.name}{p.stat().st_mtime_ns}" for p in [f, cast.cels / "head.png", *_above(cast, k)]).encode() + repr(over).encode() + open(__file__, "rb").read()).hexdigest()[:16]; d = cast.cels / ".final"; o = d / f"{k}-{key}.png"
-        if not o.exists(): d.mkdir(exist_ok=True); [x.unlink(missing_ok=True) for x in d.glob(f"{k}-*.png")]; a = _under(cast, k, rgba(f), Skull(cast).R); a = _root(cast, k, a, over) if over else a; t = o.with_suffix(f".{id(a)}.part"); Image.fromarray(a, "RGBA").save(t, "PNG"); t.rename(o)
+        if not o.exists(): d.mkdir(exist_ok=True); [x.unlink(missing_ok=True) for x in d.glob(f"{k}-*.png")]; a = _under(cast, k, _rgba(f), Skull(cast).R); a = _root(cast, k, a, over) if over else a; t = o.with_suffix(f".{id(a)}.part"); Image.fromarray(a, "RGBA").save(t, "PNG"); t.rename(o)
         return rgba(o)
     if k == "hair_back" and not cast.parts[k].get("code"): return rgba(f)
-    need = [f, cast.cels / "head.png"] + ([cast.cels / f"{q}.png" for q in cast.order if (cast.cels / f"{q}.png").exists() and not cast.parts[q].get("tile")] if k == "hair_back" else []) + [x for x in [_behind(cast)] if k == "hair_back" and x]; key = hashlib.sha256("".join(f"{p.name}{p.stat().st_mtime_ns}" for p in need).encode() + open(__file__, "rb").read()).hexdigest()[:16]; d = cast.cels / ".final"; o = d / f"{k}-{key}.png"
+    need = [f, cast.cels / "head.png"] + ([cast.cels / f"{q}.png" for q in cast.order if (cast.cels / f"{q}.png").exists() and not cast.parts[q].get("tile") and not cast.parts[q].get("derived")] if k == "hair_back" else []) + [x for x in [_behind(cast)] if k == "hair_back" and x]; key = hashlib.sha256("".join(f"{p.name}{p.stat().st_mtime_ns}" for p in need).encode() + open(__file__, "rb").read()).hexdigest()[:16]; d = cast.cels / ".final"; o = d / f"{k}-{key}.png"
     if not o.exists():
-        d.mkdir(exist_ok=True); [x.unlink(missing_ok=True) for x in d.glob(f"{k}-*.png")]; H = Skull(cast); a = rgba(f); a = _neck_on(a, (0, 0, 1.0), H) if k == "body" else _inside(cast, a, (0, 0, 1.0), H); t = o.with_suffix(f".{id(a)}.part"); Image.fromarray(a, "RGBA").save(t, "PNG"); t.rename(o)
+        d.mkdir(exist_ok=True); [x.unlink(missing_ok=True) for x in d.glob(f"{k}-*.png")]; H = Skull(cast); a = _rgba(f); a = _neck_on(a, (0, 0, 1.0), H) if k == "body" else _inside(cast, a, (0, 0, 1.0), H); t = o.with_suffix(f".{id(a)}.part"); Image.fromarray(a, "RGBA").save(t, "PNG"); t.rename(o)
     return rgba(o)
 
 
@@ -66,13 +68,14 @@ def _under(cast, k, a, R):
     for f in _above(cast, k):
         b = S(rgba(f)[..., 3]) > 200; cover |= b
         if f.stem in ("head", "hair_front"): skull |= b
-    cover, skull = (nd.binary_erosion(x, iterations=2) for x in (cover, skull)); lum = s[..., :3].astype(np.float32) @ [.3, .59, .11]; g = np.where(al, lum, 255.); w = al.astype(np.float32); mean = nd.uniform_filter(lum * w, 25) / np.maximum(nd.uniform_filter(w, 25), 1e-4); ink = g < mean - np.maximum(np.minimum(14, .42 * mean), .16 * mean); edge = al & ~nd.binary_erosion(al, border_value=1); raw = edge & ~nd.binary_dilation(ink, iterations=3) & nd.binary_dilation(cover, iterations=2); lab, n = nd.label(nd.binary_dilation(raw, iterations=max(2, int(.03 * r))))
+    cover, skull = (nd.binary_erosion(x, iterations=2) for x in (cover, skull)); lum = s[..., :3].astype(np.float32) @ [.3, .59, .11]; g = np.where(al, lum, 255.); w = al.astype(np.float32); mean = nd.uniform_filter(lum * w, 25) / np.maximum(nd.uniform_filter(w, 25), 1e-4); ink = g < mean - np.maximum(np.minimum(14, .42 * mean), .16 * mean); edge = al & ~nd.binary_erosion(al, border_value=1); raw = edge & ~nd.binary_dilation(ink, iterations=3) & nd.binary_dilation(cover, iterations=2); way = lambda m: (lambda g_: (nd.sobel(g_, 0), nd.sobel(g_, 1)))(nd.gaussian_filter(m.astype(np.float32), 3)); (ay, ax), (by, bx) = way(al), way(cover); turn_ = (ay * by + ax * bx) / np.maximum(np.hypot(ay, ax) * np.hypot(by, bx), 1e-6); raw |= edge & cover & (nd.distance_transform_edt(cover) < .16 * r) & (turn_ < -.93)      # also where the painter closed the cut with ink: it runs along the cover's own edge, just inside
+    lab, n = nd.label(nd.binary_dilation(raw, iterations=max(2, int(.03 * r))))
     if n: raw &= np.isin(lab, 1 + np.flatnonzero(nd.sum(raw, lab, range(1, n + 1)) > .12 * r))      # a speck is a gap in the ink line
     grow = (nd.gaussian_filter(np.clip(1.5 - nd.distance_transform_edt(~raw) / (.34 * r), 0, 1), .05 * r) > .5) if raw.any() else raw; n_ = int(.24 * r); bites = (cv2.morphologyEx(np.pad(al, n_).astype(np.uint8), cv2.MORPH_CLOSE, disc(n_))[n_:-n_, n_:-n_] > 0) & skull & ~al; new = (nd.gaussian_filter((grow | bites | al).astype(np.float32), .05 * r) > .5) & cover & ~al & (grow | bites); lab, n = nd.label(new)
     if n: new &= np.isin(lab, 1 + np.flatnonzero(nd.sum(new, lab, range(1, n + 1)) > .002 * r * r))
     if not new.any(): return a
     both = al | new; m_ = max(1, int(.05 * r)); z = al | (cv2.morphologyEx(np.pad(both, 4 * m_).astype(np.uint8), cv2.MORPH_OPEN, disc(m_))[4 * m_:-4 * m_, 4 * m_:-4 * m_] > 0); new = z & ~al      # no thorns
-    own = nd.binary_erosion(al, iterations=3) & ~nd.binary_dilation(ink, iterations=1); i = nd.distance_transform_edt(~own, return_distances=False, return_indices=True); c = s[i[0], i[1], :3].astype(np.float32); c = np.where(new[..., None], cv2.GaussianBlur(c, (0, 0), .03 * r), c); l_ = c @ np.array([.3, .59, .11], np.float32); c = c * np.minimum(1, np.percentile(lum[own], 40) / np.maximum(l_, 1))[..., None];      # under a cover it is in shade: no highlight goes on there
+    own = nd.binary_erosion(al, iterations=3) & ~nd.binary_dilation(ink, iterations=1); px = s[own][:, :3].astype(np.float32); l_ = lum[own]; px = px[(l_ >= np.percentile(l_, 8)) & (l_ <= np.percentile(l_, 32))]; c = np.broadcast_to(np.median(px, 0) if len(px) else np.median(s[al][:, :3], 0), s[..., :3].shape).astype(np.float32).copy()      # one flat tone, the shade of this very hair: what lies under a cover is in shadow, and smears give it away
     inkc = np.percentile(s[al][:, :3].astype(float), 1.5, 0); up = lambda i, m=cv2.INTER_CUBIC: cv2.resize(i.astype(np.float32), (W, H), interpolation=m)
     soft = np.clip((up(nd.gaussian_filter(z.astype(np.float32), 1.0)) - .5) * 5 + .5, 0, 1); near = up(nd.binary_dilation(new, iterations=2), cv2.INTER_NEAREST) > .5; A = a[..., 3] / 255.; na = np.where(near, np.maximum(A, soft), A); lw = max(2.0, .016 * R); d = nd.distance_transform_edt(na > .5); line = np.clip(lw + .5 - d, 0, 1) * (up(nd.binary_dilation(new, iterations=1), cv2.INTER_NEAREST) > .5); fill = up(c, cv2.INTER_LINEAR); fill = fill * (1 - line[..., None]) + inkc * line[..., None]      # ink only where it ends anew
     k_ = np.where(near, np.clip((up(new) - .3) / .4, 0, 1), 0); k_ = np.maximum(k_, 1 - A)[..., None] * near[..., None]; o = a[..., :3] * (1 - k_) + fill * k_; out = np.dstack([o, na * 255]).clip(0, 255).astype(np.uint8); out[out[..., 3] == 0] = 0; return out

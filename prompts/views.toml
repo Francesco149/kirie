@@ -14,6 +14,19 @@ Where the body covered hair, that hair is now in plain view: every lock goes on 
 The background stays the same flat light grey. No text.
 {extra}"""
 
+# For hair that is put up or very full: asked for the hair at the back, a painter returns the whole hairstyle, unless the front has gone first.
+[behind]
+of = "nobody"
+text = """
+CANVAS LOCK. Return the same canvas as the attached picture: same size, framing and scale, every line that stays at exactly the same pixel position. Do not move, rescale, recentre or restyle anything.
+
+Take the HEAD and the whole FRONT of the hairstyle out of the picture: the face, the ears, the fringe, the parting, all hair on top of the skull and in front of it, knots and buns, everything worn in the hair, earrings, and every lock that falls in front of the ears, the neck, the shoulders or the chest. They are gone.
+
+What stays is only the hair that hangs at the BACK of the head: every curl of it that shows beside the ears, the neck and the shoulders stays exactly where it is. It hangs in front of the empty flat background. In the middle, where the head and the neck were, it is one closed mass from one side to the other, in its own darkest shade, with a few quiet strands. At its top it ends in a soft rounded outlined edge at the height of the eyes. Below, every lock runs to its own pointed, outlined tip: no straight cut, no hollow in the shape of a shoulder.
+
+The background stays the same flat colour. No text.
+{extra}"""
+
 [repair]
 text = """
 CANVAS LOCK. Return the same canvas as the attached picture: same size, framing and scale, everything that is not named below at exactly the same pixel position, unchanged.

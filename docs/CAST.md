@@ -34,10 +34,50 @@ All places are fractions of the master (0..1, from the top left).
 | `rides` | `hair_front`, `hair_back`, `head` or `ear`: it has the depth of that when she turns. Use it for what sits on something |
 | `depth` | a number instead: 0 is beside the axis of the head, 1 the tip of the nose, below 0 behind the ears. One number keeps a stiff thing stiff |
 | `on = "body"` | it belongs to the body, not to the head (a braid over the shoulder, headphones round the neck) |
-| `swing` | `root` (or `roots`, one a side), `amount` in degrees, `length` (longer is slower), `pin` (how much of it stays still at the root), `rigid = true` (an earring turns as a whole) |
+| `swing` | `root` (or `roots`, one a side), `amount` in degrees, `plumb` (how far it keeps hanging straight down when the head tilts: 1 is a plumb line), `length` (longer is slower), `pin` (how much of it stays still at the root), `rigid = true` (an earring turns as a whole) |
 | `off = true` | a standard part this character does not have |
 
-Top level: `hair_shadow` (0 to 1, the fringe's shadow on the skin; .5), `texture_scale` (.75), `atlas` (4096), `face_box`.
+Top level: `hair_shadow` (0 to 1, the fringe's shadow on the skin; .5), `chin_shadow` (0 to 1, the head's shadow on a clean neck; 1 for a whole figure), `texture_scale` (.75), `atlas` (4096), `face_box`.
+
+## The whole figure
+
+Two more sections ask for the rest of the body. Without them you get an upper body.
+
+```toml
+[whole]
+heads = 5.6                      # how tall she is, in heads with the hair. 5 is short, 7 is tall
+hands = 0.54                     # only if a coat or a wide skirt hangs lower than the hands: where the fingertips are in whole.png
+ref = true                       # show the painter the original picture as well
+build = "a 26 year old adult woman, short, soft and chubby: full round hips, thick soft thighs"
+wear = "Below the sweater: a short black pleated skirt. Black thigh-high stockings ... The sleeves end in wide cuffs at the wrists."
+
+[body]                           # the sheet from the mouth to the fingertips. Standard parts: body (the torso), arm_r, arm_l
+order = ["skirt", "arm_r", "arm_l", "body"]      # back to front, if you know it; else it is solved from the pictures
+keep = ", the choker, the sweater with its wide collar band, and the skirt"      # what stays when head and hair are taken off
+
+[body.arm_r]                     # HER right arm: on the left side of the picture
+hidden = "The sleeve goes on underneath the collar band and ends there in a round cap ..."
+reach = 0.4                      # how far ParamArmRA spreads it (1 = 26 degrees); less for a tight or a draped shoulder
+
+[body.skirt]                     # a part of her own on this sheet
+part = "the short black pleated SKIRT"
+hidden = "Its waistband goes on upwards underneath the sweater's hem ..."
+swing = {root = "waist", amount = 5, length = 9}      # "waist": cloth that hangs all round; "top": hangs from its highest point
+
+[legs]                           # the sheet from the hips to the soles. Standard part: legs
+keep = ", without the skirt: instead she wears plain tight black shorts"      # never leave a hidden place to the painter's imagination
+```
+
+`behind = "legs"` on a part of the body sheet puts it behind the legs as well: the back of a jacket, a long cape. What the sheet's picture does not show cannot be traced from it: a coat that hangs down behind the legs has to stay in `keep` of the legs.
+
+| Parameter | |
+|---|---|
+| `ParamArmLA`, `ParamArmRA` | the arm at the shoulder, + spreads it |
+| `ParamArmLB`, `ParamArmRB` | the forearm at the elbow |
+| `ParamHandL`, `ParamHandR` | the hand at the wrist |
+| `ParamSwing...` | driven by physics: arms, skirt, panels, charms |
+
+The names are those of Live2D's standard list.
 
 ## How to find the parts
 
