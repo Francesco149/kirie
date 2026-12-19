@@ -4,13 +4,33 @@ One picture of a character in, a rigged Live2D-compatible figure out (`.moc3`, a
 it in). You are the director: the painter (an image model) paints, the code measures, assembles and rigs, the gates say what is
 wrong and where. You look at two things with your own eyes, the master and the final sheets, and you write one file.
 
-Read [docs/METHOD.md](docs/METHOD.md) once for why each step is the way it is.
+## Start here
+
+```sh
+uv venv && uv pip install -e .          # once. No uv? https://docs.astral.sh/uv/
+.venv/bin/kirie setup                   # once: fetches and builds the pinned rig backend (Node 20+)
+.venv/bin/kirie doctor                  # what is here, what is missing, what to do about it
+```
+
+`doctor` checks this machine and the painter without spending anything. Do what it says until it ends in "ready". What you can install yourself, install, after asking the user.
+
+**If no painter is found, it prints a text for the user. Pass it on in your own words and wait.** In short: they need an account with an image model, the simplest is one
+[OpenRouter](https://openrouter.ai/keys) key, and they write it into `private/.env` themselves. Never ask for a key in the chat, never print one, never put one into a command line.
+
+Before the first picture is bought, settle four things with the user:
+
+1. **The picture.** One character, the face well visible, at least 1000 px. Whose is it? It should be theirs, commissioned, or free to use.
+2. **How much of her.** Upper body (19 to 64 pictures in our runs) or down to the shoes (42 to 58). That was 3 to 8 dollars each, mistakes included. Name the price before you start; it is their money. `max_dollars_per_run` in `kirie.toml` is the stop.
+3. **What you cannot see.** Trousers or a skirt, shoes, how tall, what hangs loose, an adult's build. Ask once, then decide the rest yourself.
+4. **Where it goes.** VTube Studio (`kirie vts`), the browser (`kirie view`), or another program (`.moc3`, `.mochi`, `kirie psd`).
+
+To see everything but the painter work, for free: `kirie demo && kirie rig demo && kirie view demo`.
+
+**You need** a shell, eyes for pictures, and patience for a run of one to two hours. No eyes? Then the user does the two looks. Read [docs/METHOD.md](docs/METHOD.md) once for why each step is the way it is.
 
 ## The run
 
 ```sh
-uv venv && uv pip install -e .          # once
-kirie setup                             # once: fetches and builds the pinned rig backend (Node 20+)
 kirie new NAME picture.png              # two master candidates and what is wrong with them  -> LOOK
 kirie master NAME 0                     # your pick
 $EDITOR runs/NAME/cast.toml             # the character file (docs/CAST.md), from what you see in the master
@@ -29,20 +49,21 @@ kirie story NAME                        # how she was made: every picture of the
 kirie vts NAME...                       # a zip for VTube Studio: mapping, hotkeys, instructions
 ```
 
-Everything is cached by what was asked: running a step again costs nothing unless its prompt or its reference changed.
+Everything is cached by what was asked: running a step again costs nothing unless its prompt or its reference changed. A picture takes about a minute; six are painted at a time. `examples/*/cast.toml` are eight finished character files to learn from.
 
 ## Where you are needed
 
 1. **The master.** Compare it with the reference: is it the same person, with the same attitude? Same marks, on the same side? Say what is
    wrong in `kirie new NAME picture.png --notes "..."` and draw again. Two more candidates cost less than one wrong character.
-   If the drawing has become smoother and sweeter than the reference, try another painter for this one step: `kirie new NAME picture.png --painter gpt`.
+   If the drawing has become smoother and sweeter than the reference, another painter may keep the hand better: `--painter NAME`, the names are in `kirie.toml`.
    `kirie master` then has it drawn again sharp.
 2. **The character file.** Go over the master from back to front and ask of each thing: *does it move on its own, or lie between two
    other things?* Then it is a part. What hangs (a braid, an earring, a tassel) gets `swing`; what is worn on the head (a hat, a mask, horns) gets a `shape`. docs/CAST.md has a worked example.
    For the whole figure say what she wears below the waist and how she is built; then describe her parts in `[body.*]` and `[legs.*]`. An upper body alone needs none of that.
 3. **What the loop could not settle.** `kirie check` prints every failure with a place. First ask whether the part is defined right:
    two failed rounds on one part nearly always mean the character file asks for the wrong thing, not that the painter is bad.
-4. **The sheets.** Look at all of them, full size, before you call it done.
+   Some failures stay: the finished examples pass 92 to 96 of 100 checks. `restack` by itself only says that a strand was drawn a little differently.
+4. **The sheets.** Look at all of them, full size, before you call it done. Then tell the user honestly what is not perfect.
 
 ## Rules
 
@@ -51,3 +72,8 @@ Everything is cached by what was asked: running a step again costs nothing unles
 - A ticket names a place (percent of the picture) and an amount. "Make it better" buys another random picture.
 - Never loosen a limit in `kirie/gates.json` to get a pass. If a gate is wrong, fix the gate and run `kirie sabotage` on a good character.
 - `runs/` and `private/` never go into git. A character belongs to whoever made it: use art you made, commissioned or may use.
+
+## Making it yours
+
+Another image model, a local one, another agent, another reviewer, another rig format: [docs/ADAPT.md](docs/ADAPT.md). The code is small and meant to be changed: `painter.py` calls the models, `cels.py` asks for the parts,
+`gates.py` and `gates_model.py` judge, `finish.py` mends hidden edges, `pose.py` says where every point goes, `worn.py` does the same for hats, horns and masks, `rig.py` builds the model. The prompts are in `prompts/`.

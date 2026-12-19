@@ -3,6 +3,8 @@
 **One picture of a character in, a clean rigged figure out**, from the hair to the shoes or only the upper body: a Live2D-compatible `.moc3` for VTube Studio and other Cubism-based
 programs, the editable project, a layered PSD, and a page in which your camera moves it.
 
+**[See how it works, and move Suzu and Beni yourself](https://francesco149.github.io/kirie/)**
+
 ![From one picture to a moving model](examples/strip.jpg)
 
 The trick is not a better image model. It is never cutting the picture apart, measuring everything that can be measured, and sending
@@ -20,19 +22,36 @@ in a clean cut where the jacket was; it goes on by another 8 to 15%"*. An agent 
 - a shadow of the head on the neck that moves like one
 - seven expressions, and the standard parameter names, so face tracking maps itself
 
-## Start
+## Start: hand it to your agent
 
-You need Python 3.11+, [uv](https://docs.astral.sh/uv/), Node 20+, and an image model that edits pictures (Gemini, OpenAI, Higgsfield, or
-anything you can call from a shell: [docs/ADAPT.md](docs/ADAPT.md)).
+kirie is made to be run by a coding agent. Give yours this, with a picture:
+
+> Clone https://github.com/Francesco149/kirie, read AGENTS.md, and make a VTuber model of the character in this picture. Tell me first what you need from me and what it will cost.
+
+It checks your machine (`kirie doctor`), tells you what is missing, asks what it cannot see in the picture, and runs the rest. You look twice: at the first drawing and at the result.
+
+**What you have to bring**
+
+- A picture of a character that is yours, commissioned, or free to use.
+- An account with an image model. The simplest is one [OpenRouter](https://openrouter.ai/keys) key, because it reaches both models that work best here: **Nano Banana 3** for the parts and **GPT Image 2.6** for the first drawing.
+  You pay per picture: 3 to 8 dollars for a character, mistakes included. Keys from Google or OpenAI, a Higgsfield account, a local model or a chat window work too: [docs/ADAPT.md](docs/ADAPT.md).
+- A coding agent with eyes for pictures. Everything here was directed by Claude Opus 5.5 in Claude Code; bring whichever you like.
+
+These are recommendations from use. None of these companies is connected with this project.
+
+**Try it without paying.** Suzu's finished parts are on the release page:
 
 ```sh
-git clone <this repo> && cd kirie
-uv venv && uv pip install -e .
-.venv/bin/kirie setup                       # fetches and builds the rig backend, once
-mkdir -p private && $EDITOR private/kirie.local.toml     # which painter: docs/ADAPT.md
+git clone https://github.com/Francesco149/kirie && cd kirie
+uv venv && uv pip install -e .              # Python 3.11+, https://docs.astral.sh/uv/
+.venv/bin/kirie setup                       # builds the rig backend, once (Node 20+)
+.venv/bin/kirie demo                        # Suzu's parts, 130 MB
+.venv/bin/kirie rig demo && .venv/bin/kirie view demo      # your camera moves her, in the browser
 ```
 
-Then give your agent [AGENTS.md](AGENTS.md) and a picture: *"Make a model of this character with kirie."* Or do it by hand:
+**Or only take the models**: Suzu and Beni for VTube Studio are on the [release page](https://github.com/Francesco149/kirie/releases/latest), with instructions.
+
+### By hand
 
 ```sh
 kirie new ana ana.png        # draws her twice from the front; pick the one that is still her
@@ -85,13 +104,13 @@ master, two moments of the finished model, and the whole figure where there is o
 The reviewer is a vision model that gets only the sheets, the films and [docs/REVIEW.md](docs/REVIEW.md), in a new session each time. It always lists two dozen smaller things; "severe" is what it expects a viewer to
 notice at once. The brief became much stricter for the three whole figures: it now asks layer by layer which way things move. The five older characters have not been looked at again since.
 
-**What a run costs.** A whole figure took 42 to 58 pictures, 72 to 111 credits on Higgsfield, all mistakes included. An upper body takes about 20 pictures if nothing goes wrong.
+**What a run costs.** A whole figure took 42 to 58 pictures, all mistakes included: 72 to 111 credits on Higgsfield, where these were made, or 5 to 8 dollars at the prices we measured on OpenRouter. An upper body takes about 20 pictures if nothing goes wrong; ours took 19 to 64.
 
 **What these runs do not prove.** Beni was started cold, and she did not go through untouched: several faults in this code came to light and were repaired on the way, and three of her parts (the coat, the dress, the back hair) needed tickets written by hand.
 So expect a new kind of hairstyle or coat to find something new. The gates will say where.
 
 **Other checks.** All exports were loaded in Live2D's own Cubism Core 5.1: consistent, every point within 0.0005 px of ours. `kirie sabotage` broke a whole figure in 21 ways and an upper body in 19, and the gate meant for it caught every one.
-The viewer's face tracking was driven with a test video in place of a webcam: head, mouth and gaze follow. Not tested by us: VTube Studio itself with a live face, and hand tracking.
+The viewer's face tracking was driven with a test video in place of a webcam: head, mouth and gaze follow. Five models were loaded and driven by a live face in VTube Studio on Windows, with the settings `kirie vts` writes. Not tested: hand tracking, and phones.
 
 ## Limits
 
