@@ -192,10 +192,11 @@ def check_cels(cast, R, f=None, only=None):
         for q in src:
             if q in FEATURES or cast.parts[q].get("derived") or (k, q) == ("body", "head"): continue
             z = line & (C.a[q][..., 3] > 250) & (nd.distance_transform_edt(C.a[q][..., 3] > 128) < .030 * W); n = int(z.sum())      # only what a movement can bring into view
-            if n < 400: continue
+            if n < 400 and (n < 60 or n < .25 * line.sum()): continue                        # a small part (an earring) counts when most of it is there twice
             eq = z & (np.abs(a[..., :3].astype(int) - C.a[q][..., :3]).max(-1) < 26) & (grad(lum(C.a[q])) > 55); same = float(eq.sum() / n)
             if same > (.6 if cast.parts[k].get("code") else LIM["double"]):
                 sp = runs(nd.binary_opening(nd.uniform_filter(eq.astype(np.float32), 9) > .15), 8)[:2]; w = [pct(x[1], (W, H)) for x in sp] or [pct(_box(eq), (W, H))]
+                if n < 400: R.add("double", q, round(same, 2), LIM["double"], False, w, ticket=f"{name(cast, q).capitalize()} still holds {name(cast, k)}, which is another cel, {' and '.join(say(x) for x in w)}. Take it away completely: there is only {name(cast, q)} underneath."); continue
                 R.add("double", k, round(same, 2), LIM["double"], False, w, ticket=f"The cel still holds a copy of {name(cast, q)}, which is another cel: the strands {' and '.join(say(x) for x in w)}. Take those strands away completely; underneath lies only {nm}, in its own quieter tone.")
         # hole: a gap in this cel exactly where something lay on it
         if vis > 0:                                                                  # spill: paint where the master shows empty background

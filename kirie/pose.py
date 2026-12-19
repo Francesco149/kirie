@@ -11,7 +11,7 @@ ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((np.asarray(x, floa
 YAW, PITCH, ROLL = np.radians(19.0), np.radians(14.5), 19.0                            # what ParamAngleX / Y / Z = 30 look like
 
 AXIS = .48                                                                              # the head turns about the neck, which stands behind its middle: all of it travels, the face most
-EAR = .08                                                                              # an ear's depth on the near side; on the far side it slips back behind the cheek (turn)
+EAR = .17                                                                              # an ear's depth on the near side; on the far side it slips back behind the cheek (turn)
 
 
 class Head:

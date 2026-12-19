@@ -99,5 +99,5 @@ def sheet(cells, cols, out, gap=6, labels=None):
     h, w = cells[0].shape[:2]; r = -(-len(cells) // cols); o = np.full((r * (h + gap) - gap, cols * (w + gap) - gap, 3), 30, np.uint8)
     for i, c in enumerate(cells):
         y, x = (i // cols) * (h + gap), (i % cols) * (w + gap); o[y:y + h, x:x + w] = c
-        if labels: cv2.putText(o, labels[i], (x + 8, y + 24), cv2.FONT_HERSHEY_SIMPLEX, .6, (20, 20, 20), 3); cv2.putText(o, labels[i], (x + 8, y + 24), cv2.FONT_HERSHEY_SIMPLEX, .6, (255, 255, 255), 1)
+        if labels: (tw, th), _ = cv2.getTextSize(labels[i], cv2.FONT_HERSHEY_SIMPLEX, .55, 1); o[y:y + th + 14, x:x + tw + 16] = 30; cv2.putText(o, labels[i], (x + 8, y + th + 6), cv2.FONT_HERSHEY_SIMPLEX, .55, (235, 235, 235), 1, cv2.LINE_AA)
     Image.fromarray(o).save(out, quality=91); return o.shape

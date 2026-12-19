@@ -25,6 +25,8 @@ class Cast:
                 p.setdefault(x, "")
             if not p.get("off"):
                 self.parts[k] = p
+        if any("earring" in (k + p["part"]).lower() for k, p in self.parts.items() if k not in base) and "head" in self.parts:      # earrings that hang by themselves are not on the head as well
+            h = self.parts["head"]; h["part"] = h["part"].replace(" (with their earrings)", " (bare ears)"); h["without"] += "" if "earring" in h["without"] else ", no earrings"
         order = [k for k in ORDER if k in self.parts]
         for k, p in self.parts.items():
             if k not in order:
