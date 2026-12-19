@@ -161,7 +161,8 @@ def trim(cast, k, seed):
     if not gone.any(): return 0.0
     gone = nd.binary_closing(gone, iterations=3) & al; rim = al & ~gone; near = nd.binary_dilation(gone, iterations=8); thin = rim & ~nd.binary_dilation(nd.binary_opening(rim, iterations=4), iterations=5) & near; gone |= thin; rim = al & ~gone; lab, n = nd.label(rim); sz = nd.sum(rim, lab, range(1, n + 1)); gone |= np.isin(lab, 1 + np.flatnonzero(sz < .02 * al.sum()))      # the ink that closed the piece on its outer side goes with it
     m = cv2.resize(nd.gaussian_filter(gone.astype(np.float32), .7), (W, H), interpolation=cv2.INTER_CUBIC); was = a.copy(); a[..., 3] = (a[..., 3] * (1 - np.clip((m - .5) * 5 + .5, 0, 1))).astype(np.uint8); was[..., 3] -= a[..., 3]; was[was[..., 3] == 0] = 0
-    Image.fromarray(was, "RGBA").save(cast.cels / ".behind.png"); Image.fromarray(clean(a), "RGBA").save(cast.cels / f"{k}.png"); return float(gone.sum() / al.sum())      # the piece is good paint, in its place: the inner back hair gets it (finish.py)
+    lab, n = nd.label(a[..., 3] > 0, np.ones((3, 3))); sz = np.bincount(lab.ravel()); z = np.isin(lab, np.flatnonzero(sz < 4e-4 * W * H)) & (lab > 0) & cv2.resize(nd.binary_dilation(gone, iterations=12).astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST).astype(bool); was[z] = a[z]; a[z] = 0      # crumbs of ink left along the cut go with the piece
+    Image.fromarray(clean(was), "RGBA").save(cast.cels / ".behind.png"); Image.fromarray(clean(a), "RGBA").save(cast.cels / f"{k}.png"); return float(gone.sum() / al.sum())      # the piece is good paint, in its place: the inner back hair gets it (finish.py)
 
 
 def uncopy(cast, k, others):

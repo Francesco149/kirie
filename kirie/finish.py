@@ -21,7 +21,10 @@ class Skull:
 def cel(cast, k):
     """a cel as it is used (full size, master coordinates or its tile's)"""
     f = cast.cels / f"{k}.png"
-    if k not in ("body", "hair_back") or not (cast.cels / "head.png").exists(): return rgba(f)
+    if not (cast.cels / "head.png").exists(): return rgba(f)
+    if k not in ("body", "hair_back"):
+        i = cast.order.index(k) if k in cast.order else -1; over = [q for q in cast.order[i + 1:] if q.endswith("_over")] if i >= 0 and cast.parts.get(k, {}).get("part") and k not in ("head", "hair_front") and not cast.parts[k].get("tile") else []
+        return _root(cast, k, rgba(f), over) if over else rgba(f)
     if k == "hair_back" and not cast.parts[k].get("code"): return rgba(f)
     need = [f, cast.cels / "head.png"] + ([cast.cels / f"{q}.png" for q in cast.order if (cast.cels / f"{q}.png").exists() and not cast.parts[q].get("tile")] if k == "hair_back" else []) + [x for x in [cast.cels / ".behind.png"] if k == "hair_back" and x.exists()]; key = hashlib.sha256("".join(f"{p.name}{p.stat().st_mtime_ns}" for p in need).encode() + open(__file__, "rb").read()).hexdigest()[:16]; d = cast.cels / ".final"; o = d / f"{k}-{key}.png"
     if not o.exists():
@@ -29,26 +32,38 @@ def cel(cast, k):
     return rgba(o)
 
 
+def _root(cast, k, a, over):
+    """A part that grows out from between the locks (a horn, an ear): its hidden root runs under them only as far as a movement can uncover. A longer one comes out on their other side."""
+    q = 4; H, W = a.shape[:2]; S = lambda i: cv2.resize(i, (W // q, H // q), interpolation=cv2.INTER_AREA); al = S(a[..., 3]) > 128; up = np.zeros_like(al)
+    for o in over: up |= S(rgba(cast.cels / f"{o}.png")[..., 3]) > 128
+    see = al & ~up
+    if not see.any() or not (al & up).any(): return a
+    r = .085 * Skull(cast).R / q; d = nd.distance_transform_edt(~nd.binary_opening(see, iterations=2)); keep = np.clip((cv2.resize(nd.gaussian_filter((~al | (d <= r)).astype(np.float32), .8), (W, H), interpolation=cv2.INTER_CUBIC) - .5) * 5 + .5, 0, 1); a = a.copy(); a[..., 3] = (a[..., 3] * keep).astype(np.uint8); a[a[..., 3] == 0] = 0; return a
+
+
 def _inside(cast, a, box, H):
-    """The inner back hair, made safe: its shade is the one the master shows where that hair is in view (else the front hair's own shadow), and what sticks out of its outline (a loose curl, a tip) is gone above the eyes: the front hair has those."""
-    M = np.asarray(Image.open(cast.master).convert("RGB")); q = 4; W, h = M.shape[1] // q, M.shape[0] // q; S = lambda i: cv2.resize(i, (W, h), interpolation=cv2.INTER_AREA); m = S(M).astype(float); bg = np.median(m[:20].reshape(-1, 3), 0); me = S(rgba(cast.cels / "hair_back.png")); up = np.zeros((h, W), bool); lum = lambda i: i @ [.3, .59, .11]
+    """The inner back hair, made safe whatever was painted. One closed mass, strictly inside the silhouette of the hair that lies on it, in the shade the master shows where that hair is in view (else the front hair's own shadow), closed with an ink line wherever the master has empty background beside it. Where the front hair gave up a piece that lies behind the neck (cels.trim), that piece is the art and the mass under it is flat."""
+    q, M = 4, np.asarray(Image.open(cast.master).convert("RGB")); W, h = M.shape[1] // q, M.shape[0] // q; S = lambda i: cv2.resize(i, (W, h), interpolation=cv2.INTER_AREA); lum = lambda i: i @ [.3, .59, .11]; disc = lambda r: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)); R = H.R / q; yy, xx = np.mgrid[:h, :W]
+    m = S(M).astype(float); bg = np.median(m[:20].reshape(-1, 3), 0); me, hf = S(a), S(rgba(cast.cels / "hair_front.png")); hd = S(rgba(cast.cels / "head.png"))[..., 3] > 128; up = np.zeros((h, W), bool)
     for k in cast.order[cast.order.index("hair_back") + 1:]:
         if not cast.parts[k].get("tile"): up |= S(rgba(cast.cels / f"{k}.png")[..., 3]) > 20
-    ink = lum(me[..., :3].astype(float)) < .55 * np.median(lum(me[me[..., 3] > 250][:, :3].astype(float))); z = nd.binary_erosion(me[..., 3] > 250, iterations=2) & ~nd.binary_dilation(up, iterations=3) & ~ink & (np.abs(m - bg).max(-1) > 16)
-    if z.sum() > 1e-4 * z.size: want = np.median(m[z], 0)
-    else: f = S(rgba(cast.cels / "hair_front.png")); p = f[f[..., 3] > 250][:, :3].astype(float); l = lum(p); t = np.median(l); p = p[(l > .5 * t)]; l = l[l > .5 * t]; want = np.median(p[l < np.percentile(l, 22)], 0) * .94
-    body = a[(a[..., 3] > 250)][:, :3].astype(float); l = lum(body); have = np.median(body[l > .6 * np.median(l)], 0); c = a[..., :3].astype(float); g = want / np.maximum(have, 8); l = lum(c)[..., None] / max(lum(have), 1); a = a.copy(); a[..., :3] = np.where(l < .55, c, np.minimum(c * g, 255)).astype(np.uint8)      # ink stays ink
-    r = int(.10 * H.R / box[2]); al = (a[..., 3] > 128).astype(np.uint8); o = cv2.morphologyEx(al, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))); y = np.arange(a.shape[0]) * box[2] + box[1]; a[(y < H.eye)[:, None] & (nd.binary_dilation(o > 0, iterations=2) == 0)] = 0
-    # where the master shows empty background nothing may show: the mass ends there, with an ink line of its own
-    e = np.abs(m - bg).max(-1) < 10; lab, _ = nd.label(e); t = np.unique(np.r_[lab[0], lab[:, 0], lab[:, -1]]); e = np.isin(lab, t[t > 0]) | nd.binary_opening((np.abs(m - bg).max(-1) < 9) & ~up, iterations=1); up_ = lambda z: cv2.resize(nd.gaussian_filter(z.astype(np.float32), .8), (a.shape[1], a.shape[0]), interpolation=cv2.INTER_CUBIC); free = up_(~nd.binary_dilation(e, iterations=1)); z = np.clip((free - .5) * 6 + .5, 0, 1); cutoff = (a[..., 3] > 128) & (free < .5)
-    if cutoff.sum() > 50:
-        a[..., 3] = (a[..., 3] * z).astype(np.uint8); lw = max(2.0, .014 * H.R); al = a[..., 3] > 128; d = nd.distance_transform_edt(al); near = nd.binary_dilation(cv2.resize((e).astype(np.uint8), (a.shape[1], a.shape[0]), interpolation=cv2.INTER_NEAREST) > 0, iterations=int(2 * lw)); k = (np.clip(lw + .5 - d, 0, 1) * near)[..., None]; inkc = np.percentile(body, 1.5, 0); a[..., :3] = (a[..., :3] * (1 - k) + inkc * k).astype(np.uint8); a[a[..., 3] == 0] = 0
-    f = cast.cels / ".behind.png"
-    if f.exists(): p = rgba(f).astype(np.float32); al = p[..., 3:] / 255; b = a.astype(np.float32); o = al + b[..., 3:] / 255 * (1 - al); a = np.dstack([np.where(o > 0, (p[..., :3] * al + b[..., :3] * b[..., 3:] / 255 * (1 - al)) / np.maximum(o, 1e-4), 0), o * 255]).clip(0, 255).astype(np.uint8)
-    # one closed mass: what is left open inside it, under the neck and the jaw, is filled with its own shade
-    r = int(.14 * H.R / 4); al = cv2.resize(a[..., 3], (W, h)) > 128; f = cv2.morphologyEx(np.pad(al, r).astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)))[r:-r, r:-r] > 0; f = (f | nd.binary_fill_holes(f | e) & nd.binary_dilation(f, iterations=r)) & ~al & ~nd.binary_dilation(e, iterations=3)
-    if f.any(): g = up_(nd.binary_dilation(f, iterations=2)); z = (g > .5) & (a[..., 3] < 250); q_ = a[..., 3:][z] / 255.; a[z] = np.c_[a[..., :3][z] * q_ + want * (1 - q_), np.full(int(z.sum()), 255)].clip(0, 255).astype(np.uint8)
-    return a
+    f = cast.cels / ".behind.png"; P = rgba(f) if f.exists() else None; p4 = S(P) if P is not None else None
+    # shade: the master's, where it shows
+    paint = p4 if P is not None else me; ink = lum(paint[..., :3].astype(float)) < .55 * np.median(lum(paint[paint[..., 3] > 250][:, :3].astype(float))); see = (paint[..., 3] > 250) & ~ink & (np.abs(m - bg).max(-1) > 16)
+    if P is None: see = nd.binary_erosion(see, iterations=2) & ~nd.binary_dilation(up, iterations=3)
+    if see.sum() > 1e-4 * see.size: want = np.median(m[see] if P is None else p4[see][:, :3].astype(float), 0)
+    else: c = hf[hf[..., 3] > 250][:, :3].astype(float); l = lum(c); t = np.median(l); c = c[l > .5 * t]; l = l[l > .5 * t]; want = np.median(c[l < np.percentile(l, 22)], 0) * .94
+    # shape: inside the silhouette above the chin, closed behind the neck below it
+    e = np.abs(m - bg).max(-1) < 10; lab, _ = nd.label(e); t = np.unique(np.r_[lab[0], lab[:, 0], lab[:, -1]]); e = np.isin(lab, t[t > 0]) | nd.binary_opening((np.abs(m - bg).max(-1) < 9) & ~up, iterations=1); n = int(.5 * R); sil = cv2.morphologyEx(np.pad((hf[..., 3] > 128) | hd, n).astype(np.uint8), cv2.MORPH_CLOSE, disc(int(.35 * R)))[n:-n, n:-n] > 0; sil = nd.binary_fill_holes(sil); sil = cv2.morphologyEx(sil.astype(np.uint8), cv2.MORPH_OPEN, disc(int(.12 * R))) > 0; inner = cv2.erode(sil.astype(np.uint8), disc(max(2, int(.03 * R)))) > 0; chin = H.chin / q
+    z = (me[..., 3] > 128) & (sil | (yy > chin)); z = nd.binary_fill_holes(z | (inner & (yy < chin - .05 * R) & (np.abs(xx - H.cx / q) < .8 * R)))
+    if P is not None: v = z | (p4[..., 3] > 128); z |= (cv2.morphologyEx(np.pad(v, n).astype(np.uint8), cv2.MORPH_CLOSE, disc(int(.45 * R)))[n:-n, n:-n] > 0) & (yy > chin - .5 * R) & (yy < np.flatnonzero((p4[..., 3] > 128).any(1))[-1] - .04 * R)
+    z &= ~nd.binary_dilation(e, iterations=1); soft = nd.gaussian_filter(z.astype(np.float32), 1.4); H0, W0 = a.shape[:2]; al = np.clip((cv2.resize(soft, (W0, H0), interpolation=cv2.INTER_CUBIC) - .5) * 5 + .5, 0, 1)
+    # paint: flat, or the painted cel brought to that shade, its ink left alone
+    col = np.broadcast_to(want, (H0, W0, 3)).astype(np.float32).copy(); body = a[a[..., 3] > 250][:, :3].astype(float); inkc = np.percentile(body, 1.5, 0)
+    l = lum(body); have = np.median(body[l > .6 * np.median(l)], 0); c = a[..., :3].astype(np.float32); rel = (lum(c) / max(lum(have), 1))[..., None]; c = np.where(rel < .55, c, np.minimum(c * (want / np.maximum(have, 8)), 255)); k = a[..., 3:] / 255.; col = c * k + col * (1 - k)
+    lw = max(2.0, .014 * H.R); solid = al > .5; d = nd.distance_transform_edt(solid); near = cv2.dilate(cv2.resize(e.astype(np.uint8), (W0, H0), interpolation=cv2.INTER_NEAREST), disc(int(2 * lw) + q)) > 0; k = (np.clip(lw + .5 - d, 0, 1) * near)[..., None]; col = col * (1 - k) + inkc * k; out = np.dstack([col, al * 255])
+    if P is not None: p = P.astype(np.float32); t = p[..., 3:] / 255; o = t + al[..., None] * (1 - t); out = np.dstack([(p[..., :3] * t + col * al[..., None] * (1 - t)) / np.maximum(o, 1e-4), o * 255])
+    out = out.clip(0, 255).astype(np.uint8); out[out[..., 3] == 0] = 0; return out
 
 
 def _neck_on(a, box, H):
