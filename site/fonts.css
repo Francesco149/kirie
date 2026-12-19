@@ -1,4 +1,8 @@
-@font-face{font-family:"Dela Gothic One";src:url(fonts/DelaGothicOne-Regular.woff2) format("woff2");font-display:swap}
+/* Titles and names: the Black Italic. Headings and buttons: the ExtraBold. Text: Zen Kaku. fonts/cut.sh makes the files */
+@font-face{font-family:"Sofia Sans Condensed";src:url(fonts/SofiaSansCondensed-BlackItalic.woff2) format("woff2");font-weight:900;font-style:italic;font-display:swap}
+@font-face{font-family:"Sofia Sans Condensed";src:url(fonts/SofiaSansCondensed-ExtraBold.woff2) format("woff2");font-weight:800;font-style:normal;font-display:swap}
 @font-face{font-family:"Zen Kaku Gothic New";src:url(fonts/ZenKakuGothicNew-Medium.woff2) format("woff2");font-weight:500;font-display:swap}
 @font-face{font-family:"Zen Kaku Gothic New";src:url(fonts/ZenKakuGothicNew-Black.woff2) format("woff2");font-weight:900;font-display:swap}
-:root{--display:"Dela Gothic One",Impact,sans-serif;--text:"Zen Kaku Gothic New",ui-sans-serif,system-ui,sans-serif;--heavy:400}
+/* the pages of single runs (web/story.html) have sizes of their own for a system font; these fit this one */
+main>.hero h1,section>header h2,section>header>b{font-style:italic;font-weight:900}main>.hero h1{font-size:clamp(56px,5.9vw,88px);line-height:.92}section>header h2{font-size:clamp(42px,4.9vw,70px);line-height:.95}section>header>b{font-size:74px;line-height:.84}section h3{font-size:32px}main .facts b{font-size:42px;line-height:1}nav a{font:800 21px/1.2 var(--cond)}nav a:first-child{font:italic 900 34px/.8 var(--cond)}
+:root{--cond:"Sofia Sans Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;--text:"Zen Kaku Gothic New",ui-sans-serif,system-ui,sans-serif}
