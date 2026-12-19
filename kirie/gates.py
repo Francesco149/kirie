@@ -11,7 +11,7 @@ from scipy import ndimage as nd
 from .cast import FEATURES, ORDER as STANDARD, ROOT
 from .cels import drift, rgba
 from .face import load
-from .finish import cel
+from .finish import cel, chin_shadow
 
 LIM = json.loads((ROOT / "kirie/gates.json").read_text())
 WORDS = dict(hair_back="the back hair", hair_front="the front hair", body="the body and clothes", head="the head", tail="the ponytail", braid="the braid")
@@ -56,6 +56,7 @@ class Cels:
         if cast.opt("hair_shadow", .5) and "hair_front" in self.a and "head" in self.a:                  # the fringe's shadow on the skin, which the rig adds
             al = self.a["hair_front"][..., 3] / 255.; hd = self.a["head"][..., 3] > 128; w = np.ptp(np.flatnonzero(hd.any(0))) / 2 if hd.any() else 0; self.shade = nd.shift(al, (.050 * w, .010 * w), order=1) * cast.opt("hair_shadow", .5)
         self.order = [k for k in cast.order if k in self.a and not cast.parts[k].get("new")]
+        c = chin_shadow(cast); self.chin = None if c is None else premul_resize(c, (self.W, self.H)).astype(np.float32)
 
     def above(self, k, th=128):
         z = np.zeros((self.H, self.W), bool)
@@ -68,6 +69,7 @@ class Cels:
         for k in self.order:
             if k in skip: continue
             a = self.a[k].astype(np.float32); al = a[..., 3:] / 255
+            if k == "head" and self.chin is not None and "body" in self.a: h = self.chin[..., 3:] / 255 * (self.a["body"][..., 3:] / 255.); c = self.chin[..., :3] * h + c * (1 - h)
             if k == "iris" and "eye_white" in self.a: al = al * (self.a["eye_white"][..., 3:] / 255)
             c = a[..., :3] * al + c * (1 - al)
             if k == "head" and self.shade is not None: h = (self.shade * (self.a["head"][..., 3] / 255.))[..., None]; c = c * (1 - h) + np.array([.80, .62, .60]) * np.median(a[a[..., 3] > 250][:, :3], 0) * h

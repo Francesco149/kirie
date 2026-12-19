@@ -10,6 +10,7 @@ from PIL import Image
 from scipy import ndimage as nd
 from .cast import FEATURES
 from .cels import rgba
+from .finish import chin_shadow
 from .face import load
 from .model import Model, grid, strip
 from .pose import EAR, Body, Head, ROLL, ss
@@ -171,6 +172,7 @@ def build(cast, f, out, atlas=4096):
             a, box = tex(k, S)
             def fn(p, V):
                 j = p["ParamMouthOpenY"] * .05 * (H.chin - H.eye) * ss(H.mouth - .15 * R, H.chin, V[:, 1]) * np.exp(-((V[:, 0] - cx) / (.75 * R)) ** 4); return H.turn(V + np.c_[j * 0, j], "face", p["ParamAngleX"], p["ParamAngleY"])
+            if (ch := chin_shadow(cast)) is not None: add("ChinShadow", ch, (0, 0, 4.0), turn("face", face_rect, (18, 18), "TurnFace"), .10 * R, dict(ParamMouthOpenY=(0, 1)), lambda p, V: V + [0, p["ParamMouthOpenY"] * .05 * (H.chin - H.eye)], clip=["Body", "Neck"])      # under the jaw, on the skin, and it goes where the jaw goes
             add("Head", a, box, "Skull", .05 * R, dict(**XY, ParamMouthOpenY=(0, 1)), fn, behind=H.face)
             if o.get("hair_shadow", .5) and "hair_front" in cast.parts: _shadow(cast, f, H, m, add, turn, o.get("hair_shadow", .5))
             if (cast.run / "tint.png").exists() and f.get("tint"):
@@ -188,7 +190,10 @@ def build(cast, f, out, atlas=4096):
                 depth = _root_depth(H, a, box)
             if depth == EAR and (pt.get("swing") or {}).get("roots"):                        # hangs from the ear lobes: goes exactly where its lobe goes. In front of the hair it stays outside the cheek on the far side
                 rt = np.array(pt["swing"]["roots"], float) * [W_, H_]; T_ = f"Turn{id}"
-                def hook(p, g, rt=rt): d = H.turn(rt, "face", p["ParamAngleX"], p["ParamAngleY"]) - rt; return g + d[np.argmin([np.abs(g[:, 0] - r[0]) for r in rt], 0)]
+                ha = load(cast, "hair_front") if "hair_front" in cast.parts else None; cov = []
+                for x_, y_ in rt: i_, j_ = (int((y_ - ha[1][1]) / ha[1][2]), int((x_ - ha[1][0]) / ha[1][2])) if ha else (0, 0); w_ = int(.06 * R / ha[1][2]) if ha else 0; pc = ha[0][max(i_ - w_, 0):max(i_ + w_, 0), max(j_ - w_, 0):max(j_ + w_, 0), 3] if ha else np.zeros((1, 1)); cov.append(float((pc > 128).mean()) if pc.size else 0.0)
+                cov = ss(.35, .65, np.array(cov))                                         # a lobe that hair covers: on the near side the lock comes further over it, and what hangs there goes with the lock, or it seems to hang from nothing
+                def hook(p, g, rt=rt, cov=cov): k_ = (cov * ss(0, .25, -np.sign(rt[:, 0] - H.cx) * np.sin(np.radians(19) * p["ParamAngleX"] / 30)) * .85)[:, None]; d = H.turn(rt, "face", p["ParamAngleX"], p["ParamAngleY"]) * (1 - k_) + H.turn(rt, "hair", p["ParamAngleX"], p["ParamAngleY"]) * k_ - rt; return g + d[np.argmin([np.abs(g[:, 0] - r[0]) for r in rt], 0)]
                 m.warp(T_, "Skull", _rect(a, box, .3), 8, 15, XY, hook)
             else: T_ = top if pt.get("on") == "body" else turn(depth, _rect(a, box, .15), (12, 12), f"Turn{id}")
             sp = pt.get("swing") or (dict(roots=[[(cx - .6 * R) / W_, H.eye / H_], [(cx + .6 * R) / W_, H.eye / H_]], amount=5, length=14, pin=.12) if k == "hair_long" else None)

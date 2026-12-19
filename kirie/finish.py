@@ -57,9 +57,11 @@ def _inside(cast, a, box, H):
     paint = p4 if P is not None else me; ink = lum(paint[..., :3].astype(float)) < .55 * np.median(lum(paint[paint[..., 3] > 250][:, :3].astype(float))); see = (paint[..., 3] > 250) & ~ink & (np.abs(m - bg).max(-1) > 16)
     if P is None: see = nd.binary_erosion(see, iterations=2) & ~nd.binary_dilation(up, iterations=3)
     c = hf[hf[..., 3] > 250][:, :3].astype(float); l = lum(c); t = np.median(l); c = c[l > .5 * t]; l = l[l > .5 * t]; dark = np.median(c[l < np.percentile(l, 22)], 0) * .94
+    if lum(dark) > .72 * np.median(l): dark = np.median(c, 0) * .62                         # flat hair with hardly a shadow on it
     if P is None and see.any(): see &= (np.abs(m - dark).max(-1) < 75) | (np.abs(m - me[..., :3].astype(float)).max(-1) < 45)                        # what shows there may be a hat or a wall
     if see.sum() > 1e-4 * see.size: want = np.median(m[see] if P is None else p4[see][:, :3].astype(float), 0)
     else: want = dark
+    if lum(want) > .84 * np.median(l) and not (np.abs(want - dark).max() > 70 and np.ptp(want) > 60): want = dark      # strays of the front hair: the inside is never as light as the outside (a lining of another colour may be)
     # shape: the painter's own drawing, left alone. Only what is plainly wrong is touched: a big piece over empty background, loose ends above the eyes, a hollow in the middle
     e = np.abs(m - bg).max(-1) < 10; lab, _ = nd.label(e); t = np.unique(np.r_[lab[0], lab[:, 0], lab[:, -1]]); outer = np.isin(lab, t[t > 0]); o = nd.binary_opening((np.abs(m - bg).max(-1) < 9) & ~up & ~outer, iterations=1); lab, k = nd.label(o); sz = nd.sum(o, lab, range(1, k + 1)) if k else []
     e = outer | np.isin(lab, 1 + np.flatnonzero(np.asarray(sz) > .008 * R * R)); sky = o & (me[..., 3] < 128)            # the background: what hangs together with the picture's edge, and the gaps between locks. Only specks are backed by it, and none the painter left open
@@ -67,6 +69,8 @@ def _inside(cast, a, box, H):
     z = me[..., 3] > 128; top = yy < H.eye / q; z &= ~top | (cv2.dilate(sil.astype(np.uint8), disc(2)) > 0); z = nd.binary_fill_holes(z | (cv2.erode(hd.astype(np.uint8), disc(max(2, int(.10 * R)))) > 0) & inner & (yy < chin - .35 * R)); core = hd | (S(rgba(cast.cels / "body.png")[..., 3]) > 128); big = P is not None and (p4[..., 3] > 128).sum() > .08 * z.sum()
     if big: v = z | (p4[..., 3] > 128); z |= (cv2.morphologyEx(np.pad(v, n).astype(np.uint8), cv2.MORPH_CLOSE, disc(int(.45 * R)))[n:-n, n:-n] > 0) & (yy > chin - .5 * R) & (yy < np.flatnonzero((p4[..., 3] > 128).any(1))[-1] - .04 * R) & core      # only straight behind the neck and the jaw: anywhere else the mass ends where it was drawn to end
     over = z & ~up & (e | ((np.abs(m - want).max(-1) > 70) & (lum(m) > .5 * lum(want)))); lab, k = nd.label(over); sz = nd.sum(over, lab, range(1, k + 1)) if k else []; bite = np.isin(lab, 1 + np.flatnonzero(np.asarray(sz) > 2.5e-4 * z.size)); z &= ~nd.binary_dilation(bite, iterations=1) & ~sky; e = bite
+    if not long_.any():                                                                    # where the painted cel shows and already is what the master shows, nothing is touched (small curls at the neck). Crumbs go
+        good = ~up & (me[..., 3] > 128) & (np.abs(m - me[..., :3].astype(float)).max(-1) < 45); z |= nd.binary_closing(np.pad(good, 3), iterations=2)[3:-3, 3:-3] & (me[..., 3] > 128); lab, k = nd.label(z); sz = np.bincount(lab.ravel()); z &= ~np.isin(lab, np.flatnonzero(sz < .006 * R * R))
     if long_.any():                                                                        # long hair carries the outline. The inside stays well within it, smooth, or it looks out behind every curl as a second, darker one
         al4 = long_ | hd | (hf[..., 3] > 128); row = np.maximum.accumulate(al4, 1) & np.maximum.accumulate(al4[:, ::-1], 1)[:, ::-1]; row = cv2.morphologyEx(np.pad(row, n).astype(np.uint8), cv2.MORPH_OPEN, disc(int(.45 * R)))[n:-n, n:-n] > 0; z = (cv2.erode(row.astype(np.uint8), disc(int(.26 * R))) > 0) & (yy > H.eye / q - .1 * R) & (np.abs(xx - H.cx / q) < np.where(yy < chin - .1 * R, .92, 1.3) * R); low = np.flatnonzero((z | (me[..., 3] > 128)).any(1)); z &= yy < min(low[-1], chin + 1.0 * R); e = np.zeros_like(e)
     soft = nd.gaussian_filter(z.astype(np.float32), 1.4); H0, W0 = a.shape[:2]; al = np.clip((cv2.resize(soft, (W0, H0), interpolation=cv2.INTER_CUBIC) - .5) * 5 + .5, 0, 1); same = cv2.resize((nd.binary_dilation(z ^ (me[..., 3] > 128), iterations=3)).astype(np.uint8), (W0, H0), interpolation=cv2.INTER_NEAREST) == 0; al = np.where(same, a[..., 3] / 255., al)      # where nothing was changed the edge is the painter's own
@@ -121,3 +125,20 @@ def _neck_on(a, box, H):
     f[z] = (np.abs(px - skin).max(-1) < 26) | ((ch > .8 * np.hypot(*u)) & (ch > 8) & (h @ u > .80 * ch * np.hypot(*u))); f = nd.binary_opening(f & al, iterations=2); d = max(3, int(.045 * R)); cloth = nd.binary_dilation(nd.binary_opening(al & ~f & (g >= 110), iterations=4), iterations=d + 4); f |= nd.binary_dilation(f, iterations=d) & (g < 110) & z & ~cloth; f = nd.binary_closing(f, iterations=3) & z
     a = a.copy(); a[f] = 0; lab, n_ = nd.label((a[..., 3] > 0) & z); sz = np.bincount(lab.ravel()); out = np.unique(lab[lim - 1]); a[(lab > 0) & ~np.isin(lab, out)] = 0; col = np.flatnonzero(a[:, cx, 3] > 200); top = int(col[0]) if len(col) else chin + 4
     s_ = skin * [.90, .80, .79]; ink = np.percentile(o[pale][:, :3], 1, 0) * .3; lw = max(2, int(.013 * R)); new = np.zeros_like(a); b = top + int(.10 * R); new[t:b, cx - w:cx + w] = np.r_[s_, 255].astype(np.uint8); new[t:b, cx - w - lw:cx - w] = new[t:b, cx + w:cx + w + lw] = np.r_[ink, 255].astype(np.uint8); k = a[..., 3:] / 255.; return np.dstack([a[..., :3] * k + new[..., :3] * (1 - k), np.maximum(a[..., 3], new[..., 3])]).astype(np.uint8)
+
+
+def chin_shadow(cast):
+    """The dark shadow right under the chin, where the artist drew one: it belongs to neither the head nor the neck, so no painter returns it. Its shape is measured (where the master is much darker than the painted neck, touching the jaw), drawn flat in its own tone, and runs on under the jaw so that the head can move. -> picture at a quarter size, or None"""
+    if any(not (cast.cels / f"{k}.png").exists() for k in ("head", "body")): return None
+    q, M = 4, np.asarray(Image.open(cast.master).convert("RGB")); W, h = M.shape[1] // q, M.shape[0] // q; S = lambda i: cv2.resize(i, (W, h), interpolation=cv2.INTER_AREA); H = Skull(cast); cx, chin, R = H.cx / q, H.chin / q, H.R / q; m, b = S(M).astype(float), S(cel(cast, "body")); hd = S(rgba(cast.cels / "head.png"))[..., 3]; lum = lambda i: i[..., :3].astype(float) @ [.3, .59, .11]; yy, xx = np.mgrid[:h, :W]; up = np.zeros((h, W), bool)
+    for k in cast.order[cast.order.index("head") + 1:]:
+        if k in cast.parts and not cast.parts[k].get("tile") and not cast.parts[k].get("derived") and (cast.cels / f"{k}.png").exists(): up |= S(rgba(cast.cels / f"{k}.png")[..., 3]) > 40
+    near = nd.distance_transform_edt(hd < 128); z = (hd < 40) & ~up & (b[..., 3] > 200) & (near < .24 * R) & (yy > chin - .6 * R) & (np.abs(xx - cx) < .9 * R) & (lum(m) < lum(b) - 42) & (lum(m) < .62 * np.median(lum(b)[(hd < 40) & (b[..., 3] > 200) & (near < .3 * R) & (np.abs(xx - cx) < .3 * R)] if ((hd < 40) & (b[..., 3] > 200) & (near < .3 * R) & (np.abs(xx - cx) < .3 * R)).any() else [255])); z = nd.binary_opening(z, iterations=1); lab, n = nd.label(z)
+    if not n: return None
+    z &= np.isin(lab, np.unique(lab[z & (near < .05 * R)])); z &= lab > 0
+    if z.sum() < .012 * R * R: return None
+    tone = np.median(m[z], 0); cols = np.flatnonzero(z.any(0)); f = np.zeros_like(z)
+    for x in range(cols[0], cols[-1] + 1):                                                # every column from the shadow's lower edge up under the jaw
+        y = np.flatnonzero(z[:, x]); y = y if len(y) else None; e = np.flatnonzero(hd[:, x] >= 40); e = e[e < chin + .1 * R]
+        if y is not None and len(e): f[max(int(e[-1] - .22 * R), 0):y[-1] + 1, x] = True
+    f = nd.binary_closing(np.pad(f, 4), iterations=3)[4:-4, 4:-4]; a = np.zeros((h, W, 4), np.uint8); a[..., :3] = tone.astype(np.uint8); a[..., 3] = (np.clip(nd.gaussian_filter(f.astype(np.float32), .8), 0, 1) * 255).astype(np.uint8); a[a[..., 3] < 4] = 0; return a
