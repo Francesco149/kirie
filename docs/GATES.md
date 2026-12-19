@@ -16,6 +16,7 @@ Limits are in `kirie/gates.json`. Lengths are permille of the canvas width, area
 | `nape` | how far the inner back hair hangs below the chin, in half face widths | a dark wedge over the shoulder in a tilt |
 | `pair` | smaller against larger side of eyes, lashes, brows | one eye missing |
 | `restack` | all cels laid on each other against the master. Every difference is charged to the cel that causes it; the open middle of the face is looked at harder | a missing mole, a different nose, a lost strand |
+| `finish` | where the painted cel agrees with the master and the finished one no longer does | our own finishing code cutting into good paint. Not a ticket: a bug |
 
 ## On the exported model
 
@@ -24,6 +25,8 @@ Limits are in `kirie/gates.json`. Lengths are permille of the canvas width, area
 | `rest` | the model at rest against the master; the mouth by itself | a mouth drawn at the wrong place; anything the rig changed at rest |
 | `bare` | edges that have no ink and are covered at rest, followed through 25 poses: how much of them comes into view | every kind of unfinished edge, in the pose that shows it. The most useful gate there is |
 | `fold`, `stretch` | per triangle that is really visible: turned over; largest and smallest stretch (99th and 1st percentile) | tearing, rubber |
+| `seam` | meshes over one drawing: the points they share at rest, followed through all poses | a hood torn off at the neck |
+| `ghost` | with long hair: how much of the inner hair shows outside the outline of everything else | a second, darker silhouette behind the curls |
 | `turn` | how far the nose travels in face widths, left against right; far eye's width against the near one's; eye white beside the face | a face that slides, a turn that is lopsided |
 | `shut`, `lid` | white or iris in a shut eye; skin between lash and white at five openings, plain and smiling | the classic bad blink |
 | `physics` | four seconds of head shaking, then rest: every output moves, comes to rest, is not stuck at its limit | dead or frozen hair |
@@ -34,17 +37,17 @@ point with ours.
 
 ## Can they be trusted?
 
-`kirie sabotage NAME` breaks a good character in fifteen ways, one at a time, and looks whether the gate meant for it fails. It has been worth
+`kirie sabotage NAME` breaks a good character in sixteen ways, one at a time, and looks whether the gate meant for it fails. It has been worth
 its time: the first run missed three faults. Two were repaired by a later step before any gate saw them. The third was a real blind spot: a
 clean cut counted as "inked" because dark strands cross it.
 
 Found by the gates before any person saw it, in our runs: horns stacked in the wrong order, a face tile that moved under already painted eyes,
 glasses taken for a mouth, a mouth taken for a chin, a strip of hair ending in mid-air at one head angle.
 
-Found by a blind reviewer and by no gate (now gated or fixed): a head whose face slid while horns and crown stood still, hard white teeth,
+Found by a blind reviewer and by no gate (now gated or fixed): the inner hair looking out behind a mass of curls, a head whose face slid while horns and crown stood still, hard white teeth,
 missing eyelid shading, a lash tip coming off when the hair moved.
 
 ## What was tuned on what
 
-The limits were set on three characters (Kiriko, Toba, Momo) while the code was written, so their results prove little. The fourth, Ren, was made after the code
-was finished, with no change for him. Judge by him, and by yours.
+The limits were set on Kiriko, Toba and Momo while the code was written, so their results prove little. Ren and Marisol came later. No limit was loosened for
+them, but both exposed faults in the code, which were then repaired, so they are no strict proof either. README "Proof" says which run was the first with the code as it is now.

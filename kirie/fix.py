@@ -58,6 +58,12 @@ def _trim(cast, R, tries):
             C = gates.Cels(cast); e, ink = C.outline("hair_front"); z = np.zeros_like(e)
             for x0, y0, x1, y1 in r["where"]: z[int(y0 * C.H / 100):int(y1 * C.H / 100) + 1, int(x0 * C.W / 100):int(x1 * C.W / 100) + 1] = True
             keep = tries / "hair_front.0.png"; shutil.copy(cast.cels / "hair_front.png", keep); t = cels.trim(cast, "hair_front", z & e & ~ink); print(f"  hair_front: {100 * t:.1f}% of it, flat pieces that lie behind the neck, trimmed off")
+    if "hair_long" in cast.parts:
+        keep = tries / "hair_front.whole.png"; shutil.copy(cast.cels / "hair_front.png", keep); was = badness(R, "hair_front"); h = cels.hand_back(cast, gates.Cels(cast))
+        if h:
+            Q = look(cast); now = badness(Q, "hair_front"); print(f"  hair_front: {100 * h:.1f}% of it, locks that the long hair has already, handed back{'' if now <= was else ', no better: put back'}")
+            if now <= was: return Q
+            shutil.copy(keep, cast.cels / "hair_front.png"); return look(cast)
     return look(cast) if t else R
 
 
@@ -78,7 +84,6 @@ def run(cast, rounds=3, painter=None):
         for k in T:
             j = json.loads((cast.cels / f"{k}.json").read_text()); take[k] = int(j.get("take") or 0) + 1
             for x in ("png", "json"): shutil.copy(cast.cels / f"{k}.{x}", tries / f"{k}.{n}.{x}")
-        if "hair_front" in T: (cast.cels / ".behind.png").unlink(missing_ok=True)
         cels.paint(cast, list(T), tickets={k: " ".join(dict.fromkeys(t)) for k, t in T.items()}, takes=take, painter=painter)
         for k in T:                                                                        # every new picture is judged alone, among the old others: a head that went wrong must not cost the hair its place
             for x in ("png", "json"): shutil.copy(cast.cels / f"{k}.{x}", tries / f"{k}.{n}.new.{x}"); shutil.copy(tries / f"{k}.{n}.{x}", cast.cels / f"{k}.{x}")
@@ -90,5 +95,7 @@ def run(cast, rounds=3, painter=None):
             else: j = json.loads((cast.cels / f"{k}.json").read_text()); j["take"] = take[k]; (cast.cels / f"{k}.json").write_text(json.dumps(j))
         R = _trim(cast, look(cast), tries)
     for k in dict.fromkeys(r["part"] for r in R.bad() if r["gate"] == "double" and r["part"] in cast.parts and not cast.parts[r["part"]].get("code")):
-        shutil.copy(cast.cels / f"{k}.png", tries / f"{k}.copies.png"); t = cels.uncopy(cast, k, [q for q in cast.order[cast.order.index(k) + 1:] if not cast.parts[q].get("tile") and not cast.parts[q].get("derived")]); log.append(dict(part=k, kept="copies taken out")); print(f"  {k}: copies of what lies on it taken out in code ({100 * t:.1f}% of it)"); R = look(cast)
+        shutil.copy(cast.cels / f"{k}.png", tries / f"{k}.copies.png"); t = cels.uncopy(cast, k, [q for q in cast.order[cast.order.index(k) + 1:] if not cast.parts[q].get("tile") and not cast.parts[q].get("derived")]); was = badness(R, k); Q = look(cast); ok = badness(Q, k) < was - .5; log.append(dict(part=k, kept="copies taken out" if ok else "old")); print(f"  {k}: copies of what lies on it taken out in code ({100 * t:.1f}% of it){'' if ok else ', no better: put back'}")
+        if ok: R = Q
+        else: shutil.copy(tries / f"{k}.copies.png", cast.cels / f"{k}.png"); R = look(cast)
     f = cast.run / "fix.json"; f.write_text(json.dumps(dict(failures_before=n0, failures_after=len(R.bad()), log=log), indent=1)); gates.show(R, "cels: "); return R

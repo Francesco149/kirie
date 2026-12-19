@@ -1,0 +1,28 @@
+name = "Momo"
+[parts.head]
+part = "the bare HEAD: the face skin, bald, with no facial features at all and no ears"
+hidden = "The skull is a smooth bald dome of skin from side to side, rounded at the top, about as tall as the hair was minus its thickness. There are no human ears: the sides of the head are smooth. The face is blank, even skin: no eyes, no lashes, no eyelid lines, no eyebrows, no mouth; only the small line of the nose, the freckles and the white flour on the cheek stay. The jaw and chin outline is one clean continuous line."
+[parts.body]
+without = "+, no glasses, no horns, no sheep ears"
+[parts.hair_back]
+without = " (the horns, the sheep ears, the glasses)"
+[parts.hair_front]
+without = "+, no horns, no sheep ears, no glasses"
+[parts.glasses]
+tile = "face"
+over = "brow"
+part = "the GLASSES: the thin round frames, the bridge and the side arms, with clear empty lenses"
+hidden = "The frames are complete where hair covers them in the master. The lenses are fully transparent holes."
+without = "no eyes, no lashes, no eyebrows, no skin, no hair, no horns"
+[parts.ears]
+under = "hair_front"
+from = "nobody"
+part = "BOTH SHEEP EARS: the droopy ears with their pink insides"
+hidden = "Each ear is complete up to its root, also where the horns and the hair cover it."
+without = "no horns, no hair, no head, no face, no body"
+[parts.horns]
+under = "ears"
+from = "nobody"
+part = "BOTH CURLED RAM HORNS"
+hidden = "Each horn is complete, also where hair covers it."
+without = "no ears, no hair, no head, no face, no body"

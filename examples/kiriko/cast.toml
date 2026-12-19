@@ -1,0 +1,35 @@
+face_box = [1120, 1030, 2370, 2280]
+name = "Kiriko"
+mouth = "plain"
+bust = {at = [[0.405, 0.63], [0.60, 0.63]], r = [0.105, 0.075], give = 1.0}
+[parts.hair_back]
+without = " (the ponytail, the cord, the scissors clip)"
+note = "Her hair is tied up in a ponytail, so this inner mass is short: it ends at the nape, level with the chin."
+[parts.tail]
+from = "nobody"
+over = "hair_back"
+part = "the PONYTAIL: the big messy side ponytail, ash blonde outside and burnt orange inside, from the place where it is tied at the top of the head down to all of its tips, with the loose hair that hangs behind the ear and neck on that side"
+hidden = "It is complete from its root to its tips, also behind the cord, the front hair, the ear and the earring."
+without = "no head, no face, no ears, no fringe, no hair of the skull in front of the tie, no thin long lock in front of the ear, no red and white cord, no scissors clip, no earrings, no body"
+rides = "hair_back"
+swing = {root = [0.60, 0.16], amount = 7, length = 13}
+[parts.hair_front]
+part = "+, together with the silver scissors hair clip"
+without = "+, no ponytail, no orange hair, no red and white cord"
+[parts.cord]
+over = "hair_front"
+part = "the HAIR CORD: the twisted red and white paper cord with its loops and its red tassel"
+without = "no hair, no head, no face, no ears, no body, no scissors clip"
+rides = "hair_front"
+swing = {root = [0.555, 0.135], amount = 10}
+
+[parts.head]
+part = "the bare HEAD: the face skin and both human ears with the small studs and rings in the ear rims, bald, with no facial features at all"
+without = "+, no big hoop earrings"
+[parts.earrings]
+under = "head"
+part = "the two big silver HOOP EARRINGS, one under each ear lobe"
+hidden = "Each hoop is a complete closed ring, also where hair or the cheek covers it."
+without = "no ears, no small studs, no head, no skin, no hair, no body"
+rides = "ear"
+swing = {roots = [[0.392, 0.388], [0.611, 0.388]], amount = 14, rigid = true, length = 5}

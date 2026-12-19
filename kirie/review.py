@@ -7,6 +7,8 @@ from .painter import config
 
 
 def run(cast):
+    m, s = cast.run / "model/export", cast.run / "sheets/rest.jpg"
+    if not s.exists() or any(f.stat().st_mtime > s.stat().st_mtime for f in m.glob("*.moc3")): from . import sheets; sheets.make(cast)      # never a review of the pictures of an older model
     d = Path(tempfile.mkdtemp(prefix="kirie-review-")); shutil.copy(ROOT / "docs/REVIEW.md", d / "AGENTS.md")
     for f in (cast.run / "sheets").glob("*"): shutil.copy(f, d / f.name)
     c = config().get("reviewer", {}).get("cmd")

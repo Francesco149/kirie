@@ -11,7 +11,7 @@ from scipy import ndimage as nd
 from .cast import FEATURES, ORDER as STANDARD, ROOT
 from .cels import drift, rgba
 from .face import load
-from .finish import cel
+from .finish import cel, chin_shadow
 
 LIM = json.loads((ROOT / "kirie/gates.json").read_text())
 WORDS = dict(hair_back="the back hair", hair_front="the front hair", body="the body and clothes", head="the head", tail="the ponytail", braid="the braid")
@@ -56,6 +56,7 @@ class Cels:
         if cast.opt("hair_shadow", .5) and "hair_front" in self.a and "head" in self.a:                  # the fringe's shadow on the skin, which the rig adds
             al = self.a["hair_front"][..., 3] / 255.; hd = self.a["head"][..., 3] > 128; w = np.ptp(np.flatnonzero(hd.any(0))) / 2 if hd.any() else 0; self.shade = nd.shift(al, (.050 * w, .010 * w), order=1) * cast.opt("hair_shadow", .5)
         self.order = [k for k in cast.order if k in self.a and not cast.parts[k].get("new")]
+        c = chin_shadow(cast); self.chin = None if c is None else premul_resize(c, (self.W, self.H)).astype(np.float32)
 
     def above(self, k, th=128):
         z = np.zeros((self.H, self.W), bool)
@@ -68,6 +69,7 @@ class Cels:
         for k in self.order:
             if k in skip: continue
             a = self.a[k].astype(np.float32); al = a[..., 3:] / 255
+            if k == "head" and self.chin is not None and "body" in self.a: h = self.chin[..., 3:] / 255 * (self.a["body"][..., 3:] / 255.); c = self.chin[..., :3] * h + c * (1 - h)
             if k == "iris" and "eye_white" in self.a: al = al * (self.a["eye_white"][..., 3:] / 255)
             c = a[..., :3] * al + c * (1 - al)
             if k == "head" and self.shade is not None: h = (self.shade * (self.a["head"][..., 3] / 255.))[..., None]; c = c * (1 - h) + np.array([.80, .62, .60]) * np.median(a[a[..., 3] > 250][:, :3], 0) * h
@@ -83,12 +85,16 @@ def solve_order(cast):
     """which extra part lies over which: the order that gives the master back. Needs no opinion, only the cels. -> runs/<name>/order.json"""
     C = Cels(cast, 6); base = [k for k in cast.order if k in C.a]; free = [k for k in base if k not in STANDARD and not cast.parts[k].get("new")]
     if not free: return cast.order
+    for k in free:                                                                        # an order from an earlier run may still have it in front
+        if cast.parts[k].get("from") == "nobody" and "body" in C.order and k in cast.first and cast.first.index(k) < cast.first.index("body") < len(cast.first) and C.order.index(k) > C.order.index("body"): C.order.remove(k); C.order.insert(C.order.index("body"), k)
     D = lambda: np.minimum(np.abs(C.stack() - C.M).max(-1), 90); e0 = e = float(D().mean()); now = D()
     for _ in range(2):
         moved = False
         for k in free:
             keep = list(C.order); rest = [q for q in keep if q != k]; best = (3.0, None, None); n = max(int((C.a[k][..., 3] > 128).sum()), 1)      # it must match the master better by 3 levels over the part's own area
+            behind = cast.parts[k].get("from") == "nobody" and "body" in keep and k in cast.first and cast.first.index(k) < cast.first.index("body")      # what hangs behind the shoulders stays behind them, however well its edge fits theirs
             for i in range(len(rest) + 1):
+                if behind and i > rest.index("body"): break
                 if 0 < i < len(rest) and rest[i] in FEATURES and rest[i - 1] in FEATURES: continue      # nothing goes between the layers of an eye
                 C.order = rest[:i] + [k] + rest[i:]
                 if C.order == keep: continue
@@ -183,6 +189,9 @@ def check_cels(cast, R, f=None, only=None):
                     if C.inked and raw < .30: continue
                     i2 = nd.distance_transform_edt(~nd.binary_erosion(b, iterations=2), return_distances=False, return_indices=True); yy_, xx_ = i2[0][ys + bx[1], xs + bx[0]], i2[1][ys + bx[1], xs + bx[0]]; p = np.abs(C.a[q][yy_, xx_, :3].astype(int) - C.M[yy_, xx_]).max(-1)      # and the master really shows that other part there
                     if q not in src or np.median(p) < 45: worst.append((mil(n), bx, q))
+        if cast.parts[k].get("from") and not cast.parts[k].get("code") and "body" in src:      # what hangs behind the shoulders and follows their outline for long was cut along it, also when the painter closed the cut with ink
+            b = C.a["body"][..., 3] > 128; eb = b & ~nd.binary_erosion(b); way = lambda m: (lambda g: np.arctan2(nd.sobel(g, 0), nd.sobel(g, 1)))(nd.gaussian_filter(m.astype(np.float32), 3)); z = e & (nd.distance_transform_edt(~eb) <= 4) & nd.binary_dilation(b, iterations=4); z &= np.abs(np.sin(way(al > 128) - way(b))) < .30
+            worst += [(mil(n), bx, "body") for n, bx in runs(z) if mil(n) > LIM["cut_inked"]]
         worst = [w for w in sorted(worst, key=lambda w: -w[0]) if not (k == "body" and f and w[1][3] * C.f < f["head"]["chin"])]
         if cast.parts[k].get("code"): worst = []                                          # the inner back hair is meant to follow the outline of what lies on it, just inside
         R.add("cut", k, round(worst[0][0], 1) if worst else 0, LIM["cut_run"], not worst, [pct(w[1], (W, H)) for w in worst[:4]], view=cast.parts[k].get("from", ""),
@@ -201,7 +210,7 @@ def check_cels(cast, R, f=None, only=None):
         # hole: a gap in this cel exactly where something lay on it
         if vis > 0:                                                                  # spill: paint where the master shows empty background
             z = nd.binary_opening((al > 128) & C.empty & ~C.above(k, 60), iterations=2); v = area(z.sum()); R.add("spill", k, round(v, 2), LIM["spill"], v <= LIM["spill"], [pct(_box(z), (W, H))] if v > LIM["spill"] else [], ticket=f"{nm.capitalize()} reaches out where the master shows only empty background, " + (say(pct(_box(z), (W, H))) if z.any() else "") + ". It is smaller than that: it stays inside the outline the character has in the master.")
-        if k == "hair_back" and cast.parts[k].get("code") and f:                           # nape: the inner mass is short. A long one swings out over the shoulders as a dark wedge
+        if k == "hair_back" and cast.parts[k].get("code") and f and "hair_long" not in C.a:                           # nape: the inner mass is short. A long one swings out over the shoulders as a dark wedge
             lo = np.flatnonzero((al > 128).sum(1) > 3)[-1] * C.f; far = (lo - f["head"]["chin"]) / f["head"]["R"]; seen_low = np.flatnonzero((shown & (nd.uniform_filter(shown.astype(np.float32), 5) > .9)).any(1)); far = min(far, .8) if len(seen_low) and seen_low[-1] * C.f > lo - .2 * f["head"]["R"] else far
             R.add("nape", k, round(float(far), 2), LIM["nape"], far <= LIM["nape"], ticket=f"The mass is far too long. It is only the hair at the back of the skull: it ends at the nape, a little below the chin, no lower than {100 * (f['head']['chin'] + .55 * f['head']['R']) / (C.H * C.f):.0f}% of the height, in pointed outlined tips. Nothing hangs over the shoulders or the chest.")
         if not cast.parts[k].get("solid"): continue
@@ -224,7 +233,7 @@ def check_cels(cast, R, f=None, only=None):
         for k in reversed(C.order):
             al = C.a[k][o][..., 3] > 128; n_ = int((al & zz).sum())
             if n_ > .5 * zz.sum() and not cast.parts[k].get("derived"): best = (n_, k); break
-        miss = best[1] is None or (best[1] in ("body", "hair_back") and np.abs(np.median(C.M[o][zz].astype(float), 0) - np.median(C.a[best[1]][o][..., :3][zz].astype(float), 0)).max() > 60)
+        miss = best[1] is None or (best[1] in ("body", "hair_back") and np.abs(np.median(C.M[o][zz].astype(float), 0) - np.median(C.a[best[1]][o][..., :3][zz].astype(float), 0)).max() > 60 and np.median(C.M[o][zz].astype(float), 0).max() > 60)      # ink and black shadow are every part's colour: they belong to the cel they lie on
         if miss:                                                                            # something of the master is not there: whose colour is it?
             t = np.median(C.M[o][zz].astype(float), 0); g = [slice(max(x.start - 60, 0), x.stop + 60) for x in o]; c = []
             for k in C.order:

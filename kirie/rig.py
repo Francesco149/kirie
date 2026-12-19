@@ -10,6 +10,7 @@ from PIL import Image
 from scipy import ndimage as nd
 from .cast import FEATURES
 from .cels import rgba
+from .finish import chin_shadow
 from .face import load
 from .model import Model, grid, strip
 from .pose import EAR, Body, Head, ROLL, ss
@@ -138,6 +139,9 @@ def build(cast, f, out, atlas=4096):
         """how a part hangs: -> fn(points, root sway, tip sway). Nothing moves at the root, and the curve leaves it with no kink. `roots`: a pair (earrings), each side from its own."""
         roots = np.array(spec.get("roots") or [spec["root"]], float) * [W_, H_]; ys, xs = np.nonzero(a[::4, ::4, 3] > 60); pts = np.c_[xs * 4 * box[2] + box[0], ys * 4 * box[2] + box[1]]; amp = np.radians(spec.get("amount", 9)); pin = spec.get("pin", .06); near = lambda P: np.argmin([np.hypot(*(P - r).T) for r in roots], 0)
         w = near(pts); Ls = np.array([max(float(np.percentile(np.hypot(*(pts[w == i] - r).T), 98)) if (w == i).any() else 1.0, 1.0) for i, r in enumerate(roots)])
+        if len(roots) == 2 and not spec.get("rigid"):                                      # two halves of one thing (long hair): each swings from its own root, and behind the head the one passes into the other
+            one = [swing(a, box, {**{k_: v_ for k_, v_ in spec.items() if k_ != "roots"}, "root": list(r / [W_, H_])}, names) for r in roots]; mid = roots[:, 0].mean(); o_ = 1 if roots[1, 0] > roots[0, 0] else -1
+            return lambda V, s, t: (lambda h: one[0](V, s, t) * (1 - h) + one[1](V, s, t * .8) * h)(ss(-.4 * R, .4 * R, o_ * (V[:, 0] - mid))[:, None])
         def go(V, s, t):
             i = near(V); root, L = roots[i], Ls[i]; d = V - root; q = np.clip((np.hypot(d[:, 0], d[:, 1]) / L - pin) / (1 - pin), 0, 1.15); an = -(s * amp * (q ** .8 if not spec.get("rigid") else np.ones(len(V))) + t * amp * .9 * np.clip((q - .35) / .65, 0, 1.2) ** 1.6 * (0 if spec.get("rigid") else 1)); c, n = np.cos(an), np.sin(an); return root + np.stack([d[:, 0] * c - d[:, 1] * n, d[:, 0] * n + d[:, 1] * c], 1)
         return go
@@ -168,6 +172,7 @@ def build(cast, f, out, atlas=4096):
             a, box = tex(k, S)
             def fn(p, V):
                 j = p["ParamMouthOpenY"] * .05 * (H.chin - H.eye) * ss(H.mouth - .15 * R, H.chin, V[:, 1]) * np.exp(-((V[:, 0] - cx) / (.75 * R)) ** 4); return H.turn(V + np.c_[j * 0, j], "face", p["ParamAngleX"], p["ParamAngleY"])
+            if (ch := chin_shadow(cast)) is not None: add("ChinShadow", ch, (0, 0, 4.0), turn("face", face_rect, (18, 18), "TurnFace"), .10 * R, dict(ParamMouthOpenY=(0, 1)), lambda p, V: V + [0, p["ParamMouthOpenY"] * .05 * (H.chin - H.eye)], clip=["Body", "Neck"])      # under the jaw, on the skin, and it goes where the jaw goes
             add("Head", a, box, "Skull", .05 * R, dict(**XY, ParamMouthOpenY=(0, 1)), fn, behind=H.face)
             if o.get("hair_shadow", .5) and "hair_front" in cast.parts: _shadow(cast, f, H, m, add, turn, o.get("hair_shadow", .5))
             if (cast.run / "tint.png").exists() and f.get("tint"):
@@ -185,12 +190,20 @@ def build(cast, f, out, atlas=4096):
                 depth = _root_depth(H, a, box)
             if depth == EAR and (pt.get("swing") or {}).get("roots"):                        # hangs from the ear lobes: goes exactly where its lobe goes. In front of the hair it stays outside the cheek on the far side
                 rt = np.array(pt["swing"]["roots"], float) * [W_, H_]; T_ = f"Turn{id}"
-                def hook(p, g, rt=rt): d = H.turn(rt, "face", p["ParamAngleX"], p["ParamAngleY"]) - rt; return g + d[np.argmin([np.abs(g[:, 0] - r[0]) for r in rt], 0)]
+                ha = load(cast, "hair_front") if "hair_front" in cast.parts else None; cov = []
+                for x_, y_ in rt: i_, j_ = (int((y_ - ha[1][1]) / ha[1][2]), int((x_ - ha[1][0]) / ha[1][2])) if ha else (0, 0); w_ = int(.06 * R / ha[1][2]) if ha else 0; pc = ha[0][max(i_ - w_, 0):max(i_ + w_, 0), max(j_ - w_, 0):max(j_ + w_, 0), 3] if ha else np.zeros((1, 1)); cov.append(float((pc > 128).mean()) if pc.size else 0.0)
+                cov = ss(.35, .65, np.array(cov))                                         # a lobe that hair covers: on the near side the lock comes further over it, and what hangs there goes with the lock, or it seems to hang from nothing
+                def hook(p, g, rt=rt, cov=cov): k_ = (cov * ss(0, .25, -np.sign(rt[:, 0] - H.cx) * np.sin(np.radians(19) * p["ParamAngleX"] / 30)) * .85)[:, None]; d = H.turn(rt, "face", p["ParamAngleX"], p["ParamAngleY"]) * (1 - k_) + H.turn(rt, "hair", p["ParamAngleX"], p["ParamAngleY"]) * k_ - rt; return g + d[np.argmin([np.abs(g[:, 0] - r[0]) for r in rt], 0)]
                 m.warp(T_, "Skull", _rect(a, box, .3), 8, 15, XY, hook)
             else: T_ = top if pt.get("on") == "body" else turn(depth, _rect(a, box, .15), (12, 12), f"Turn{id}")
-            if (sp := pt.get("swing")):
+            sp = pt.get("swing") or (dict(roots=[[(cx - .6 * R) / W_, H.eye / H_], [(cx + .6 * R) / W_, H.eye / H_]], amount=5, length=14, pin=.12) if k == "hair_long" else None)
+            if sp:
                 n1, n2 = f"ParamSwing{id}", f"ParamSwing{id}Tip"; P(n1, -1, 1); P(n2, -1, 1); go = swing(a, box, sp, None); ln = float(sp.get("length", 10))
-                fn = lambda p, V, go=go, n1=n1, n2=n2: go(V, p[n1], p[n2]); ax = {n1: (-1, 0, 1), n2: (-1, 0, 1)}; phys.append((id, HAIR, [(n1, 1, 1.0), (n2, 2, 1.0)], [(0, 0, 1, 1, 1, 0), (0, ln, .92, .85, 1.2, ln), (0, 2 * ln, .9, .8, 1.1, ln)]))
+                fn = lambda p, V, go=go, n1=n1, n2=n2: go(V, p[n1], p[n2]); ax = {n1: (-1, 0, 1), n2: (-1, 0, 1)}; drive = HAIR
+                if sp.get("rigid") and depth == EAR:                                       # an earring hangs down, whatever the head does: gravity is in the mesh, physics only adds the swing
+                    rr = np.array(sp.get("roots") or [sp["root"]], float) * [W_, H_]; drive = [("ParamAngleX", 60, "X"), ("ParamAngleZ", 45, "X"), ("ParamBodyAngleX", 40, "X")]; ax["ParamAngleZ"] = (-30, 0, 30); f0 = fn
+                    def fn(p, V, f0=f0, rr=rr): q = f0(p, V); c = rr[np.argmin([np.hypot(*(V - r).T) for r in rr], 0)]; w = -np.radians(.85 * ROLL * p["ParamAngleZ"] / 30); d = q - c; return c + np.c_[d[:, 0] * np.cos(w) - d[:, 1] * np.sin(w), d[:, 0] * np.sin(w) + d[:, 1] * np.cos(w)]
+                phys.append((id, drive, [(n1, 1, 1.0), (n2, 2, 1.0)], [(0, 0, 1, 1, 1, 0), (0, ln, .92, .85, 1.2, ln), (0, 2 * ln, .9, .8, 1.1, ln)]))
             else: fn, ax = (lambda p, V: V), {}
             add(id, a, box, T_, 18 if t else 40, ax, fn)
         if k == cast.order[max(cast.order.index(x) for x in FEATURES if x in cast.order)] and f.get("mouth"): _mouth(f, H, m, Mouth(f, o.get("mouth", "plain")), turn("face", face_rect, (18, 18), "TurnFace"), cast.run)
@@ -230,7 +243,7 @@ def _hang(H, a, box):
     cx, R = H.cx, H.R; al = a[..., 3] > 60; ys, xs = np.nonzero(al[::4, ::4]); x, y = xs * 4 * box[2] + box[0], ys * 4 * box[2] + box[1]; y0 = H.eye - .45 * (H.chin - H.eye); tips = [float(np.percentile(y[s], 99.5)) if s.any() else y0 for s in (x < cx - .55 * R, x > cx + .55 * R)]; mid = (np.abs(x - cx) < .5 * R); tip = float(np.percentile(y[mid], 99)) if mid.any() else H.eye; base = H.crown + .25 * H.H
     def go(V, f, s, t):
         x, y = V[:, 0], V[:, 1]; side = np.maximum(ss(.5 * R, .95 * R, np.abs(x - cx)), ss(H.mouth, H.chin + .25 * R, y)); q = np.clip((y - base) / max(tip - base, .2 * R), 0, 1.3); dx = f * .070 * R * q ** 1.8 * (1 - side)
-        h = ss(-.25 * R, .25 * R, x - cx); L = tips[0] * (1 - h) + tips[1] * h - y0; L = np.maximum(L, .5 * R); q = np.clip((y - y0) / L, 0, 1.1); k = 1 - .12 * h; d = side * k * (s * .15 * L * q ** 1.76 + t * .135 * L * np.clip((q - .4) / .6, 0, 1.2) ** 1.6); dx = dx + d + f * .02 * R * side * q; return V + np.c_[dx, -(d * d) / (2.2 * L)]
+        h = ss(-.25 * R, .25 * R, x - cx); L = tips[0] * (1 - h) + tips[1] * h - y0; L = np.maximum(L, .5 * R); q = np.clip((y - y0) / L, 0, 1.1); k = 1 - .12 * h; d = side * k * (.85 + .35 * ss(.7 * R, 1.8 * R, L)) * (s * .13 * L * q ** 1.76 + t * .11 * L * np.clip((q - .4) / .6, 0, 1.2) ** 1.6); dx = dx + d + f * .02 * R * side * q; return V + np.c_[dx, -(d * d) / (2.2 * L)]
     return go
 
 
@@ -297,7 +310,7 @@ def _feature(cast, f, H, m, k, parent, over=None):
                 lum = b[..., :3].astype(np.float32) @ [.3, .59, .11]; op = b[..., 3] > 200; ink, sk = (np.percentile(lum[op], 4), float(np.dot(f["mouth"]["skin"] if f.get("mouth") else [240, 205, 185], [.3, .59, .11]))) if op.any() else (0, 1); soft = ss(.22, .42, (nd.minimum_filter(lum, 3) - ink) / max(sk - ink, 1)) * (b[..., 3] > 0)
                 yy, xx = np.mgrid[:b.shape[0], :b.shape[1]]; below = yy * q + box[1] > E.B(xx[0] * q + box[0])[None]; r_ = max(2, int(.035 * E.h / q)); ball = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r_ + 1, 2 * r_ + 1)); core = cv2.morphologyEx(((soft > .5) & (b[..., 3] > 60) & below & (np.abs(xx * q + box[0] - (E.x0 + E.x1) / 2) < .42 * E.w)).astype(np.uint8), cv2.MORPH_OPEN, ball); lb_, n_ = nd.label(core); sz_ = nd.sum(core, lb_, range(1, n_ + 1)) if n_ else [0]; core = np.isin(lb_, 1 + np.flatnonzero(np.asarray(sz_) > .25 * max(sz_))).astype(np.uint8) * (n_ > 0)      # an area, not the soft rim of a line
                 if core.sum() * q * q > .10 * E.w * E.h:
-                    whole = cv2.morphologyEx(core, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (4 * r_ + 1, 4 * r_ + 1))) > 0; i_ = nd.distance_transform_edt(~(core > 0), return_distances=False, return_indices=True); bag = b[i_[0], i_[1]].copy(); fade = nd.gaussian_filter(whole.astype(np.float32), .6 * r_) * ss(.46, .34, np.abs(xx * q + box[0] - (E.x0 + E.x1) / 2) / E.w); bag[..., :3] = cv2.GaussianBlur(bag[..., :3], (0, 0), .5 * r_); bag[..., 3] = (bag[..., 3] * fade).astype(np.uint8); bag[bag[..., 3] < 4] = 0; x1, y1 = m.texture("Under" + c, bag); m.mesh("Under" + c, parent, "Under" + c, V, (V - [box[0], box[1]]) / q - [x1, y1], strip(nc, nr), {O: (0, .06, .09, 1), Sm: (0, 1)}, lambda p, x=x, y=y, E=E: (np.c_[x, y + E.rise(x, p[O], p[Sm])], float(np.interp(p[O], [0, .06, .09], [1, 1, 0]))))
+                    d_ = (yy * q + box[1] - E.B(xx[0] * q + box[0])[None]) / E.h; bag = b.copy(); bag[..., 3] = (bag[..., 3] * ss(.03, .12, d_) * ss(.46, .36, np.abs(xx * q + box[0] - (E.x0 + E.x1) / 2) / E.w)).astype(np.uint8); bag[bag[..., 3] < 4] = 0; x1, y1 = m.texture("Under" + c, bag); m.mesh("Under" + c, parent, "Under" + c, V, (V - [box[0], box[1]]) / q - [x1, y1], strip(nc, nr), {O: (0, .06, .09, 1), Sm: (0, 1)}, lambda p, x=x, y=y, E=E: (np.c_[x, y + E.rise(x, p[O], p[Sm])], float(np.interp(p[O], [0, .06, .09], [1, 1, 0]))))
                 m.mesh(nm, parent, nm, V, uv(V), strip(nc, nr), {O: (0, .06, .09, 1), Sm: (0, 1)}, lambda p, x=x, y=y, E=E: (np.c_[x, y + E.rise(x, p[O], p[Sm])], float(np.interp(p[O], [0, .06, .09], [0, 0, 1]))))
             else:
                 m.mesh(nm, parent, nm, V, uv(V), strip(nc, nr), {O: (0, 1), Sm: (0, 1)}, lambda p, x=x, y=y: (np.c_[x, y + .5 * (E.shut(x, .5 * p[Sm]) - E.T(x)) * (1 - p[O])], .45 + .55 * p[O]))
