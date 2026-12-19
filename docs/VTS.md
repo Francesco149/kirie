@@ -1,5 +1,7 @@
 # Using the model
 
+**Ready-made.** `kirie vts NAME...` packs one or more models for VTube Studio into `runs/_vts/kirie-vts.zip`: a folder each to copy, with the tracking mapped, expressions on Alt+1 to Alt+7, an icon, and a page that says where it goes and what to look at. The rest of this page is the same by hand.
+
 `runs/NAME/model/export/` is a complete Live2D-compatible model folder: `.moc3` (version 4.2), textures, `.model3.json`, physics, seven expressions, display names.
 
 **VTube Studio.** Copy the folder into `VTube Studio_Data/StreamingAssets/Live2DModels/`, pick the model, accept *Auto Setup*. The parameters have the standard
@@ -15,4 +17,4 @@ Then, in the model's settings:
 **By hand.** `runs/NAME/model/NAME.mochi` is the editable project: open it in [Mochi Maker](https://github.com/waifucave/Mochi-Maker). `kirie psd NAME` writes
 the cels as a layered PSD for an artist or for rigging in another program.
 
-What it does not have: hands and arms of their own (they are part of the body), outfit switches, a tongue that comes out, legs.
+What it does not have: hands in other poses than the one they are drawn in, hand tracking, outfit switches, a tongue that comes out. An upper body has no arms of its own and no legs; a whole figure has.

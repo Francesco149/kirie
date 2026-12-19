@@ -52,8 +52,24 @@ def cel(cast, k, file=False):
     if k == "hair_back" and not cast.parts[k].get("code"): return rgba(f)
     need = [f, cast.cels / "head.png"] + ([cast.cels / f"{q}.png" for q in cast.order if (cast.cels / f"{q}.png").exists() and not cast.parts[q].get("tile") and not cast.parts[q].get("derived")] if k == "hair_back" else []) + [x for x in [_behind(cast)] if k == "hair_back" and x]; key = hashlib.sha256("".join(f"{p.name}{p.stat().st_mtime_ns}" for p in need).encode() + open(__file__, "rb").read()).hexdigest()[:16]; d = cast.cels / ".final"; o = d / f"{k}-{key}.png"
     if not o.exists():
-        d.mkdir(exist_ok=True); [x.unlink(missing_ok=True) for x in d.glob(f"{k}-*.png")]; H = Skull(cast); a = _rgba(f); a = _neck_on(a, (0, 0, 1.0), H) if k == "body" else _inside(cast, a, (0, 0, 1.0), H); t = o.with_suffix(f".{id(a)}.part"); Image.fromarray(a, "RGBA").save(t, "PNG"); t.rename(o)
+        d.mkdir(exist_ok=True); [x.unlink(missing_ok=True) for x in d.glob(f"{k}-*.png")]; H = Skull(cast); a = _rgba(f); a = _neck_on(a, (0, 0, 1.0), H) if k == "body" else _inside(cast, a, (0, 0, 1.0), H); a = _nape(cast, a, H) if k == "hair_back" and "hair_long" not in cast.parts else a; t = o.with_suffix(f".{id(a)}.part"); Image.fromarray(a, "RGBA").save(t, "PNG"); t.rename(o)
     return rgba(o)
+
+
+def _nape(cast, a, H):
+    """The inner side of a bob. The painter lets it end in an arch where neck, collar or headphones lay over it, and in a tilt the arch comes into view as a straight cut with the wall behind it. So behind the neck it goes on down to nearly where its sides end, in its own colour, and ends in points with its own ink. Only under a cover: nothing that shows at rest changes."""
+    q = 4; h, w = a.shape[:2]; S = lambda i: cv2.resize(i, (w // q, h // q), interpolation=cv2.INTER_AREA); s = S(a); al = s[..., 3] > 128; R, cx = H.R / q, H.cx / q; yy, xx = np.mgrid[:al.shape[0], :al.shape[1]]; cover = np.zeros_like(al)
+    for f in _above(cast, "hair_back"): cover |= S(rgba(f)[..., 3]) > 200
+    m_ = max(2, int(.05 * R)); cover = nd.binary_erosion(cv2.morphologyEx(np.pad(cover, 4 * m_).astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * m_ + 1, 2 * m_ + 1)))[4 * m_:-4 * m_, 4 * m_:-4 * m_] > 0, iterations=2); low = np.where(al.any(0), al.shape[0] - 1 - al[::-1].argmax(0), -1); col = np.arange(len(low)); side = [low[(col > cx + u * R) & (col < cx + v * R)] for u, v in ((-1.2, -.3), (.3, 1.2))]
+    if min(len(v) and v.max() for v in side) <= 0: return a
+    tips = [int(np.argmax(np.where((col > cx + u * R) & (col < cx + v * R), low, -1))) for u, v in ((-1.2, -.3), (.3, 1.2))]; y = min(low[tips[0]], low[tips[1]]); mid = float(np.median(low[int(cx - .25 * R):int(cx + .25 * R)]))
+    if not .22 * R < y - mid < 1.3 * R: return a                                           # no arch, or no hair there at all
+    u = np.clip((xx - tips[0]) / max(tips[1] - tips[0], 1), 0, 1); saw = np.abs((u * 6.3 + .5 * np.sin(7 * u + 1)) % 2 - 1) ** .7; end = y - .04 * R - .20 * R * saw; inside = (xx > tips[0]) & (xx < tips[1]); top = np.where(low > 0, low, al.shape[0])[None]; new = inside & (yy > mid - .12 * R) & (yy <= end) & ~al & cover & (yy > np.minimum(top, mid) - .5 * R); lab, n = nd.label(new | al); new &= np.isin(lab, np.unique(lab[al]))
+    if new.sum() < .02 * R * R: return a
+    lum = s[..., :3].astype(np.float32) @ [.3, .59, .11]; near = al & (yy > mid - .5 * R) & inside; ink = lum < .6 * np.median(lum[near]); c = np.median(s[near & ~ink][:, :3].astype(float), 0); inkc = np.percentile(s[al][:, :3].astype(float), 1.5, 0); up = lambda i, m=cv2.INTER_CUBIC: cv2.resize(i.astype(np.float32), (w, h), interpolation=m)
+    both = al | new; soft = np.clip((up(nd.gaussian_filter(both.astype(np.float32), 1.0)) - .5) * 5 + .5, 0, 1); zone = up(nd.binary_dilation(new, iterations=2), cv2.INTER_NEAREST) > .5; A = a[..., 3] / 255.; na = np.where(zone, np.maximum(A, soft), A); lw = max(2.0, .014 * H.R); line = np.clip(lw + .5 - nd.distance_transform_edt(na > .5), 0, 1) * zone
+    old = ink & al & nd.binary_dilation(new, iterations=max(2, int(.05 * R))) & cover; k_ = np.clip((up(nd.gaussian_filter((new | old).astype(np.float32), .7)) - .25) / .4, 0, 1) * (up(cover, cv2.INTER_NEAREST) > .5); k_ = np.maximum(k_, (1 - A) * zone)[..., None]      # (the ink that closed the arch is inside now, and goes)
+    fill = c * (1 - line[..., None]) + inkc * line[..., None]; o = np.dstack([a[..., :3] * (1 - k_) + fill * k_, na * 255]).clip(0, 255).astype(np.uint8); o[o[..., 3] == 0] = 0; return o
 
 
 def _back(cast, a, arms):

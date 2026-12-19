@@ -56,7 +56,7 @@ an amount**, not a complaint.
 
 **What is still cut goes on in code.** Whatever the prompt says, a part behind others now and then stops where they begin: at an edge with no ink, or at a bite in the shape of an ear. At rest
 nobody sees it, in the first movement everybody does. `finish._under` lets such an edge grow on underneath its cover by a third of the head's half width, in its own shade, and closes it with its own
-ink. It never changes a pixel that shows at rest. This one function cured more failures of the gate `bare` than all repaints together.
+ink. It never changes a pixel that shows at rest. This one function cured more failures of the gate `bare` than all repaints together. The inner side of a bob gets the same (`finish._nape`): painters let it end in an arch where neck or headphones lay over it, also when a ticket tells them not to, and in a tilt the wall looks through.
 
 ## 4. The whole figure
 
@@ -101,6 +101,14 @@ looked at from the front again; the outline of the jaw has its own depth so that
 
 **What is behind the axis travels less than the face.** Long back hair once had the depth of the front hair it grows out of, and slid with the nose: every viewer saw it at once, no gate and no reviewer named it. Now the hair on
 her back turns with the back of the skull, and below the shoulders it lies on the body and hardly follows the head. The gate `travel` watches that.
+
+**No depth may have a corner.** The first profile of the front hair was five numbers joined by straight lines. In a turn every strand then bent at the same height, hard, right above the forehead. A depth is drawn into every line that crosses it, so it has to be as
+smooth as a skull: one arc from the crown to the brow.
+
+**What she wears is a solid of its own, pinned where it sits.** A hat with one depth is a sticker: its band stays behind while the forehead under it moves on. Riggers solve it with a separate deformer for crown, front brim and back brim, and an ornament that travels further than the cloth.
+Here that follows from the shape (`kirie/worn.py`): a crown is round, so the jewel on its front goes with the forehead while its sides stand still; a brim is a disc, so its front edge dips and its back edge rises when she nods, and it opens to its underside when she looks up;
+a mask lies on the hair at the hair's own angle, so it opens towards you on the near side and narrows on the far one. The outline is enough to find the roundness (the part is blown up like a balloon), and the pin makes it stay: it goes exactly where the hair under it goes.
+What is under a hat goes with the hat, or the top of the head looks out over the brim.
 
 **What hangs keeps hanging.** When the head tilts, locks, tails, ribbons and chains turn back against the tilt, the more the further down. Without it they stick to the head like a helmet, and no physics makes up for that.
 

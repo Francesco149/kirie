@@ -25,6 +25,8 @@ kirie check NAME                        # all gates, the exported model included
 kirie sheet NAME                        # pictures and a film  -> LOOK
 kirie review NAME                       # a fresh reviewer, if one is configured
 kirie view NAME                         # the model in the browser: pointer, camera, microphone
+kirie story NAME                        # how she was made: every picture of the run, its request and its ticket, as one page
+kirie vts NAME...                       # a zip for VTube Studio: mapping, hotkeys, instructions
 ```
 
 Everything is cached by what was asked: running a step again costs nothing unless its prompt or its reference changed.
@@ -36,7 +38,7 @@ Everything is cached by what was asked: running a step again costs nothing unles
    If the drawing has become smoother and sweeter than the reference, try another painter for this one step: `kirie new NAME picture.png --painter gpt`.
    `kirie master` then has it drawn again sharp.
 2. **The character file.** Go over the master from back to front and ask of each thing: *does it move on its own, or lie between two
-   other things?* Then it is a part. What hangs (a braid, an earring, a tassel) gets `swing`. docs/CAST.md has a worked example.
+   other things?* Then it is a part. What hangs (a braid, an earring, a tassel) gets `swing`; what is worn on the head (a hat, a mask, horns) gets a `shape`. docs/CAST.md has a worked example.
    For the whole figure say what she wears below the waist and how she is built; then describe her parts in `[body.*]` and `[legs.*]`. An upper body alone needs none of that.
 3. **What the loop could not settle.** `kirie check` prints every failure with a place. First ask whether the part is defined right:
    two failed rounds on one part nearly always mean the character file asks for the wrong thing, not that the painter is bad.

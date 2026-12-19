@@ -15,6 +15,7 @@ in a clean cut where the jacket was; it goes on by another 8 to 15%"*. An agent 
 - a body that stands on its feet, leans from the hips and turns as one solid; arms that move at shoulder, elbow and wrist, under the standard names
 - eyes that shut properly, smile, wink, look around; brows with height, angle and form
 - a mouth drawn in the character's own line, from two numbers (how open, which form), with teeth and tongue
+- hats whose brim opens and closes, masks, bows, horns and animal ears that turn with the head they sit on
 - hair, ponytails, braids, earrings, ribbons, skirts and open jackets that swing by physics and keep hanging down when the head tilts
 - a shadow of the head on the neck that moves like one
 - seven expressions, and the standard parameter names, so face tracking maps itself
@@ -45,6 +46,8 @@ kirie paint ana --sheet body && kirie paint ana --sheet legs && kirie fix ana --
 
 kirie rig ana && kirie check ana
 kirie sheet ana && kirie view ana
+kirie story ana              # a page that shows how she was made, step by step, from the run's own files
+kirie vts ana                # a zip for VTube Studio, with mapping, hotkeys and instructions
 ```
 
 Using the model in VTube Studio: [docs/VTS.md](docs/VTS.md).
@@ -70,14 +73,14 @@ master, two moments of the finished model, and the whole figure where there is o
 
 | Character | | What makes it hard | Gates passed | Pictures painted | Blind reviewer |
 |---|---|---|---|---|---|
-| Beni | whole figure | hair put up and falling at once, a tassel, an open fur coat, a hand at her cheek | 142 of 155 | 58 | would stream with it; 1 severe: "the master's black shadow under the chin has become a light one", which is meant |
-| Kiriko | whole figure | a mane in two colours, a cord with loops, an open jacket, hoops over hair | 172 of 186 | 55 | would stream with it framed to the bust, 0 severe |
-| Suzu | whole figure | winking, tongue out, a hand before her face, twin tails, bows, a skirt | 144 of 156 | 42 | would stream with it, 0 severe |
-| Marisol | upper body | wild curls, headscarf, hoops, head resting on her hand | 108 of 114 | 44 | passed on an older build |
-| Kasumi | upper body | seen from behind over the shoulder, fox ears, very long hair | 100 of 105 | 21 | passed on an older build |
-| Toba | upper body | turtleneck, braid over the shoulder | 83 of 87 | 64 | passed on an older build |
-| Momo | upper body | horns and ears between curls, glasses | 82 of 87 | 52 | passed on an older build |
-| Ren | upper body | a hood standing behind the neck, shadows under the eyes | 78 of 81 | 19 | passed on an older build |
+| Beni | whole figure | hair put up and falling at once, a tassel, an open fur coat, a hand at her cheek | 144 of 157 | 58 | would stream with it; 1 severe: "the master's black shadow under the chin has become a light one", which is meant |
+| Kiriko | whole figure | a mane in two colours, a cord with loops, an open jacket, hoops over hair | 174 of 188 | 55 | would stream with it framed to the bust, 0 severe |
+| Suzu | whole figure | winking, tongue out, a hand before her face, twin tails, bows, a skirt | 146 of 158 | 42 | would stream with it, 0 severe |
+| Marisol | upper body | wild curls, headscarf, hoops, head resting on her hand | 111 of 117 | 44 | passed on an older build |
+| Kasumi | upper body | seen from behind over the shoulder, fox ears, very long hair | 103 of 108 | 21 | passed on an older build |
+| Toba | upper body | turtleneck, braid over the shoulder | 84 of 88 | 64 | passed on an older build |
+| Momo | upper body | horns and ears between curls, glasses | 85 of 90 | 52 | passed on an older build |
+| Ren | upper body | a hood standing behind the neck, shadows under the eyes | 79 of 82 | 19 | passed on an older build |
 
 The reviewer is a vision model that gets only the sheets, the films and [docs/REVIEW.md](docs/REVIEW.md), in a new session each time. It always lists two dozen smaller things; "severe" is what it expects a viewer to
 notice at once. The brief became much stricter for the three whole figures: it now asks layer by layer which way things move. The five older characters have not been looked at again since.
@@ -87,7 +90,7 @@ notice at once. The brief became much stricter for the three whole figures: it n
 **What these runs do not prove.** Beni was started cold, and she did not go through untouched: several faults in this code came to light and were repaired on the way, and three of her parts (the coat, the dress, the back hair) needed tickets written by hand.
 So expect a new kind of hairstyle or coat to find something new. The gates will say where.
 
-**Other checks.** All exports were loaded in Live2D's own Cubism Core 5.1: consistent, every point within 0.0005 px of ours. `kirie sabotage` broke a whole figure in 19 ways and an upper body in 17, and the gate meant for it caught every one.
+**Other checks.** All exports were loaded in Live2D's own Cubism Core 5.1: consistent, every point within 0.0005 px of ours. `kirie sabotage` broke a whole figure in 21 ways and an upper body in 19, and the gate meant for it caught every one.
 The viewer's face tracking was driven with a test video in place of a webcam: head, mouth and gaze follow. Not tested by us: VTube Studio itself with a live face, and hand tracking.
 
 ## Limits

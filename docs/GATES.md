@@ -28,7 +28,9 @@ Limits are in `kirie/gates.json`. Lengths are permille of the canvas width, area
 | `seam` | meshes over one drawing: the points they share at rest, followed through all poses | a hood torn off at the neck |
 | `ghost` | with long hair: how much of the inner hair shows outside the outline of everything else | a second, darker silhouette behind the curls |
 | `travel` | how far the inner hair, the long hair and tails travel when she turns and nods, as a share of the face's way; what hangs below the shoulders, in half face widths | back hair that slides with the face, or past it |
-| `gap` | the place right under the chin, however she turns and nods: how much of it is neither neck nor collar | a neck that ends in mid-air under a lifted chin |
+| `bend` | strands that fall over the forehead, when she turns: how much the direction of one changes within a fifteenth of the head's height, in degrees | one hard bend in the whole fringe at the same height: a corner in the depth of the hair |
+| `seat` | what is worn on the head, along its rim: how far it stays behind the hair under it, and how far it runs ahead, when she turns and nods, in half face widths | a hat or a mask that slides over the head like a sticker |
+| `gap` | the place right under the chin, however she turns and nods: how much of it is neither neck nor collar nor anything worn round the neck | a neck that ends in mid-air under a lifted chin |
 | `stand` | a whole figure: how far the soles move in any pose, and how much an arm changes its length | feet that skate, rubber arms |
 | `turn` | how far the nose travels in face widths, left against right; far eye's width against the near one's; eye white beside the face | a face that slides, a turn that is lopsided |
 | `gaze` | how much of each iris still shows when she looks to a side, up or down, against looking ahead | a pupil that slips under the lid, crossed eyes |
@@ -44,7 +46,7 @@ point with ours.
 
 ## Can they be trusted?
 
-`kirie sabotage NAME` breaks a good character in seventeen ways, a whole figure in nineteen, one at a time, and looks whether the gate meant for it fails. It has been worth
+`kirie sabotage NAME` breaks a good character in eighteen ways, a whole figure in twenty, one more when something is worn on the head, one at a time, and looks whether the gate meant for it fails. It has been worth
 its time: the first run missed three faults. Two were repaired by a later step before any gate saw them. The third was a real blind spot: a
 clean cut counted as "inked" because dark strands cross it.
 
@@ -56,6 +58,9 @@ glasses taken for a mouth, a mouth taken for a chin, a strip of hair ending in m
 
 Found by a blind reviewer and by no gate (now gated or fixed): the inner hair looking out behind a mass of curls, a head whose face slid while horns and crown stood still, hard white teeth,
 missing eyelid shading, a lash tip coming off when the hair moved.
+
+`bend` and `seat` were added after a person saw both faults and no gate had. All ten characters were measured as they had been and as they are: the fringe bent by 10 to 18 degrees before and by 4 to 6 after (limit 7.5); a hat lagged by 0.25, the mask and the
+horns by 0.08, now 0.06 at most (limit 0.066).
 
 ## What was tuned on what
 

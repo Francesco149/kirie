@@ -32,12 +32,37 @@ All places are fractions of the master (0..1, from the top left).
 | `tile = "face"` | paint it from the magnified face: glasses, face paint |
 | `over`, `under` | a first guess of its place in the stack. `kirie` then tries every place and keeps the one that gives the master back; things that lie *between* locks (horns, ears) are interleaved by themselves |
 | `rides` | `hair_front`, `hair_back`, `head` or `ear`: it has the depth of that when she turns. Use it for what sits on something |
-| `depth` | a number instead: 0 is beside the axis of the head, 1 the tip of the nose, below 0 behind the ears. One number keeps a stiff thing stiff |
+| `shape` | what is worn on the head, as a solid of its own (next section): `lies`, `stands`, `hat`, `brim`. Left out, a stiff thing that does not `ride` gets `lies` or `stands` by how much of it touches the hair |
+| `depth` | a number instead: 0 is beside the axis of the head, 1 the tip of the nose, below 0 behind the ears. Only for what floats: a halo. Anything that touches the head slides over it like a sticker with one depth |
 | `on = "body"` | it belongs to the body, not to the head (a braid over the shoulder, headphones round the neck) |
-| `swing` | `root` (or `roots`, one a side), `amount` in degrees, `plumb` (how far it keeps hanging straight down when the head tilts: 1 is a plumb line), `length` (longer is slower), `pin` (how much of it stays still at the root), `rigid = true` (an earring turns as a whole) |
+| `swing` | `root` (or `roots`, one a side), `amount` in degrees, `plumb` (how far it keeps hanging straight down when the head tilts: 1 is a plumb line), `length` (longer is slower), `pin` (how much of it stays still at the root), `rigid = true` (an earring turns as a whole), `along` (only a loose end of something stiff swings: the fold and the tip of a hat's point, `[[x, y], [x, y]]`) |
 | `off = true` | a standard part this character does not have |
 
 Top level: `hair_shadow` (0 to 1, the fringe's shadow on the skin; .5), `chin_shadow` (0 to 1, the head's shadow on a clean neck; 1 for a whole figure), `texture_scale` (.75), `atlas` (4096), `face_box`.
+
+## What is worn on the head
+
+A hat, a mask, a horn turns with the head only if every point of it has its own depth, and if it is pinned where it touches. The shapes do both; you say which one it is.
+
+```toml
+[parts.mask]                     # a mask at the side of the head, a clip, a bow: lies on the hair, tilted the way the hair is under it
+shape = "lies"                   # (found by itself when more than 40% of it lies on the hair)
+
+[parts.ears]                     # animal ears, horns: pinned where they leave the hair, turned outwards
+shape = "stands"
+
+[parts.hat]                      # crown and upper side of the brim
+shape = "hat"
+band = [[0.368, 0.254], [0.627, 0.284]]      # where the crown meets the brim: its left and its right end
+swing = {along = [[0.60, 0.125], [0.742, 0.293]], amount = 9, length = 9}      # the bent tip hangs loose: from the fold to its end
+
+[parts.brim]                     # the underside of the brim, seen behind the head: the far half of the same disc
+shape = "brim"
+under = "hair_back"
+```
+
+Fine tuning, rarely needed: `faces` (which way a `lies` looks, in degrees to the picture's right), `leans` (a `stands` that tips back, 0.3 is a lot), `round` (how far it stands out, .45 for `lies`, .2 for `stands`), `brim` on a hat (how far the brim reaches
+forward past the crown, in half face widths, .35), `sits` (the part it sits on when that is not the front hair), `of` on a brim (the hat's name). What goes round the head and is soft (a headscarf, a ribbon) is no solid: it `rides` the front hair. What swings can have a shape as well (bows).
 
 ## The whole figure
 
@@ -98,4 +123,4 @@ picture that has to be right.
   out that passes behind the shoulders". The rest is `hair_long`.
 - **Hair under a hat, a headscarf, a hood.** The front hair ends under the band. Ask for "a closed dome" only when nothing is worn on the head: otherwise
   there are two crowns when she looks up.
-- **Two halves of one stiff thing** (a hat and the underside of its brim) need the same `depth`, or they come apart when she nods.
+- **A hat in one cel.** The underside of the brim lies behind the head, the rest before it: two parts, `hat` and `brim`. Measure the `band` on the master; a band that is off by a tenth of the hat's width makes the crown lean in a turn.
