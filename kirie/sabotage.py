@@ -102,7 +102,7 @@ def _one(job):
 def run(cast, workers=5):
     far = bool(cast.sheets())                                                              # faults of a whole figure need one
     base = gates.Report(); f = face.measure(cast); C = gates.check_cels(cast, base, f); gates_model.check_model(cast, f, base, C); healthy = {(r["gate"], r["part"]): _num(r["value"]) for r in base.bad()}; jobs = [(str(cast.run), "cel", i) for i in range(len(CELS))] + [(str(cast.run), "rig", i) for i in range(len(RIGS)) if (far or RIGS[i][1] != ("stand",)) and (RIGS[i][0] is not sticker or any(_worn(p, k) for k, p in cast.parts.items()))]; out = []
-    with ProcessPoolExecutor(workers) as ex:
+    with ProcessPoolExecutor(workers, max_tasks_per_child=1) as ex:                        # a fresh process for each: a fault of the rig is a patch to the code, and it must not live on in the next one
         for name, want, bad in ex.map(_one, jobs):
             new = [(g, k) for g, k, v in bad if (g, k) not in healthy or v > 1.4 * healthy[g, k]]      # or fails far worse than it did
             hit = sorted({g for g, _ in new if g in want}); out.append(dict(fault=name, meant=list(want), caught_by=hit, also=sorted({g for g, _ in new} - set(want)), ok=bool(hit))); print(f"  {'caught' if hit else 'MISSED'}  {name:13} by {', '.join(hit) or '-':18} (meant: {', '.join(want)}; also: {', '.join(out[-1]['also']) or '-'})", flush=True)
