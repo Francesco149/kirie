@@ -51,3 +51,9 @@ missing eyelid shading, a lash tip coming off when the hair moved.
 
 The limits were set on Kiriko, Toba and Momo while the code was written, so their results prove little. Ren and Marisol came later. No limit was loosened for
 them, but both exposed faults in the code, which were then repaired, so they are no strict proof either. README "Proof" says which run was the first with the code as it is now.
+
+## False alarms worth knowing
+
+- On nearly black hair an ink line can hardly be told from the paint: `bare` then reports long edges that look perfectly finished.
+- `restack` on a cel painted from a repaired view: the painter may have drawn a hidden curl its own way. Compare the sheets, not the number.
+- `double` on the hidden root of a ponytail that lies under the front hair: harmless as long as no head position shows it.

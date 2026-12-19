@@ -38,6 +38,12 @@ What we tried, in order:
 | **take the body off as a normal picture edit** ("a head of hair in front of an empty background"), then ask for the ponytail from that picture | right for most characters |
 | if a cut is left in that view: **one repair with an address** ("between 56% and 80% of the width and 43% and 62% of the height ... grows on by another 8 to 15% of the canvas") | right |
 
+When the painter inks such a cut, it is no longer a raw edge but a smooth **hollow in the shape of the shoulder** that stood there. "It ends in a cut" does
+not reach it then: it sees a finished outline. Name what is there ("a hollow in the shape of a shoulder; fill it"), how far it goes, and **what has to stay**
+("the outer side stays as it is, line for line"): without the last sentence it redrew the whole tail.
+
+Hair that runs out of the bottom of the picture gets its tips in code (`finish.tips`): the first movement of the head would lift the straight edge into view.
+
 Two rules came out of it: **painters understand whole, natural pictures better than masks**, and **a ticket needs a place and
 an amount**, not a complaint.
 

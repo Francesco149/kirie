@@ -10,7 +10,7 @@ from PIL import Image
 from scipy import ndimage as nd
 from .cast import FEATURES
 from .cels import rgba
-from .finish import chin_shadow
+from .finish import chin_shadow, tips
 from .face import load
 from .model import Model, grid, strip
 from .pose import EAR, Body, Head, ROLL, ss
@@ -126,6 +126,7 @@ def build(cast, f, out, atlas=4096):
 
     def tex(k, scale=1.0):
         a, box = load(cast, k)
+        if (k == "hair_long" or cast.parts[k].get("from") == "nobody") and cast.parts[k].get("on") != "body" and not cast.parts[k].get("derived") and box[1] + a.shape[0] * box[2] >= H_ - 4: a = tips(a)      # hair that leaves the picture at the bottom
         if scale != 1: p = a.astype(np.float32); p[..., :3] *= p[..., 3:] / 255; p = cv2.resize(p, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA); al = p[..., 3:]; a = np.dstack([np.where(al > .5, p[..., :3] * 255 / np.maximum(al, .5), 0), al]).round().clip(0, 255).astype(np.uint8); a[a[..., 3] < 3] = 0; box = (box[0], box[1], box[2] / scale)
         return a, box
     S = o.get("texture_scale", .75)
@@ -165,6 +166,7 @@ def build(cast, f, out, atlas=4096):
                 go = swing(a, box, sp, None); fn = lambda p, V, go=go: go(V, p["ParamHairBack"], p["ParamHairBackTip"])
             else:
                 def fn(p, V, y0=y0, L=L):
+                    if "hair_long" in cast.parts: return V                                # hidden behind long hair it is only there so that nothing shows through: it does not swing out from behind it
                     q = np.clip((V[:, 1] - y0) / L, 0, 1.1); d = p["ParamHairBack"] * .15 * L * q ** 1.7 + p["ParamHairBackTip"] * .10 * L * np.clip((q - .4) / .6, 0, 1.2) ** 1.6; return V + np.c_[d, -d * d / (2.2 * L)]
             made[k] = ("HairBack", T_, 56, dict(ParamHairBack=(-1, 0, 1), ParamHairBackTip=(-1, 0, 1)), fn); add("HairBack", a, box, *made[k][1:])
             phys += [("HairBack", HAIR, [("ParamHairBack", 1, 1.0), ("ParamHairBackTip", 2, 1.0)], [(0, 0, 1, 1, 1, 0), (0, 14, .9, .8, 1.0, 14), (0, 26, .88, .75, 1.0, 12)])]

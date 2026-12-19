@@ -72,7 +72,7 @@ def _inside(cast, a, box, H):
     if not long_.any():                                                                    # where the painted cel shows and already is what the master shows, nothing is touched (small curls at the neck). Crumbs go
         good = ~up & (me[..., 3] > 128) & (np.abs(m - me[..., :3].astype(float)).max(-1) < 45); z |= nd.binary_closing(np.pad(good, 3), iterations=2)[3:-3, 3:-3] & (me[..., 3] > 128); lab, k = nd.label(z); sz = np.bincount(lab.ravel()); z &= ~np.isin(lab, np.flatnonzero(sz < .006 * R * R))
     if long_.any():                                                                        # long hair carries the outline. The inside stays well within it, smooth, or it looks out behind every curl as a second, darker one
-        al4 = long_ | hd | (hf[..., 3] > 128); row = np.maximum.accumulate(al4, 1) & np.maximum.accumulate(al4[:, ::-1], 1)[:, ::-1]; row = cv2.morphologyEx(np.pad(row, n).astype(np.uint8), cv2.MORPH_OPEN, disc(int(.45 * R)))[n:-n, n:-n] > 0; z = (cv2.erode(row.astype(np.uint8), disc(int(.26 * R))) > 0) & (yy > H.eye / q - .1 * R) & (np.abs(xx - H.cx / q) < (.92 + .16 * np.clip((yy - chin + .35 * R) / (.5 * R), 0, 1)) * R); low = np.flatnonzero((z | (me[..., 3] > 128)).any(1)); z &= yy < min(low[-1], chin + 1.0 * R); e = np.zeros_like(e)
+        al4 = long_ | hd | (hf[..., 3] > 128); row = np.maximum.accumulate(al4, 1) & np.maximum.accumulate(al4[:, ::-1], 1)[:, ::-1]; row = cv2.morphologyEx(np.pad(row, n).astype(np.uint8), cv2.MORPH_OPEN, disc(int(.45 * R)))[n:-n, n:-n] > 0; z = (cv2.erode(row.astype(np.uint8), disc(int(.26 * R))) > 0) & (yy > H.eye / q - .1 * R) & (np.abs(xx - H.cx / q) < (.92 + .16 * np.clip((yy - chin + .35 * R) / (.5 * R), 0, 1)) * R); low = np.flatnonzero((z | (me[..., 3] > 128)).any(1)); z &= yy < chin + 1.6 * R; e = np.zeros_like(e)
     soft = nd.gaussian_filter(z.astype(np.float32), 1.4); H0, W0 = a.shape[:2]; al = np.clip((cv2.resize(soft, (W0, H0), interpolation=cv2.INTER_CUBIC) - .5) * 5 + .5, 0, 1); same = cv2.resize((nd.binary_dilation(z ^ (me[..., 3] > 128), iterations=3)).astype(np.uint8), (W0, H0), interpolation=cv2.INTER_NEAREST) == 0; al = np.where(same, a[..., 3] / 255., al)      # where nothing was changed the edge is the painter's own
     if long_.any():                                                                        # the shade the long hair itself has behind the neck
         lg = S(rgba(cast.cels / "hair_long.png")); w = (lg[..., 3] > 250) & (np.abs(xx - H.cx / q) < .55 * R) & (yy > H.eye / q) & (yy < chin + .3 * R)
@@ -142,3 +142,31 @@ def chin_shadow(cast):
         y = np.flatnonzero(z[:, x]); y = y if len(y) else None; e = np.flatnonzero(hd[:, x] >= 40); e = e[e < chin + .1 * R]
         if y is not None and len(e): f[max(int(e[-1] - .22 * R), 0):y[-1] + 1, x] = True
     f = nd.binary_closing(np.pad(f, 4), iterations=3)[4:-4, 4:-4]; a = np.zeros((h, W, 4), np.uint8); a[..., :3] = tone.astype(np.uint8); a[..., 3] = (np.clip(nd.gaussian_filter(f.astype(np.float32), .8), 0, 1) * 255).astype(np.uint8); a[a[..., 3] < 4] = 0; return a
+
+
+def tips(a):
+    """Hair that runs out of the bottom of the picture ends in a straight cut there, and the first movement of the head lifts that cut into view. Every lock that crosses the edge goes on below it, in its own direction and colours, and narrows to a point. -> the picture, taller if there was anything to do"""
+    H, W = a.shape[:2]; al = a[..., 3] > 128; row = H - 3; on = al[row]
+    if on.sum() < .004 * W: return a
+    lum = a[..., :3].astype(np.float32) @ [.3, .59, .11]; n = int(.16 * H); out = np.zeros((H + n, W, 4), np.uint8); out[:H] = a; lab, k = nd.label(on); back = int(.035 * H)
+    for i in range(1, k + 1):
+        xs = np.flatnonzero(lab == i)
+        if len(xs) < 4: continue
+        x0, x1 = xs[0], xs[-1]; w = x1 - x0 + 1; strip_ = lum[row - 4:row + 1, x0:x1 + 1].mean(0); m = np.median(strip_); dark = strip_ < m - max(5, .30 * m); cuts = [0] + [int((g[0] + g[-1]) / 2) for g in np.split(np.flatnonzero(dark), np.flatnonzero(np.diff(np.flatnonzero(dark)) > 2) + 1) if len(g) and .03 * W < g.mean() < w - .03 * W] + [w]      # a broad mass is several locks: it parts at its ink lines
+        while max(np.diff(cuts)) > .055 * W: j = int(np.argmax(np.diff(cuts))); cuts.insert(j + 1, (cuts[j] + cuts[j + 1]) // 2)
+        for c0, c1 in zip(cuts[:-1], cuts[1:]):
+            lw = c1 - c0
+            if lw < 4: continue
+            mid = x0 + (c0 + c1) / 2; cc, trail = (x0 + x1) / 2, []
+            for y in range(row, row - back, -2):                                          # the lock's own way, followed upwards
+                r_ = al[y]; q_ = int(np.clip(cc, 0, W - 1))
+                if not r_[q_]: break
+                l_ = q_ - int(np.argmin(r_[q_::-1])) + 1; e_ = q_ + int(np.argmin(r_[q_:])) - 1; l_, e_ = (l_ if l_ <= q_ else 0), (e_ if e_ >= q_ else W - 1)
+                if e_ - l_ > 2.2 * w + 12: break
+                cc = (l_ + e_) / 2; trail.append((y, cc))
+            slope = float(np.polyfit(*np.array(trail).T, 1)[0]) if len(trail) > 8 else 0.0; slope = float(np.clip(slope, -1.2, 1.2)); L = int(min(max(2.6 * lw, .03 * H), n - 2)); src = a[row - 1, x0 + c0:x0 + c1].astype(np.float32); ink = np.percentile(a[row - 40:row, x0:x1 + 1][al[row - 40:row, x0:x1 + 1]][:, :3].astype(np.float32), 2, 0); t = np.arange(L + 3); half = np.maximum(lw / 2 * (1 - (t / L).clip(0, 1) ** 1.7), 0); cx = mid + slope * t * (1 - .35 * t / L); edge = max(2.0, .0011 * W)
+            for j in range(L + 3):
+                y = row + j; h = half[j]
+                if y >= H + n or h < .5: break
+                xx = np.arange(max(int(cx[j] - h), 0), min(int(cx[j] + h) + 1, W)); u = (xx - (cx[j] - h)) / max(2 * h, 1e-3); c = src[(u * (lw - 1)).clip(0, lw - 1).astype(int), :3]; d = np.minimum(xx - (cx[j] - h), (cx[j] + h) - xx); g = np.clip((edge + 1 - d) / 1.5, 0, 1)[:, None] if j > 6 else 0; c = c * (1 - g) + ink * g; keep = out[y, xx, 3] < 128; out[y, xx[keep], :3] = c[keep].astype(np.uint8) if np.ndim(c) else c; out[y, xx[keep], 3] = 255
+    al_ = out[H - 3:, :, 3].astype(np.float32); out[H - 3:, :, 3] = np.maximum(nd.gaussian_filter(al_, .7), 0).astype(np.uint8); z = out[..., 3] == 0; out[z] = 0; return out
