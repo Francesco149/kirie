@@ -1,7 +1,7 @@
 """Painting the cels: each part is one picture of its own, drawn whole by the painter from the master, then cleaned and put
 in its place. Nothing of the master is ever pasted into a cel and no cel is cut out of another picture: that is where
 halos, seams, and holes shaped like whatever lay on top come from (docs/METHOD.md)."""
-import json, tomllib
+import hashlib, json, tomllib
 from concurrent.futures import ThreadPoolExecutor
 import cv2
 import numpy as np
@@ -149,7 +149,7 @@ def hair_inside(cast, k):
     cx = xs.mean(); n = 9; f = (xx - cx) / w * n + .5; i = np.floor(f).astype(int); ln = np.array([.07, .13, .09, .15, .10, .14, .08, .12])[i % 8]; low = chin + w * (ln * (1 - np.abs(2 * (f - i) - 1 + .25 * np.sign(xx - cx)).clip(0, 1) ** 1.6) + .02) - .10 * w * ((xx - cx) / (.6 * w)) ** 2; lf = cast.cels / "hair_long.png"
     if lf.exists() and "hair_long" in cast.parts:                                          # long hair hangs on both sides: the inside goes on down between them and behind the body, and ends nowhere in sight
         g = S(rgba(lf))[..., 3] > 128; bd = S(rgba(cast.cels / "body.png"))[..., 3] > 128 if (cast.cels / "body.png").exists() else g; row = np.maximum.accumulate(g, 1) & np.maximum.accumulate(g[:, ::-1], 1)[:, ::-1]; row = cv2.erode(row.astype(np.uint8), np.ones((1, 2 * int(.13 * w) + 1), np.uint8)) > 0; z = np.where(yy > chin - .5 * w, row | hd, z); low = np.where(bd | g, chin + .9 * w, np.maximum(low, np.where(np.maximum.accumulate(bd[::-1], 0)[::-1], chin + .9 * w, low)))
-    z &= yy < low; z = nd.binary_erosion(z, iterations=max(2, int(.018 * w))); soft = nd.gaussian_filter(z.astype(np.float32), 2.0); z = soft > .5
+    z &= yy < low; z = nd.binary_erosion(z, iterations=max(2, int((.075 if "hair_long" in cast.parts and lf.exists() else .018) * w))); soft = nd.gaussian_filter(z.astype(np.float32), 2.0); z = soft > .5
     px = hs[al][:, :3].astype(float); lum = px.mean(1); ink = np.percentile(px, 2, 0); base = np.median(px[(lum > np.percentile(lum, 15)) & (lum < np.percentile(lum, 50))], 0) * .70; rng = np.random.default_rng(3); r = (xx - cx) / np.maximum(40, .35 * w + .25 * (yy - ys[0])); s = nd.gaussian_filter1d(rng.normal(size=400), 2.2); t = np.interp(r * 60 + 200, np.arange(400), s); t = t / (np.abs(s).max() + 1e-6)
     c = base * (1 + .05 * t[..., None] - .12 * np.clip((yy - ys[0]) / (chin - ys[0]), 0, 1)[..., None]); e = nd.distance_transform_edt(z) <= max(1.5, .0045 * w); c = np.where(e[..., None], ink, c)
     i = nd.distance_transform_edt(~z, return_distances=False, return_indices=True); c = c[i[0], i[1]]; a = np.clip((cv2.resize(soft, (W, H), interpolation=cv2.INTER_CUBIC) - .5) * 5 + .5, 0, 1); o = np.dstack([cv2.resize(c.astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR), a * 255]).round().clip(0, 255).astype(np.uint8); o[o[..., 3] == 0] = 0; return o
@@ -170,7 +170,14 @@ def trim(cast, k, seed):
     gone = nd.binary_closing(gone, iterations=3) & al; rim = al & ~gone; near = nd.binary_dilation(gone, iterations=8); thin = rim & ~nd.binary_dilation(nd.binary_opening(rim, iterations=4), iterations=5) & near; gone |= thin; rim = al & ~gone; lab, n = nd.label(rim); sz = nd.sum(rim, lab, range(1, n + 1)); gone |= np.isin(lab, 1 + np.flatnonzero(sz < .02 * al.sum()))      # the ink that closed the piece on its outer side goes with it
     m = cv2.resize(nd.gaussian_filter(gone.astype(np.float32), .7), (W, H), interpolation=cv2.INTER_CUBIC); was = a.copy(); a[..., 3] = (a[..., 3] * (1 - np.clip((m - .5) * 5 + .5, 0, 1))).astype(np.uint8); was[..., 3] -= a[..., 3]; was[was[..., 3] == 0] = 0
     lab, n = nd.label(a[..., 3] > 0, np.ones((3, 3))); sz = np.bincount(lab.ravel()); z = np.isin(lab, np.flatnonzero(sz < 4e-4 * W * H)) & (lab > 0) & cv2.resize(nd.binary_dilation(gone, iterations=12).astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST).astype(bool); was[z] = a[z]; a[z] = 0      # crumbs of ink left along the cut go with the piece
-    Image.fromarray(clean(was), "RGBA").save(cast.cels / ".behind.png"); Image.fromarray(clean(a), "RGBA").save(cast.cels / f"{k}.png"); return float(gone.sum() / al.sum())      # the piece is good paint, in its place: the inner back hair gets it (finish.py)
+    Image.fromarray(clean(was), "RGBA").save(cast.cels / ".behind.png"); Image.fromarray(clean(a), "RGBA").save(cast.cels / f"{k}.png"); behind(cast, mark=True); return float(gone.sum() / al.sum())      # the piece is good paint, in its place: the inner back hair gets it (finish.py)
+
+
+def behind(cast, mark=False):
+    """the piece that trim() took off the front hair, as long as the front hair is still the picture it was taken from"""
+    f, j = cast.cels / ".behind.png", cast.cels / ".behind.json"; h = hashlib.sha1((cast.cels / "hair_front.png").read_bytes()).hexdigest() if (cast.cels / "hair_front.png").exists() else ""
+    if mark: j.write_text(json.dumps(h)); return f
+    return f if f.exists() and j.exists() and json.loads(j.read_text()) == h else None
 
 
 def hand_back(cast, C, k="hair_front", low="hair_long"):
@@ -189,7 +196,7 @@ def hand_back(cast, C, k="hair_front", low="hair_long"):
     if not gone.any(): return 0.0
     g = gone > .5; line = al & dark & nd.binary_dilation(g, iterations=5) & ~nd.binary_dilation(al & ~dark & ~g, iterations=3); gone = np.maximum(gone, line); rest = al & (gone < .5); lab, n = nd.label(rest); sz = np.bincount(lab.ravel()); gone[(lab > 0) & np.isin(lab, np.flatnonzero(sz < .012 * al.sum()))] = 1      # the ink that closed the piece on its far side, and crumbs
     gone = np.maximum(gone, nd.binary_dilation(gone > .5, iterations=4) & ~nd.binary_dilation(al & (gone < .5), iterations=1))      # its soft rim too
-    o = rgba(cast.cels / f"{k}.png").copy(); m = np.clip(cv2.resize(nd.gaussian_filter(gone, .8), (o.shape[1], o.shape[0]), interpolation=cv2.INTER_CUBIC), 0, 1); o[..., 3] = (o[..., 3] * np.clip(1 - m * 1.15, 0, 1)).astype(np.uint8); o[o[..., 3] == 0] = 0; Image.fromarray(clean(o), "RGBA").save(cast.cels / f"{k}.png"); return float((gone > .5).sum() / al.sum())
+    o = rgba(cast.cels / f"{k}.png").copy(); m = np.clip(cv2.resize(nd.gaussian_filter(gone, .8), (o.shape[1], o.shape[0]), interpolation=cv2.INTER_CUBIC), 0, 1); o[..., 3] = (o[..., 3] * np.clip(1 - m * 1.15, 0, 1)).astype(np.uint8); o[o[..., 3] == 0] = 0; held = behind(cast); Image.fromarray(clean(o), "RGBA").save(cast.cels / f"{k}.png"); held and behind(cast, mark=True); return float((gone > .5).sum() / al.sum())
 
 
 def uncopy(cast, k, others):

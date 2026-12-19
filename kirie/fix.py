@@ -84,7 +84,6 @@ def run(cast, rounds=3, painter=None):
         for k in T:
             j = json.loads((cast.cels / f"{k}.json").read_text()); take[k] = int(j.get("take") or 0) + 1
             for x in ("png", "json"): shutil.copy(cast.cels / f"{k}.{x}", tries / f"{k}.{n}.{x}")
-        if "hair_front" in T: (cast.cels / ".behind.png").unlink(missing_ok=True)
         cels.paint(cast, list(T), tickets={k: " ".join(dict.fromkeys(t)) for k, t in T.items()}, takes=take, painter=painter)
         for k in T:                                                                        # every new picture is judged alone, among the old others: a head that went wrong must not cost the hair its place
             for x in ("png", "json"): shutil.copy(cast.cels / f"{k}.{x}", tries / f"{k}.{n}.new.{x}"); shutil.copy(tries / f"{k}.{n}.{x}", cast.cels / f"{k}.{x}")

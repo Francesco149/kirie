@@ -51,8 +51,16 @@ def check_model(cast, f, R, C=None, width=640):
     for k in C.order:
         if k in ("eye_white", "iris", "lash_low", "crease", "lash_up", "brow", "glasses") or cast.parts[k].get("derived"): continue
         e, ink = C.outline(k); z = e & ~ink & nd.binary_erosion(C.above(k), iterations=2); lab, n = nd.label(z, np.ones((3, 3))); z &= np.isin(lab, 1 + np.flatnonzero(nd.sum(z, lab, range(1, n + 1)) > .008 * C.W)) if n else z; raw[k] = np.repeat(nd.binary_dilation(z).astype(np.float32)[..., None], 4, 2)
+    ghost = (0.0, 0, (0, 0, 0, 0)); inner = next((i for i in ids if parts.get(i) == "hair_back"), None) if "hair_long" in cast.parts else None
     for k in range(S.n):
         L = S.layers(k, None, width); over = np.ones((h, width), np.float32)
+        if inner:                                                                          # ghost: with long hair the inside never has an outline of its own
+            rest_ = np.zeros((h, width), bool); mine = rest_.copy()
+            for id, a in L:
+                if id == inner: mine = a[..., 3] > .5
+                else: rest_ |= a[..., 3] > .5
+            g = nd.binary_opening(mine & ~rest_, iterations=1); sil = nd.binary_fill_holes(nd.binary_closing(np.pad(rest_, 12), iterations=6))[12:-12, 12:-12]; g &= ~sil; v = 1e4 * g.sum() / (width * h)
+            if v > ghost[0]: ghost = (v, k, _b(g))
         for id, a in reversed(L):
             see = a[..., 3] * over; d = ids.index(id); q = parts.get(id)
             if q in raw and raw[q].any() and k:
@@ -79,6 +87,7 @@ def check_model(cast, f, R, C=None, width=640):
         v, k, b = bare.get(q, (0, 0, (0, 0, 0, 0))); ok = v <= LIM["bare_run"] or getattr(R, "ink", 1) < .5
         R.add("bare", q, round(v, 1), LIM["bare_run"], ok, [] if ok else [pct(b, (width, h))], note="" if ok else f"an unfinished edge comes into view at {pv(k)}", ticket=f"{name(cast, q).capitalize()} has to go on further underneath what covers it: its edge there is not a drawn end. It continues by another 10% of the canvas and closes with its own ink outline.")
     for id, (v, k, b) in folds.items(): R.add("fold", id, round(v, 2), LIM["fold"], v <= LIM["fold"], [pct(b, (width, h))] if v > LIM["fold"] else [], note=f"turned over at {pv(k)}" if v > LIM["fold"] else "")
+    if inner: R.add("ghost", "hair_back", round(ghost[0], 1), LIM["ghost"], ghost[0] <= LIM["ghost"], [pct(ghost[2], (width, h))] if ghost[0] > LIM["ghost"] else [], note=f"the inner hair looks out behind the long hair at {pv(ghost[1])}" if ghost[0] > LIM["ghost"] else "")
     for id, (v, k) in seam.items(): R.add("seam", id, round(v, 2), LIM["seam_px"], v <= LIM["seam_px"], note=f"two meshes of one drawing come apart at {pv(k)}" if v > LIM["seam_px"] else "")
     for id, (w, k, hi, lo) in st.items(): R.add("stretch", id, [hi, lo], [LIM["stretch"], LIM["squash"]], w <= 1, note=f"at {pv(k)}" if w > 1 else "")
     _rest(cast, S, f, R); _turn(S, PS, f, R, fr); _eyes(m3, f, R); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
