@@ -78,7 +78,7 @@ class Cels:
     def outline(self, k, r=4):
         """-> edge pixels of a cel, and whether each carries ink: darker within r pixels than the paint further in"""
         a = self.a[k]; al = a[..., 3] > 128; e = al & ~nd.binary_erosion(al); e[[0, -1]] = False; e[:, [0, -1]] = False; e[-3:] = False; g = a[..., :3].astype(np.float32) @ [.3, .59, .11]; big = np.where(al, g, 255.); lo = nd.minimum_filter(big, 2 * r + 1); w = al.astype(np.float32); n = 12 * r + 1; mean = nd.uniform_filter(g * w, n) / np.maximum(nd.uniform_filter(w, n), 1e-4)
-        return e, lo < mean - np.maximum(14, .16 * mean)
+        return e, lo < mean - np.maximum(np.minimum(14, .42 * mean), .16 * mean)      # on nearly black hair ink is only a little darker
 
 
 def solve_order(cast):
