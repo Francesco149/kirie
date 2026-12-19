@@ -17,6 +17,7 @@ def main():
     p = s.add_parser("review", help="a blind review of the sheets by a fresh pair of eyes"); p.add_argument("name")
     s.add_parser("setup", help="fetch and build the rig backend (once)")
     p = s.add_parser("psd", help="the cels as a layered Photoshop file"); p.add_argument("name")
+    p = s.add_parser("best", help="try every picture of a part that was already painted, keep the best"); p.add_argument("name"); p.add_argument("parts", nargs="+")
     a = ap.parse_args()
     if a.cmd == "new":
         from . import master
@@ -48,6 +49,10 @@ def main():
     elif a.cmd == "psd":
         from . import psd
         psd.export(Cast(a.name))
+    elif a.cmd == "best":
+        from . import best
+        c = Cast(a.name)
+        for k in a.parts: print(k); best.pick(c, k)
     elif a.cmd == "rig":
         from . import face, gates, rig
         c = Cast(a.name); gates.solve_order(c); f = face.measure(c); face.picture(c, f, c.run / "face.jpg"); m, log = rig.build(c, f, c.run / "model")

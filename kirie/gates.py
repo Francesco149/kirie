@@ -125,9 +125,9 @@ def interleave(cast, order):
             if n: z &= np.isin(lab, 1 + np.flatnonzero(1e4 * nd.sum(z, lab, range(1, n + 1)) / z.size > .6))
             allb = (C.a[k][..., 3] > 128) & (C.a[q][..., 3] > 128); dark = allb & ~clear                                   # where both are hidden at rest nobody can compare: they lie there as they do at the nearest place that shows
             if z.any() and dark.any(): w = clear & allb; i = nd.distance_transform_edt(~w, return_distances=False, return_indices=True); z |= dark & z[i[0], i[1]]
-            if z.any(): lift |= nd.binary_dilation(z, iterations=5) & ~((C.a[k][..., 3] > 128) & (d[k] < 30) & ~z) & (C.a[q][..., 3] > 0); top = k
+            if z.any(): w_ = np.ptp(np.flatnonzero((C.a["head"][..., 3] > 128).any(0))) / 2 if "head" in C.a else 160; lift |= (nd.distance_transform_edt(~z) < .15 * w_) & ~((C.a[k][..., 3] > 128) & (d[k] < 30) & ~z) & (C.a[q][..., 3] > 0); top = k
         if top is None: continue
-        a = rgba(cast.cels / f"{q}.png").copy(); m = cv2.resize(nd.gaussian_filter(lift.astype(np.float32), .8), (a.shape[1], a.shape[0]), interpolation=cv2.INTER_CUBIC); a[..., 3] = (a[..., 3] * np.clip((m - .5) * 6 + .5, 0, 1)).astype(np.uint8); a[a[..., 3] == 0] = 0; id = f"{q}_over"
+        a = cel(cast, q).copy(); m = cv2.resize(nd.gaussian_filter(lift.astype(np.float32), .8), (a.shape[1], a.shape[0]), interpolation=cv2.INTER_CUBIC); a[..., 3] = (a[..., 3] * np.clip((m - .5) * 6 + .5, 0, 1)).astype(np.uint8); a[a[..., 3] == 0] = 0; id = f"{q}_over"
         Image.fromarray(a, "RGBA").save(cast.cels / f"{id}.png"); cast.parts[id] = dict(derived=q, part=f"{q} in front of {top}", hidden="", without="")
         if id in out: out.remove(id)
         out.insert(out.index(top) + 1, id); print(f"  {q} comes out in front of {top} in places: {id}")
@@ -137,7 +137,7 @@ def interleave(cast, order):
             on = [C.a[k][..., 3] > 60 for k in C.order[C.order.index("hair_front") + 1:] if k not in FEATURES and not k.endswith("_over") and not cast.parts[k].get("tile")]; both = (C.a[q][..., 3] > 110) & hf & ~np.any(on or [np.zeros_like(hf)], 0); z = both & (d[q] + 25 < d["hair_front"]); lab, n = nd.label(nd.binary_dilation(z))
             if n: z &= np.isin(lab, 1 + np.flatnonzero(nd.sum(z, lab, range(1, n + 1)) > 14))
             if 1e4 * z.sum() / z.size < .15: continue
-            g = nd.binary_dilation(z, iterations=2) & hf & ~(both & ~z & (d["hair_front"] + 25 < d[q])); a = rgba(cast.cels / f"{q}.png").copy(); n_ = a.shape[0]; x0, y0, x1, y1 = [v // C.f for v in b]; m = cv2.resize(nd.gaussian_filter(np.pad(g, 400)[y0 + 400:y1 + 400, x0 + 400:x1 + 400].astype(np.float32), .7), (n_, n_), interpolation=cv2.INTER_CUBIC); a[..., 3] = (a[..., 3] * np.clip((m - .5) * 4 + .5, 0, 1)).astype(np.uint8); a[a[..., 3] == 0] = 0; id = f"{q}_over"
+            w_ = np.ptp(np.flatnonzero((C.a["head"][..., 3] > 128).any(0))) / 2 if "head" in C.a else 160; g = (nd.distance_transform_edt(~z) < .17 * w_) & ~(both & ~z & (d["hair_front"] + 25 < d[q])); a = rgba(cast.cels / f"{q}.png").copy(); n_ = a.shape[0]; x0, y0, x1, y1 = [v // C.f for v in b]; m = cv2.resize(nd.gaussian_filter(np.pad(g, 400)[y0 + 400:y1 + 400, x0 + 400:x1 + 400].astype(np.float32), .7), (n_, n_), interpolation=cv2.INTER_CUBIC); a[..., 3] = (a[..., 3] * np.clip((m - .5) * 4 + .5, 0, 1)).astype(np.uint8); a[a[..., 3] == 0] = 0; id = f"{q}_over"
             Image.fromarray(a, "RGBA").save(cast.cels / f"{id}.png"); cast.parts[id] = dict(derived=q, tile="face", part=f"{q} drawn over the hair", hidden="", without=""); last = max(out.index(x) for x in ("hair_front", "hair_front_over") if x in out); out.insert(last + 1, id); print(f"  {q} is drawn over the hair in places: {id}")
     return out
 
@@ -154,11 +154,11 @@ def runs(mask, gap=3):
     return sorted(out, reverse=True)
 
 
-def check_cels(cast, R, f=None):
+def check_cels(cast, R, f=None, only=None):
     C = Cels(cast); W, H = C.W, C.H; mil = lambda px: 1000 * px / W; area = lambda n: 1e4 * n / (W * H)                # permille of the width; hundredths of a percent of the canvas
     inked = [(lambda e, i, s: (int((s & i).sum()), int(s.sum())))(*C.outline(k), C.outline(k)[0] & ~nd.binary_dilation(C.above(k), iterations=3)) for k in C.order if k not in FEATURES and not cast.parts[k].get("derived")]; q_ = np.sum(inked, 0) if inked else (0, 1); R.ink = C.ink = float(q_[0] / max(q_[1], 1)); C.inked = C.ink > .5
     for k in C.order:
-        if cast.parts[k].get("derived"): continue
+        if cast.parts[k].get("derived") or (only and k != only): continue
         a = C.a[k]; al = a[..., 3]; nm = name(cast, k); shown = (al > 128) & ~C.above(k); vis = shown.sum() / max((al > 128).sum(), 1); j = json.loads((cast.cels / f"{k}.json").read_text()).get("place", {}) if (cast.cels / f"{k}.json").exists() else {}
         # place: the cel sits on the master, all of it
         if vis > .08 and k not in FEATURES:
@@ -174,10 +174,12 @@ def check_cels(cast, R, f=None):
             if q in FEATURES or cast.parts[q].get("derived") or (q not in src and k != "hair_front"): continue
             b = C.a[q][..., 3] > 128; eb = b & ~nd.binary_erosion(b); near = nd.distance_transform_edt(~eb) <= 2.2; z = e & near & (nd.binary_dilation(b, iterations=2) if q in src else ~C.above(k))
             def way(m): g = nd.gaussian_filter(m.astype(np.float32), 3); return np.arctan2(nd.sobel(g, 0), nd.sobel(g, 1))
-            t = np.abs(np.sin(way(al > 128) - way(b))); z &= t < .30; z &= ~ink if C.inked else True                                   # the two outlines run the same way, and no ink closes the cel there (in a drawing that has ink)
+            t = np.abs(np.sin(way(al > 128) - way(b))); z &= t < .30                                      # the two outlines run the same way
             for n, bx in runs(z):
                 if mil(n) > LIM["cut_run"]:
-                    ys, xs = np.nonzero(z[bx[1]:bx[3], bx[0]:bx[2]]); p = np.abs(C.a[q][ys + bx[1], xs + bx[0], :3].astype(int) - C.M[ys + bx[1], xs + bx[0]]).max(-1)
+                    ys, xs = np.nonzero(z[bx[1]:bx[3], bx[0]:bx[2]]); raw = float((~ink[ys + bx[1], xs + bx[0]]).mean())      # ... and no ink closes the cel there. Strands that cross the cut are dark too, so it is the share of the whole run that counts
+                    if C.inked and raw < .30: continue
+                    i2 = nd.distance_transform_edt(~nd.binary_erosion(b, iterations=2), return_distances=False, return_indices=True); yy_, xx_ = i2[0][ys + bx[1], xs + bx[0]], i2[1][ys + bx[1], xs + bx[0]]; p = np.abs(C.a[q][yy_, xx_, :3].astype(int) - C.M[yy_, xx_]).max(-1)      # and the master really shows that other part there
                     if q not in src or np.median(p) < 45: worst.append((mil(n), bx, q))
         worst = [w for w in sorted(worst, key=lambda w: -w[0]) if not (k == "body" and f and w[1][3] * C.f < f["head"]["chin"])]
         if cast.parts[k].get("code"): worst = []                                          # the inner back hair is meant to follow the outline of what lies on it, just inside
@@ -235,7 +237,7 @@ def check_cels(cast, R, f=None):
     if f:
         from .face import sides
         for k in FEATURES:
-            if k not in cast.parts or not (cast.cels / f"{k}.png").exists(): continue
+            if k not in cast.parts or not (cast.cels / f"{k}.png").exists() or (only and k != only): continue
             a, box = load(cast, k); S = {s: v.sum() for s, v in sides(a, box, f["head"]["cx"]).items()}; q = min(S.values()) / max(max(S.values()), 1); R.add("pair", k, round(float(q), 2), LIM["pair"], q >= LIM["pair"], ticket=f"{nm_(cast, k)} must be there for both eyes, each complete, at the same size and place as in the master.")
     return C
 

@@ -20,8 +20,9 @@ def grown(c):
 def veiled(c): a = rgba(c.cels / "body.png").copy(); a[..., 3] = (a[..., 3] * .8).astype(np.uint8); save(c, "body", a)
 def cut(c):
     k = next((q for q in ("tail", "braid", "hair_long", "hair_back") if q in c.parts)); over = "body" if c.order.index("body") > c.order.index(k) else "head"; a = rgba(c.cels / f"{k}.png").copy(); a[rgba(c.cels / f"{over}.png")[..., 3] > 100] = 0; save(c, k, a)
-def hole(c): a = rgba(c.cels / "hair_back.png").copy(); h = rgba(c.cels / "head.png")[..., 3] > 128; a[nd.binary_erosion(h, iterations=40)] = 0; save(c, "hair_back", a)
-def doubled(c): a, f = rgba(c.cels / "hair_back.png").copy(), rgba(c.cels / "hair_front.png"); z = f[..., 3] > 200; a[z] = f[z]; save(c, "hair_back", a)
+def hole(c): a = rgba(c.cels / "head.png").copy(); h = rgba(c.cels / "hair_front.png")[..., 3] > 128; z = (a[..., 3] > 128) & h; y = np.flatnonzero(z.any(1)); z[int(np.percentile(y, 45)):] = False; a[nd.binary_erosion(z, iterations=45)] = 0; save(c, "head", a)      # the skull under the fringe is missing
+def doubled(c):
+    k = next((q for q in ("tail", "braid", "hair_long", "head") if q in c.parts)); a, f = rgba(c.cels / f"{k}.png").copy(), rgba(c.cels / "hair_front.png"); z = (f[..., 3] > 200) & nd.binary_dilation(a[..., 3] > 128, iterations=120); a[z] = f[z]; save(c, k, a)
 def spilled(c): a = rgba(c.cels / "body.png").copy(); W = a.shape[1]; y = int(a.shape[0] * .45); a[y:y + 200, int(W * .02):int(W * .07)] = (200, 40, 40, 255); save(c, "body", a)
 def one_eyed(c): a = rgba(c.cels / "iris.png").copy(); a[:, :a.shape[1] // 2] = 0; save(c, "iris", a)
 def lost(c): a = rgba(c.cels / "hair_front.png").copy(); ys, xs = np.nonzero(a[..., 3] > 128); y = int(np.percentile(ys, 55)); x = int(np.median(xs)); a[y:, :x] = 0; save(c, "hair_front", a)
@@ -53,9 +54,9 @@ RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (short_neck, ("b
 
 def _copy(run, d):
     d = Path(d) / run.name; d.mkdir()
-    for f in ("cast.toml", "master.png", "face_box.json", "tile_face.png", "order.json"):
+    for f in ("cast.toml", "master.png", "face_box.json", "tile_face.png", "order.json", "mouth_up.png", "mouth_low.png", "mouth_line.png", "tint.png"):
         if (run / f).exists(): shutil.copy(run / f, d / f)
-    shutil.copytree(run / "cels", d / "cels"); return Cast(d)
+    shutil.copytree(run / "cels", d / "cels", ignore=shutil.ignore_patterns(".final")); return Cast(d)      # the finished ones are made again, by the code under test
 
 
 def _one(job):
