@@ -74,6 +74,8 @@ def main():
         import json
         from . import face, gates, gates_model
         c = Cast(a.name, a.sheet); gates.solve_order(c); f = None if a.sheet else face.measure(c); R = gates.Report(); C = gates.check_cels(c, R, f)
+        for q in c.sheets():
+            gates.solve_order(q); S = gates.Report(); gates.check_cels(q, S, None); R.rows += [{**r, "part": f"{q.sheet}/{r['part']}"} for r in S.rows]      # the cels of a whole figure's sheets
         if not a.cels and not a.sheet and (c.run / "model/export").exists(): gates_model.check_model(c, f, R, C)
         gates.show(R); (c.run / "report.json").write_text(json.dumps(R.rows, indent=1)); sys.exit(1 if R.bad() else 0)
 

@@ -50,13 +50,13 @@ without = "no face, no skin, no eyes or eyebrows showing through, no ears, no ha
 [eye_white]
 tile = "face"
 part = "the WHITES OF BOTH EYES: for each eye, the plain eyeball surface that fills the eye opening"
-hidden = "Each white is one solid almond shape with no hole: it goes on under the iris, and it runs on a little under the upper and the lower lashes. Keep the soft shadow the upper lid casts on it. It has no outline of its own."
+hidden = "Each white is one solid almond shape with no hole: it goes on under the iris, and it runs on a little under the upper and the lower lashes. Keep the shadow the upper lid casts on it, and the exact tint of the white: cream stays cream, grey stays grey. It has no outline of its own."
 without = "no iris, no pupil, no lashes, no lid lines, no skin, no eyebrows, no hair, no glasses"
 
 [iris]
 tile = "face"
 part = "BOTH IRISES with their pupils, inner shading and highlights"
-hidden = "Each iris is a complete round disc, top and bottom included, where the eyelids cover it in the master: same centre, same width as in the master. Pupil, shading and every highlight sit exactly where the master has them."
+hidden = "Each iris is a complete round disc, top and bottom included, where the eyelids cover it in the master: same centre, same width as in the master. Pupil, shading and every highlight sit exactly where the master has them, and the iris is as simple or as rich as it is there: where the master has two flat tones and a pure black pupil it stays two flat tones and a pure black pupil. Nothing is added: no rays, no reflections, no glow, no extra sparkle."
 without = "no eye white, no lashes, no lid lines, no skin, no hair, no glasses"
 
 [lash_up]

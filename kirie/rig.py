@@ -115,7 +115,7 @@ class Mouth:
     def curves(self, t, o, f):
         """t -1..1 along the mouth -> x, y of the upper and of the lower line"""
         a = self.a * (1 + .16 * max(f, 0) - .14 * max(-f, 0)) * self.st.get("wide", 1) * (1 - .10 * o * (1 - .8 * max(f, 0))) ; x = self.mx + a * t; q = 1 - t * t
-        y = self.rest(t) + self.a * ((.10 * q - .16 * t * t) * max(f, 0) + (.17 * t * t - .07 * q) * max(-f, 0))
+        r_ = self.rest(t); r_ = r_.mean() + (r_ - r_.mean()) * (1 - .9 * max(-f, 0)); y = r_ + self.a * ((.10 * q - .16 * t * t) * max(f, 0) + (.17 * t * t - .07 * q) * max(-f, 0))
         if self.st.get("cat"): y = y + self.a * .16 * (np.abs(np.sin(np.pi * t)) - .5) * self.st["cat"]
         D = min(.98 * self.a, .56 * self.room) * self.st.get("deep", 1); p = 2.0 + .8 * max(f, 0) + .9 * max(-f, 0)
         up = y - o * D * .12 * q * (1 - .9 * max(f, 0)); dn = y + o * D * (1 + .02 * f) * (1 - .18 * max(-f, 0)) * np.clip(1 - np.abs(t) ** p, 0, 1) ** (.62 if f >= 0 else .5); return x, up, dn
@@ -230,7 +230,7 @@ def build(cast, f, out, atlas=4096):
             _feature(cast, f, H, m, k, turn("brow" if k == "brow" else "lash" if k in ("lash_up", "lash_low", "crease", "lash_shut") else "face", face_rect, (18, 18), {"brow": "TurnBrow", "lash_up": "TurnLash", "lash_low": "TurnLash", "crease": "TurnLash", "lash_shut": "TurnLash"}.get(k, "TurnFace")))
         elif k == "hair_front":
             a, box = tex(k, S); hang = _hang(H, a, box); r = _rect(a, box, .12)
-            made[k] = ("HairFront", turn("hair", r, (18, 16), "TurnHair", hang.sag), 44, dict(ParamHairFront=(-1, 0, 1), ParamHairSide=(-1, 0, 1), ParamHairSideTip=(-1, 0, 1)), lambda p, V: hang(V, p["ParamHairFront"], p["ParamHairSide"], p["ParamHairSideTip"])); add("HairFront", a, box, *made[k][1:])
+            made[k] = ("HairFront", turn("hair", r, (32, 28), "TurnHair", hang.sag), 44, dict(ParamHairFront=(-1, 0, 1), ParamHairSide=(-1, 0, 1), ParamHairSideTip=(-1, 0, 1)), lambda p, V: hang(V, p["ParamHairFront"], p["ParamHairSide"], p["ParamHairSideTip"])); add("HairFront", a, box, *made[k][1:])
             phys += [("HairFront", HAIR, [("ParamHairFront", 1, 1.0)], [(0, 0, 1, 1, 1, 0), (0, 8, .92, .9, 1.3, 8)]), ("HairSide", HAIR, [("ParamHairSide", 1, 1.0), ("ParamHairSideTip", 2, 1.0)], [(0, 0, 1, 1, 1, 0), (0, 11, .9, .85, 1.1, 11), (0, 21, .88, .8, 1.05, 10)])]
         else:
             t = pt.get("tile"); a, box = tex(k, 1.0 if t else S); id = "".join(w.title() for w in k.split("_")); depth = {"hair_front": "hair", "hair_back": "back", "head": "face", "ear": EAR}.get(pt.get("rides"), pt.get("depth", "glasses" if k == "glasses" else "hair"))
@@ -279,8 +279,8 @@ def _expr(name, **v):
 
 
 both = lambda k, v: {k.replace("#", s): v for s in "LR"}
-EXPRESSIONS = [_expr("happy", **both("ParamEye#Smile", 1), **both("ParamEye#Open", -1), ParamMouthForm=1, **both("ParamBrow#Y", .5)), _expr("smile", **both("ParamEye#Smile", .7), ParamMouthForm=1), _expr("angry", **both("ParamBrow#Angle", -1), **both("ParamBrow#Y", -.6), ParamMouthForm=-.8),
-               _expr("sad", **both("ParamBrow#Angle", 1), **both("ParamBrow#Form", -.5), ParamMouthForm=-.8, **both("ParamEye#Open", -.2)), _expr("smug", **both("ParamEye#Open", -.35), **both("ParamBrow#Angle", -.4), ParamMouthForm=1), _expr("blush", ParamCheek=1), _expr("wink", ParamEyeLOpen=-1, ParamEyeLSmile=1, ParamMouthForm=1)]
+EXPRESSIONS = [_expr("happy", **both("ParamEye#Smile", 1), **both("ParamEye#Open", -1), ParamMouthForm=1, **both("ParamBrow#Y", .5)), _expr("smile", **both("ParamEye#Smile", .7), ParamMouthForm=1), _expr("angry", **both("ParamBrow#Angle", -1), **both("ParamBrow#Y", -.8), **both("ParamEye#Open", -.15), ParamMouthForm=-.55, ParamMouthOpenY=.18),
+               _expr("sad", **both("ParamBrow#Angle", 1), **both("ParamBrow#Y", .5), **both("ParamBrow#Form", -.6), ParamMouthForm=-1, **both("ParamEye#Open", -.25), ParamEyeBallY=-.45), _expr("smug", **both("ParamEye#Open", -.35), **both("ParamBrow#Angle", -.4), ParamMouthForm=1), _expr("blush", ParamCheek=1), _expr("wink", ParamEyeLOpen=-1, ParamEyeLSmile=1, ParamMouthForm=1)]
 
 
 def _root_depth(H, a, box):
@@ -313,13 +313,13 @@ def _shadow(cast, f, H, m, add, turn, strength):
     """the fringe's shadow on the skin: the fringe's own shape, a little lower, so it always fits and always follows"""
     a, box = load(cast, "hair_front"); R = H.R; s = .25; x0, x1, y0, y1 = int(H.cx - 1.3 * R), int(H.cx + 1.3 * R), int(H.crown), int(H.chin + .1 * R); al = cv2.resize(a[max(y0, 0):y1, max(x0, 0):x1, 3], None, fx=s, fy=s, interpolation=cv2.INTER_AREA).astype(np.float32) / 255
     skin = np.array(f["mouth"]["skin"] if f.get("mouth") else [240, 205, 185]); ink = (skin * [.80, .62, .60]).clip(0, 255); t = flat(al, ink); t[t[..., 3] < 8] = 0; hang = _hang(H, *load(cast, "hair_front")); off = np.array([.010 * R, .050 * R]); r = _rect(a, box, .12)
-    add("HairShadow", t, (max(x0, 0), max(y0, 0), 1 / s), turn("hair", r, (18, 16), "TurnHair", hang.sag), 60, dict(ParamHairFront=(-1, 0, 1), ParamHairSide=(-1, 0, 1), ParamHairSideTip=(-1, 0, 1)), lambda p, V: (hang(V, p["ParamHairFront"], p["ParamHairSide"], p["ParamHairSideTip"]) + off, strength), clip=["Head"])
+    add("HairShadow", t, (max(x0, 0), max(y0, 0), 1 / s), turn("hair", r, (32, 28), "TurnHair", hang.sag), 60, dict(ParamHairFront=(-1, 0, 1), ParamHairSide=(-1, 0, 1), ParamHairSideTip=(-1, 0, 1)), lambda p, V: (hang(V, p["ParamHairFront"], p["ParamHairSide"], p["ParamHairSideTip"]) + off, strength), clip=["Head"])
 
 
 def _neck_shadow(H, m, strength):
     """the head's shadow on the neck: a layer of its own that only darkens what it falls on, skin, choker or collar. Its upper edge is the jaw and goes with it; the lower edge lies on the neck and follows half the way, so it grows shorter when she looks down and slides along when she turns. A shadow glued to the chin, or one painted on the neck, gives the drawing away in the first movement"""
-    R = H.R; X = np.linspace(-.95, .95, 27) * R; ys = np.arange(H.crown, H.chin + 1); w = H.half(ys); jaw = np.array([ys[np.flatnonzero(w >= abs(x))[-1]] if (w >= abs(x)).any() else ys[0] for x in X]); low = nd.gaussian_filter1d(jaw + R * (.10 + .17 * np.exp(-(X / (.36 * R)) ** 2)), 1.6, mode="nearest"); rows = np.array([-.18, 0, .25, .5, .75, 1.0]); n = len(X)
-    J = np.tile(np.c_[H.cx + X, jaw], (len(rows), 1)); v = np.repeat(rows, n); lo = np.tile(low, len(rows)); V = J + np.c_[0 * v, np.where(v < 0, v * R, (lo - J[:, 1]) * v)]; follow = 1 - .5 * np.clip(v, 0, 1); k = 256; g = np.mgrid[:k, :k][0] / (k - 1); cov = np.clip((1 - g) / .03, 0, 1) * strength; x0, y0 = m.texture("NeckShadow", flat(cov, (204, 172, 176)))
+    R = H.R; X = np.linspace(-.95, .95, 27) * R; ys = np.arange(H.crown, H.chin + 1); w = H.half(ys); jaw = np.array([ys[np.flatnonzero(w >= abs(x))[-1]] if (w >= abs(x)).any() else ys[0] for x in X]); low = nd.gaussian_filter1d(jaw + R * (.08 + .13 * np.exp(-(X / (.36 * R)) ** 2)), 1.6, mode="nearest"); rows = np.array([-.18, 0, .25, .5, .75, 1.0]); n = len(X)
+    J = np.tile(np.c_[H.cx + X, jaw], (len(rows), 1)); v = np.repeat(rows, n); lo = np.tile(low, len(rows)); V = J + np.c_[0 * v, np.where(v < 0, v * R, (lo - J[:, 1]) * v)]; follow = 1 - .5 * np.clip(v, 0, 1); k = 256; g = np.mgrid[:k, :k][0] / (k - 1); cov = np.clip((1 - g) / .03, 0, 1) * strength; x0, y0 = m.texture("NeckShadow", flat(cov, (218, 190, 192)))
     def fn(p):
         Q = H.turn(J, "face", p["ParamAngleX"], p["ParamAngleY"]); a = np.radians(ROLL * p["ParamAngleZ"] / 30); D = Q - H.pivot; Q = H.pivot + np.c_[D[:, 0] * np.cos(a) - D[:, 1] * np.sin(a), D[:, 0] * np.sin(a) + D[:, 1] * np.cos(a)]; return V + (Q - J) * follow[:, None]
     m.mesh("NeckShadow", "Breath", "NeckShadow", V, np.c_[np.tile(np.linspace(0, k - 1, n), len(rows)), np.repeat((rows + .18) / 1.18 * (k - 1), n)] - [x0, y0], strip(n - 1, len(rows) - 1), dict(ParamAngleX=X5, ParamAngleY=Y5, ParamAngleZ=(-30, 0, 30)), fn, clip=["Body", "Neck"], blend="multiplicative")
@@ -360,7 +360,7 @@ def _feature(cast, f, H, m, k, parent, over=None):
         elif k == "brow":
             nc = 16; V = np.stack(np.meshgrid(np.linspace(bx[0], bx[2], nc + 1), np.linspace(bx[1], bx[3], 4)), -1).reshape(-1, 2); cc = np.array([(bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2]); inn = 1 if s == "L" else -1; hw = (bx[2] - bx[0]) / 2
             def fn(p, V=V, inn=inn, cc=cc, hw=hw):
-                t = (V[:, 0] - cc[0]) / hw * inn; an = np.radians(10) * p[f"ParamBrow{c}Angle"] * -inn; d = V - cc; W = cc + np.c_[d[:, 0] * np.cos(an) - d[:, 1] * np.sin(an), d[:, 0] * np.sin(an) + d[:, 1] * np.cos(an)]
+                t = (V[:, 0] - cc[0]) / hw * inn; an = np.radians(15 if p[f"ParamBrow{c}Angle"] > 0 else 9) * p[f"ParamBrow{c}Angle"] * -inn; d = V - cc; W = cc + np.c_[d[:, 0] * np.cos(an) - d[:, 1] * np.sin(an), d[:, 0] * np.sin(an) + d[:, 1] * np.cos(an)]
                 return W + np.c_[0 * t, -p[f"ParamBrow{c}Y"] * .10 * R - p[f"ParamBrow{c}Form"] * .05 * R * (1 - t * t)]
             m.mesh(nm, parent, nm, V, uv(V), strip(nc, 3), {f"ParamBrow{c}Y": (-1, 0, 1), f"ParamBrow{c}Angle": (-1, 0, 1), f"ParamBrow{c}Form": (-1, 0, 1)}, fn)
         else:

@@ -63,6 +63,7 @@ def check_model(cast, f, R, C=None, width=640):
     if info.get("sheets"):                                                                 # the rest of a whole figure, sheet by sheet, in poses of its own
         Q = body_poses(params); F = Shot(m3, Q)
         for c in cast.sheets(): s = json.loads((c.run / "sheet.json").read_text()); _motion(c, Window(F, s["at"], s["px"], s["size"], info["sheets"]), Q, Cels(c), {i: q for i, (sh, q) in info["sheets"].items() if sh == c.sheet}, R, width, only=True)
+        _stand(F, Q, f, R, info["sheets"])
     _rest(cast, S, f, R); _turn(S, PS, f, R, W and width / W); _travel(cast, S, PS, f, R, parts); _eyes(m3, f, R); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
     n = sum(S.j["verts"]); lim = (LIM["verts"], LIM["moc_mb"]) if not info.get("sheets") else (1.4 * LIM["verts"], 2 * LIM["moc_mb"]); R.add("size", "moc3", [n, round(st_, 1)], list(lim), n <= lim[0] and st_ <= lim[1]); return S
 
@@ -147,6 +148,15 @@ def _turn(S, PS, f, R, fr):
     for (x, y), k in at.items():
         L = dict(S.layers(k, (h["cx"] - 1.6 * h["R"], h["crown"], h["cx"] + 1.6 * h["R"], h["chin"] + .3 * h["R"]), 500, only={"Head", "EyeWhiteL", "EyeWhiteR"})); off = sum(float((L[e][..., 3] * (L["Head"][..., 3] < .5)).sum()) for e in ("EyeWhiteL", "EyeWhiteR") if e in L); worst = max(worst, (off, k))
     R.add("turn", "eyes on face", round(worst[0]), 6, worst[0] <= 6, note="eye white drawn beside the face" if worst[0] > 6 else "")
+
+
+def _stand(S, Q, f, R, sheets):
+    """she stands on her soles: whatever the body does they stay where they are; and an arm keeps its length, however it is moved"""
+    r = f["head"]["R"]; id = next((i for i, (sh, q) in sheets.items() if q == "legs"), None)
+    if id: p = S.points(0, id); low = p[:, 1] > p[:, 1].max() - .25 * r; v = [float(np.hypot(*(S.points(k, id) - p)[low].T).max()) / r for k in range(S.n)]; k = int(np.argmax(v)); R.add("stand", "legs", round(v[k], 3), LIM["sole"], v[k] <= LIM["sole"], note="" if v[k] <= LIM["sole"] else f"the feet slide at {json.dumps(Q[k])}")
+    for id, (sh, q) in sheets.items():
+        if q not in ("arm_r", "arm_l"): continue
+        p = S.points(0, id); a, b = p[:, 1].argmin(), p[:, 1].argmax(); n0 = np.hypot(*(p[a] - p[b])); straight = [k for k in range(S.n) if not any(Q[k].get(f"ParamArm{c}B") for c in "LR")]; v = max((abs(np.hypot(*(S.points(k, id)[a] - S.points(k, id)[b])) / n0 - 1), k) for k in straight); R.add("stand", q, round(float(v[0]), 3), LIM["arm"], v[0] <= LIM["arm"], note="" if v[0] <= LIM["arm"] else f"the arm changes its length at {json.dumps(Q[v[1]])}")
 
 
 def _travel(cast, S, PS, f, R, parts):

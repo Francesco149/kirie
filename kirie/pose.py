@@ -72,8 +72,8 @@ class Head:
         """points P (n, 2) of a part with that kind of depth, at ParamAngleX = ax, ParamAngleY = ay (+ : to the picture's right, up)"""
         P = np.asarray(P, float); x, y = P[:, 0], P[:, 1]; a, b = np.sin(YAW * ax / 30), np.sin(PITCH * ay / 30); ca, cb = 1 - np.cos(YAW * ax / 30), 1 - np.cos(PITCH * ay / 30)
         z = self.depth(kind, x, y) * self.R; X, Y = x - self.cx, y - self.axis
-        if kind == "face" and self.ears and slip: z = z - .16 * self.R * ss(0, 1, (self._outside(x, y)[2] / self.R - .02) / .24) * ss(0, .34, np.sign(X) * a)
-        elif kind == EAR: z = z - .16 * self.R * ss(0, .34, np.sign(X) * a)                  # hangs from the ear, under the cheek
+        if kind == "face" and self.ears and slip: z = z - .34 * self.R * ss(0, 1, (self._outside(x, y)[2] / self.R - .02) / .24) * ss(0, .34, np.sign(X) * a)      # the far ear goes in behind the cheek, all of it
+        elif kind == EAR: z = z - .34 * self.R * ss(0, .34, np.sign(X) * a)                  # hangs from the ear, under the cheek
         u = np.clip(np.abs(X) / (1.15 * self.R), 0, 1); v = np.clip(np.abs(Y) / (.62 * self.H), 0, 1)
         dx = z * a - X * ca * (1 - u ** 4); dy = -z * b - Y * cb * (1 - v ** 4)              # the outline of a solid does not shrink when it turns: other parts of it come round
         if isinstance(kind, float) and kind != EAR:                                         # stiff things at the sides (horns, animal ears): the far one tucks in behind the head and narrows, the near one opens
@@ -144,12 +144,12 @@ class Figure(Body):
 
     def twist(self, y):
         """how much of the turn a height takes part in"""
-        return .45 * ss(self.floor, self.hip, y) + .55 * ss(self.hip, self.chest, y)
+        return .6 * ss(self.floor, self.hip, y) + .4 * ss(self.hip, self.chest, y)
 
     def turn(self, P, bx):
-        P = np.asarray(P, float); x, y = P[:, 0], P[:, 1]; a = np.sin(np.radians(21) * bx / 10); c = 1 - np.cos(np.radians(21) * bx / 10); k = self.twist(y); X = x - self.cx; w = self.half(y); u = np.clip(X / w, -1.15, 1.15); on = ss(self.chin, self.base + .25 * self.R, y)
-        z = .60 * np.minimum(w, 2.0 * self.R) * np.clip(1 - np.abs(u) ** 2.3, 0, 1) * on + .10 * self.R * (1 - on)
-        for bx_, by_, rx, ry in self.bust: z = z + .38 * rx * np.exp(-((x - bx_) / (.85 * rx)) ** 2 - ((y - by_) / (.95 * ry)) ** 2)
+        P = np.asarray(P, float); x, y = P[:, 0], P[:, 1]; a = np.sin(np.radians(21) * bx / 10); c = 1 - np.cos(np.radians(21) * bx / 10); k = self.twist(y); X = x - self.cx; w = self.half(y); u = np.clip(X / w, -1.15, 1.15); on = ss(self.chin - .1 * self.R, self.chest + .2 * self.R, y)
+        z = .40 * np.minimum(w, 2.0 * self.R) * np.clip(1 - np.abs(u) ** 2.3, 0, 1) * on + .10 * self.R * (1 - on)
+        for bx_, by_, rx, ry in self.bust: z = z + .26 * rx * np.exp(-((x - bx_) / (.85 * rx)) ** 2 - ((y - by_) / (.95 * ry)) ** 2)
         dx = z * a - np.clip(X, -w, w) * c * on - .10 * a * np.abs(u) * np.minimum(np.abs(X), w) * on      # the near side opens a little, the far one closes
         return np.stack([x + dx * k, y - .03 * a * X * k * on * ss(self.hip, self.chest, y)], 1)
 
@@ -159,8 +159,9 @@ class Figure(Body):
 
     def sway(self, P, bx, by, bz):
         P = self.turn(P, bx); x, y = P[:, 0], P[:, 1]; legs = ss(self.floor, self.hip, y); up = ss(self.hip, self.chest, y); s, k = self.lean(y); t = np.radians(7.0) * bz / 10; b = by / 10
-        dx = np.sin(t) * s - .055 * self.R * bz / 10 * legs + self.R * bx / 10 * (.04 * legs + .07 * up)      # the hips go the other way and carry her
-        dy = (x - self.cx) * np.sin(t * k) - b * (.085 if b > 0 else .115) * self.R * (.55 * legs + .45 * up); return np.stack([x + dx, y + dy], 1)
+        dx = np.sin(t) * s - .17 * self.R * bz / 10 * legs + self.R * bx / 10 * (.10 * legs + .13 * up)      # the hips go the other way and carry her; in a turn the weight goes along
+        tip = np.radians(2.6) * bz / 10 * ss(self.floor, self.hip, y) * (1 - ss(self.hip, .5 * (self.hip + self.chest), y))      # and they tip against the shoulders: one leg carries, the other one rests
+        dy = (x - self.cx) * (np.sin(t * k) - np.sin(tip)) - b * (.085 if b > 0 else .115) * self.R * (.55 * legs + .45 * up); return np.stack([x + dx, y + dy], 1)
 
     def breath(self, P, t):
         P = np.asarray(P, float); x, y = P[:, 0], P[:, 1]; k = ss(self.hip, self.chest, y); c = np.exp(-((y - self.chest) / (.5 * self.R)) ** 2); return np.stack([x + t * .010 * (x - self.cx) * c, y - t * .034 * self.R * k], 1)
@@ -178,7 +179,7 @@ class Arm:
     def bend(self, P, elbow, wrist):
         """degrees, + is outwards and up"""
         P = np.asarray(P, float)
-        for J, from_, ang, soft in ((self.Wr, self.E, wrist, .45), (self.E, self.S, elbow, .8)):
+        for J, from_, ang, soft in ((self.Wr, self.E, wrist, .4), (self.E, self.S, elbow, .5)):
             d = J - from_; d = d / np.hypot(*d); e = (P - J) @ d; n = (P - J) @ [-d[1], d[0]]; inner = np.abs(n) * (np.sign(n) == np.sign(np.array([-self.side, 0]) @ [-d[1], d[0]])); a = np.radians(-self.side * ang) * ss(-soft * self.r, soft * self.r, e) * (1 - ss(1.5 * self.r, 2.3 * self.r, inner)); X, Y = (P - J).T; P = J + np.stack([X * np.cos(a) - Y * np.sin(a), X * np.sin(a) + Y * np.cos(a)], 1)
         return P
 

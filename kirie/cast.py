@@ -37,7 +37,7 @@ class Cast:
         for k, p in self.parts.items():
             if k not in order:
                 a = p.get("over") or p.get("under") or order[-1]
-                order.insert(order.index(a) + (1 if "under" not in p else 0), k)
+                order.insert(order.index(a) + (1 if "under" not in p else 0) if a in order else 0, k)      # (what it should lie on may be switched off)
         self.said = bool(sheet and (said := self.t.get(sheet, {}).get("order")))                 # an order written in the character file is not solved, it is taken
         if self.said: order = [k for k in said if k in self.parts] + [k for k in order if k not in said]
         self.first = list(order)                                                         # as the cast file has it, before the pictures were asked

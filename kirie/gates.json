@@ -32,5 +32,7 @@
  "rest_mouth": 0.06,
  "nape": 0.95,
  "behind": 0.55,
- "back": 0.35
+ "back": 0.35,
+ "sole": 0.02,
+ "arm": 0.06
 }

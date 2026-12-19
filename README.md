@@ -1,6 +1,6 @@
 # kirie
 
-**One picture of a character in, a clean rigged upper body out**: a Live2D-compatible `.moc3` for VTube Studio and other Cubism-based
+**One picture of a character in, a clean rigged figure out**, from the hair to the shoes or only the upper body: a Live2D-compatible `.moc3` for VTube Studio and other Cubism-based
 programs, the editable project, a layered PSD, and a page in which your camera moves it.
 
 ![From one picture to a moving model](examples/strip.jpg)
@@ -11,10 +11,12 @@ in a clean cut where the jacket was; it goes on by another 8 to 15%"*. An agent 
 
 ## What you get
 
-- head turns in nine directions with real depth, tilt, body sway, breathing
+- head turns in nine directions with real depth, tilt, breathing
+- a body that stands on its feet, leans from the hips and turns as one solid; arms that move at shoulder, elbow and wrist, under the standard names
 - eyes that shut properly, smile, wink, look around; brows with height, angle and form
 - a mouth drawn in the character's own line, from two numbers (how open, which form), with teeth and tongue
-- hair, ponytails, braids, earrings, ribbons and drawstrings that swing by physics
+- hair, ponytails, braids, earrings, ribbons, skirts and open jackets that swing by physics and keep hanging down when the head tilts
+- a shadow of the head on the neck that moves like one
 - seven expressions, and the standard parameter names, so face tracking maps itself
 
 ## Start
@@ -35,7 +37,13 @@ Then give your agent [AGENTS.md](AGENTS.md) and a picture: *"Make a model of thi
 kirie new ana ana.png        # draws her twice from the front; pick the one that is still her
 kirie master ana 0
 $EDITOR runs/ana/cast.toml   # what is special about her: a ponytail, a hat, earrings (docs/CAST.md)
-kirie paint ana && kirie fix ana && kirie rig ana && kirie check ana
+kirie paint ana && kirie fix ana
+
+kirie whole ana              # the rest of the figure, drawn on from the upper body (leave this block out for an upper body alone)
+kirie whole ana --pick 0
+kirie paint ana --sheet body && kirie paint ana --sheet legs && kirie fix ana --sheet body
+
+kirie rig ana && kirie check ana
 kirie sheet ana && kirie view ana
 ```
 
@@ -46,10 +54,11 @@ Using the model in VTube Studio: [docs/VTS.md](docs/VTS.md).
 1. **One master.** The reference, in whatever pose, is redrawn once from the front. Everything is measured against that picture.
 2. **Each part is painted whole** by the image model, with real transparency and its hidden side. No pixel is ever cut out of the master.
 3. **Gates** lay the parts back on each other, compare them with the master, look for cuts, holes, doubles and missing pieces, and write tickets.
-4. **A loop** repaints only what failed, judges every new picture alone, and stops when a repaint no longer helps.
-5. **One pose function** says where every point goes; the model is that function, sampled.
-6. **More gates** load the exported file and look for tearing, bare edges and bad blinks in 25 poses.
-7. **A reviewer who has not seen the work** looks at the result.
+4. **The figure is drawn on from the master.** Asking for a whole figure at once costs half of the face. So the upper body comes first, as large as possible; then the painter finishes the same drawing down to the soles.
+5. **A loop** repaints only what failed, judges every new picture alone, and stops when a repaint no longer helps.
+6. **One pose function** says where every point goes; the model is that function, sampled.
+7. **More gates** load the exported file and look for tearing, bare edges, bad blinks, hair that moves the wrong way and feet that slide, in up to 39 poses.
+8. **A reviewer who has not seen the work** looks at the result.
 
 Why each step is like that, and what did not work: [docs/METHOD.md](docs/METHOD.md). The gates: [docs/GATES.md](docs/GATES.md). The defects they
 come from: [docs/DEFECTS.md](docs/DEFECTS.md).
@@ -83,9 +92,9 @@ The viewer's face tracking was driven with a test video in place of a webcam: he
 
 ## Limits
 
-- Upper body only. Arms and hands are part of the body and do not move by themselves.
+- Hands keep the one pose they are drawn in. Arms move at the sides of the body; they do not reach across it or up to the face.
+- A thing that two parts share without a line between them (a sleeve that runs into an open jacket) needs its seam said in numbers in the character file.
 - Head turns are made for about 20 degrees to each side. It is a drawing that turns, not a 3D model.
-- The torso sways and leans more than it really turns.
 - It was tuned on inked, cel-shaded characters. Soft painterly styles without outlines weaken the gates that look for ink.
 - A thing the character file does not name stays painted on whatever it lies on, and does not move by itself.
 - The painter is not deterministic. Two runs give two models, and now and then one part needs another round.

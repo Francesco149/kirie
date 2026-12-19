@@ -38,7 +38,11 @@ def _place(c, k):
 def flat(): pose.YAW = np.radians(1.5)
 def wild(): pose.YAW = np.radians(48)
 def loose_back(): pose.Head.back = lambda s, x, y: np.full(np.broadcast(np.asarray(x, float), np.asarray(y, float)).shape, 1.05)      # the hair behind the head as deep as the tip of the nose
-def short_neck(): finish._neck_on = _short
+def sliding():
+    t = pose.Figure.sway; pose.Figure.sway = lambda s, P, x, y, z: t(s, P, x, y, z) + [.08 * s.R * x / 10, 0]                          # she skates instead of turning
+def rubber():
+    t = pose.Arm.bend; pose.Arm.bend = lambda s, P, e, w: s.S + (t(s, P, e, w) - s.S) * [1, 1 + .16 * min(abs(e) / 5, 1)]                # the arm grows when it swings
+def short_neck(): finish._neck_on = rig._neck_on = _short
 def _short(a, box, H): a = a.copy(); a[:int((H.chin - .02 * H.R - box[1]) / box[2])] = 0; return a
 def floating_lid(): t = rig.Eye.lid; rig.Eye.lid = lambda s, x: t(s, x) + .22 * s.h                  # the lash alone sits too high; lid and white together would open no gap
 def open_shut(): rig.Eye.shut = lambda s, x, m: s.C(x); l = rig.Eye.low; rig.Eye.low = lambda s, x, o, m: l(s, x, o, m) + .3 * s.h; rig._SHOW = True
@@ -57,13 +61,17 @@ def sliced(c):
 
 
 CELS = [(moved, ("place", "restack")), (grown, ("place", "restack")), (veiled, ("veil",)), (cut, ("cut",)), (hole, ("hole",)), (doubled, ("double",)), (spilled, ("spill",)), (one_eyed, ("pair",)), (lost, ("restack",)), (sliced, ("finish",))]
-RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (loose_back, ("travel",)), (short_neck, ("bare",)), (floating_lid, ("lid",)), (stiff, ("physics",)), (torn, ("stretch", "fold"))]
+RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (loose_back, ("travel",)), (sliding, ("stand",)), (rubber, ("stand",)), (short_neck, ("bare",)), (floating_lid, ("lid",)), (stiff, ("physics",)), (torn, ("stretch", "fold"))]
 
 
 def _copy(run, d):
     d = Path(d) / run.name; d.mkdir()
     for f in ("cast.toml", "master.png", "face_box.json", "tile_face.png", "order.json", "mouth_up.png", "mouth_low.png", "mouth_line.png", "tint.png"):
         if (run / f).exists(): shutil.copy(run / f, d / f)
+    for f in ("whole.json", "whole.png", "face.json"):
+        if (run / f).exists(): shutil.copy(run / f, d / f)
+    for f in ("body", "legs"):
+        if (run / f / "cels").exists(): shutil.copytree(run / f, d / f, ignore=shutil.ignore_patterns("cache", "tries"))
     shutil.copytree(run / "cels", d / "cels", ignore=shutil.ignore_patterns(".final")); return Cast(d)      # the finished ones are made again, by the code under test
 
 
@@ -76,6 +84,7 @@ def _one(job):
         c = _copy(Path(run), t); R = gates.Report(); f0 = json.loads((Path(run) / "face.json").read_text())
         if kind == "cel":
             fn(c)
+            if fn is cut: finish._under = lambda cast, k, a, R: a                       # (our code mends such a cut; here the gate is on trial, not the code)
             try: f = face.measure(c)
             except BaseException: f = None                                              # noqa: BLE001
             gates.check_cels(c, R, f)
@@ -84,7 +93,8 @@ def _one(job):
 
 
 def run(cast, workers=5):
-    base = gates.Report(); f = face.measure(cast); C = gates.check_cels(cast, base, f); gates_model.check_model(cast, f, base, C); healthy = {(r["gate"], r["part"]): _num(r["value"]) for r in base.bad()}; jobs = [(str(cast.run), "cel", i) for i in range(len(CELS))] + [(str(cast.run), "rig", i) for i in range(len(RIGS))]; out = []
+    far = bool(cast.sheets())                                                              # faults of a whole figure need one
+    base = gates.Report(); f = face.measure(cast); C = gates.check_cels(cast, base, f); gates_model.check_model(cast, f, base, C); healthy = {(r["gate"], r["part"]): _num(r["value"]) for r in base.bad()}; jobs = [(str(cast.run), "cel", i) for i in range(len(CELS))] + [(str(cast.run), "rig", i) for i in range(len(RIGS)) if far or RIGS[i][1] != ("stand",)]; out = []
     with ProcessPoolExecutor(workers) as ex:
         for name, want, bad in ex.map(_one, jobs):
             new = [(g, k) for g, k, v in bad if (g, k) not in healthy or v > 1.4 * healthy[g, k]]      # or fails far worse than it did

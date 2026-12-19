@@ -130,7 +130,7 @@ def solve_order(cast):
             behind = cast.parts[k].get("from") in ("nobody", "behind") and "body" in keep and k in cast.first and cast.first.index(k) < cast.first.index("body")      # what hangs behind the shoulders stays behind them, however well its edge fits theirs
             for i in range(len(rest) + 1):
                 if behind and i > rest.index("body"): break
-                if cast.sheet and cast.parts[k].get("under") in rest and i > rest.index(cast.parts[k]["under"]): break      # said in the character file: what lies behind a body may look like it
+                if (cast.sheet or cast.parts[k].get("rides") == "ear") and cast.parts[k].get("under") in rest and i > rest.index(cast.parts[k]["under"]): break      # said in the character file: what lies behind a body may look like it
                 if 0 < i < len(rest) and rest[i] in FEATURES and rest[i - 1] in FEATURES: continue      # nothing goes between the layers of an eye
                 C.order = rest[:i] + [k] + rest[i:]
                 if C.order == keep: continue
@@ -270,7 +270,7 @@ def check_cels(cast, R, f=None, only=None):
         h = f["head"]; x, y = (o[1].start + o[1].stop) / 2 * C.f, (o[0].start + o[0].stop) / 2 * C.f; e = min(v["top"] for v in f["eyes"].values()); return 5 if abs(x - h["cx"]) < .62 * h["R"] and e < y < h["chin"] - .06 * h["R"] else 1
     w = [b for b in bl if b[0] * weight(b[1]) > LIM["restack_blob"]]
     # who is to blame: the cel that lies on top there, or, where ours is empty, the cel next to it whose paint looks like what is missing
-    own = {}
+    own, covers = {}, {}
     for v, o in w:
         zz = (lab[o] > 0) & z[o]; best = (0, None)
         for k in reversed(C.order):
@@ -282,7 +282,10 @@ def check_cels(cast, R, f=None, only=None):
             for k in C.order:
                 p = C.a[k][g[0], g[1]]; p = p[p[..., 3] > 200][:, :3].astype(float)
                 if len(p) > 60 and not cast.parts[k].get("derived"): c.append((float((np.abs(p - t).max(-1) < 24).mean()), k))
-            if c and max(c)[0] > .04: best = (0, max(c)[1])
+            if c and max(c)[0] > .04:
+                top, kk = best[1], max(c)[1]; under_ = C.a[kk][o]; shows = top and C.order.index(kk) < C.order.index(top) and ((under_[..., 3] > 128) & (np.abs(under_[..., :3].astype(int) - C.M[o]).max(-1) < 40) & zz).sum() > .4 * zz.sum()
+                if shows: own.setdefault(top, []).append((v, o, False)); covers.setdefault(top, set()).add(kk); continue      # it is there and right, only something lies on it that ends earlier in the master
+                best = (0, kk)
         if best[1]: own.setdefault(best[1], []).append((v, o, miss))
     sky = np.abs(C.M.astype(int) - C.bg).max(-1) < 12
     def right(r, o): return np.where(r[o][..., 3] > 128, np.abs(r[o][..., :3].astype(int) - C.M[o]).max(-1) < 40, sky[o])
@@ -294,7 +297,7 @@ def check_cels(cast, R, f=None, only=None):
         if ours: R.add("finish", k, round(sum(x[0] for x in ours), 2), LIM["restack_blob"], False, [pct((o[1].start, o[0].start, o[1].stop, o[0].stop), (W, H)) for _, o, _ in ours], note="the painted cel is right here, the code that finishes it (kirie/finish.py) is not: a bug to report, not a picture to buy")
     own = {k: v for k, v in own.items() if v}
     for k, bl_ in own.items():
-        bx = [pct((o[1].start, o[0].start, o[1].stop, o[0].stop), (W, H)) for _, o, _ in bl_]; R.add("restack", k, round(sum(v for v, *_ in bl_), 2), LIM["restack_blob"], False, bx[:6], ticket=f"Compare {name(cast, k)} with the master {' and '.join(say(x) for x in bx[:3])}: it is missing or drawn differently there. Trace the master exactly: every strand, edge and detail of {name(cast, k)} that is visible in the master is there, at the same place, in the same colours.")
+        bx = [pct((o[1].start, o[0].start, o[1].stop, o[0].stop), (W, H)) for _, o, _ in bl_]; R.add("restack", k, round(sum(v for v, *_ in bl_), 2), LIM["restack_blob"], False, bx[:6], ticket=f"Compare {name(cast, k)} with the master {' and '.join(say(x) for x in bx[:3])}: it is missing or drawn differently there. Trace the master exactly: every strand, edge and detail of {name(cast, k)} that is visible in the master is there, at the same place, in the same colours." + (f" It reaches too far: there the master shows {' and '.join(name(cast, x) for x in sorted(covers[k]))} in plain view, which is another cel. Take away what covers it and close the edge where the master has it." if k in covers else ""))
     R.add("restack", "all", round(tot, 2), LIM["restack_total"], tot <= LIM["restack_total"], [pct((o[1].start, o[0].start, o[1].stop, o[0].stop), (W, H)) for _, o in (w or bl)[:6]], note="cels against the master, everything together")
     Image.fromarray(np.hstack([C.M, C.stack().clip(0, 255).astype(np.uint8), np.repeat((D * 2).clip(0, 255).astype(np.uint8)[..., None], 3, 2)])).resize((int(W * 3 * 900 / H), 900)).save(cast.run / "restack.jpg", quality=90)
     # pair: both sides of the face are there and of a size
