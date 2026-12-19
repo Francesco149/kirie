@@ -5,26 +5,31 @@
 # of:    the picture it starts from: master, tile (the enlarged face), or another step
 # by:    which model. klein3 takes things off a whole picture, qwen21 lifts one thing out and returns real transparency
 # cel:   the part that stands alone in the answer; alpha = "own": the model returns it without a backdrop, otherwise code takes the flat backdrop away
+# exact: nothing new is drawn here, everything must stay: the third model does it, if one of the machines has it (qwen2511)
 # needs: the step is there only if the character has this: behind (hair that hangs behind), worn (things on head or hair), things (on the body), extras (more parts on a sheet)
 #
 # One request does one thing, says what stays, and never names a thing that must not be there without saying that it goes: models paint what they read.
 # A character file replaces or adds steps: [peel.short] say = "...". Words: {who}, {her}, {Her} from [peel]; {worn}, {worn_list}, {behind}, {things}, {front}, {extras} from its parts.
 
 [hairless]
+exact = true
 of = "master"
 say = "Make {who} completely bald: remove all of {her} hair{worn}. {Her} skull is a smooth round dome of skin with a black ink outline, both ears are complete and visible. Keep {her} face exactly as it is: both eyes with their eyelashes, both eyebrows, the nose, the mouth, all marks on the skin, the jaw and the chin. Where hair hung in front of the neck, the shoulders and the clothes, they are drawn complete. Keep {her} body, {her} clothes and the flat grey background exactly as they are, at the same position."
 
 [bald]
+exact = true
 of = "hairless"
 say = "Remove the eyes, eyelashes, eyelid lines, eyebrows and the mouth: {her} face is blank skin with only the small nose and the marks on the skin. Keep the outline of the skull, both ears, the jaw and the chin, the body, the clothes and the flat grey background exactly as they are, at the same position."
 
 [head]
 of = "bald"
+by = "qwen21"
 cel = "head"
 window = [0.16, 0.02, 0.84, 0.56]
 say = "Remove the body, the shoulders, the clothes, everything worn round the neck, and the neck. Only the bald head stays, in front of the same flat grey background. Keep the skull, the face, both ears, the jaw and the chin exactly as they are, traced line for line, at the same position and the same size."
 
 [body]
+exact = true
 of = "bald"
 cel = "body"
 say = "{things}Remove the head of {who}: skull, face and both ears are gone, the flat grey background is there. {Her} neck is complete and long: it goes straight up, as wide as it is, to the height where {her} mouth was, and ends there in a flat edge. The whole neck has the same light skin colour as the shoulders, without any shadow. Keep everything else exactly as it is, at the same position."
@@ -38,7 +43,7 @@ say = "Remove {behind}{worn}. Beside {her} head, behind {her} neck and beside {h
 of = "short"
 needs = "behind"
 cel = "hair_front"
-say = "Remove {who}: {her} face, ears, neck, shoulders and body with all clothes are gone. Only {her} hair remains, hanging in the air in front of the flat grey background: {front}. Where the face and the body were, the flat grey background is visible. Keep the hair exactly as it is, at the same position."
+say = "Remove {who}: {her} face, ears, neck, shoulders and body with all clothes are gone. Only {her} hair remains, hanging in the air in front of the flat grey background: {front}. The inner side of the hair at the back of the head is gone as well: between the locks, where the face, the neck and the body were, there is only the flat grey background. Keep the hair exactly as it is, at the same position."
 
 [hair]
 of = "master"

@@ -211,6 +211,8 @@ def check_cels(cast, R, f=None, only=None):
             R.add("place", k, d, LIM["place_px"], ok, ticket=f"{nm.capitalize()} came back at another size or place than in the master. Trace it: every line that is visible in the master lies on exactly the same pixel, at exactly the same size.")
         # veil: paint is opaque
         inner = nd.binary_erosion(al > 40, iterations=3); v = float((inner & (al < 235)).sum() / max(inner.sum(), 1)); R.add("veil", k, round(v, 3), LIM["veil"], v <= LIM["veil"] or k in ("glasses", "lash_low", "brow", "crease"), ticket=f"{nm.capitalize()} came back partly see-through. Its inside is fully opaque paint.")
+        if k == "eye_white":                                                               # ring: ink round the white hides under the lash while the eye is open, and stays standing when the lid comes down
+            z = al > 200; l = a[..., :3].astype(np.float32) @ np.float32([.3, .59, .11]); v = float((z & (l < .45 * np.median(l[z]))).sum() / z.sum()) if z.any() else 0.0; R.add("ring", k, round(v, 3), LIM["ring"], v <= LIM["ring"], ticket="The eye whites came back with a dark outline round them. They are flat shapes of eye white alone: no lash line, no lid line, no ink on any side.")
         if k in FEATURES or k == "glasses": continue
         # cut: an edge of this cel that runs along the outline of something lying on it. Only what covered it ends there, not the thing itself.
         e, ink = C.outline(k); under = np.zeros_like(e); src = C.order[C.order.index(k) + 1:]

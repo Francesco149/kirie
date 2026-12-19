@@ -2,6 +2,7 @@
  "_": "limits; what each gate measures and how its limit was found: docs/GATES.md. Lengths are in permille of the canvas width unless named otherwise.",
  "place_px": 3.0,
  "veil": 0.02,
+ "ring": 0.05,
  "cut_run": 14,
  "raw_run": 14,
  "cut_inked": 60,

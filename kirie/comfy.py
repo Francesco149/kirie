@@ -2,6 +2,7 @@
 
     klein3   FLUX 3 Image Klein (5.6B)   changes a whole picture and leaves every line it keeps in its place; no transparency
     qwen21   Qwen-Image 2.1 (7B)         lifts one thing out of a picture, with real transparency
+    qwen2511 Qwen-Image-Edit-2511 (20B)  if it is there: keeps what it keeps to a tenth of a pixel and to the colour, invents less well; for the steps marked `exact`
 
 What makes them usable is arithmetic round the model, not the prompt:
 
@@ -17,7 +18,8 @@ from scipy import ndimage as nd
 
 FILES = dict(                                                                              # the names ComfyUI knows them by; a painter in kirie.toml may say others: [painter.local.files.klein3] unet = "..."
     klein3=dict(unet="flux3-image-klein-int8-convrot.safetensors", clip="qwen3vl_4b_int8_convrot.safetensors", vae="flux2-vae.safetensors", steps=16),
-    qwen21=dict(unet="qwen_image_2.1_int8_convrot.safetensors", clip="qwen3vl_8b_int8_convrot.safetensors", vae="qwen_image_2.1_vae_bf16.safetensors", steps=12, kv_dtype="default"))
+    qwen21=dict(unet="qwen_image_2.1_int8_convrot.safetensors", clip="qwen3vl_8b_int8_convrot.safetensors", vae="qwen_image_2.1_vae_bf16.safetensors", steps=12, kv_dtype="default"),
+    qwen2511=dict(unet="qwen_image_edit_2511_int8_convrot.safetensors", clip="qwen_2.5_vl_7b_fp8_scaled.safetensors", vae="qwen_image_vae.safetensors", lora="Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors", steps=4))
 ALPHA = {"qwen21"}                                                                         # they return transparency themselves
 
 
@@ -77,6 +79,17 @@ def qwen21(f, names, w, h, prompt, seed):
     return g | dict(s=node("KSampler", model=["k", 0], positive=["t", 0], negative=["t", 1], latent_image=["t", 2], seed=seed, steps=f["steps"], cfg=1.0, sampler_name="euler", scheduler="simple", denoise=1.0))
 
 
+def qwen2511(f, names, w, h, prompt, seed):
+    """the text encoder sees the pictures small; the model gets them at their own size, through ReferenceLatent: the stock node would scale them to one megapixel behind our back"""
+    g = dict(u=node("UnetLoaderGGUF", unet_name=f["unet"]) if f["unet"].endswith(".gguf") else node("UNETLoader", unet_name=f["unet"], weight_dtype="default"), lo=node("LoraLoaderModelOnly", model=["u", 0], lora_name=f["lora"], strength_model=1.0), sh=node("ModelSamplingAuraFlow", model=["lo", 0], shift=3.1), cn=node("CFGNorm", model=["sh", 0], strength=1.0), c=node("CLIPLoader", clip_name=f["clip"], type="qwen_image", device="default"), v=node("VAELoader", vae_name=f["vae"])); last = {}
+    for i, n in enumerate(names): g |= {f"i{i}": node("LoadImage", image=n), f"e{i}": node("VAEEncode", pixels=[f"i{i}", 0], vae=["v", 0])}
+    for k, t in (("p", prompt), ("n", "")):
+        g[k] = node("TextEncodeQwenImageEditPlus", clip=["c", 0], prompt=t, **{f"image{i + 1}": [f"i{i}", 0] for i in range(len(names))}); last[k] = [k, 0]
+        for i in range(len(names)): g[f"{k}r{i}"] = node("ReferenceLatent", conditioning=last[k], latent=[f"e{i}", 0]); last[k] = [f"{k}r{i}", 0]
+        g[f"{k}m"] = node("FluxKontextMultiReferenceLatentMethod", conditioning=last[k], reference_latents_method="index_timestep_zero"); last[k] = [f"{k}m", 0]
+    return g | dict(l=node("EmptySD3LatentImage", width=w, height=h, batch_size=1), s=node("KSampler", model=["cn", 0], positive=last["p"], negative=last["n"], latent_image=["l", 0], seed=seed, steps=f["steps"], cfg=1.0, sampler_name="euler", scheduler="simple", denoise=1.0))
+
+
 # -- sizes and backdrops -------------------------------------------------------------------------------------------------
 def fit(w, h, mp, step=32):
     """a size of about mp million pixels, sides multiples of `step`, as close to the proportions as they allow"""
@@ -84,10 +97,12 @@ def fit(w, h, mp, step=32):
     return min(C, key=lambda c: abs(math.log(c[0] * h / (c[1] * w))) * 20 + abs(math.log(c[0] * c[1] / (mp * 1e6))))
 
 
-def calm(im, t=13):
-    """the grain a model leaves on flat colour goes, ink edges stay"""
+def calm(im, ref=None, t=13):
+    """the grain a model leaves on flat colour goes, ink edges stay, and so does every faint stroke (a blush) that the reference has at the same place"""
     a = np.asarray(im); c = a[..., :3].copy()
     for _ in range(2): c = cv2.bilateralFilter(c, 7, t, 3)
+    if ref is not None:
+        hp = lambda i: cv2.GaussianBlur(i.astype(np.float32), (0, 0), 1.0) - cv2.GaussianBlur(i.astype(np.float32), (0, 0), 9.0); h, r = hp(a[..., :3]), hp(np.asarray(ref.convert("RGB").resize(im.size, Image.LANCZOS))); real = (np.abs(r).max(-1) > 2.5) & ((h * r).sum(-1) > .5 * (r * r).sum(-1)); k = np.clip(cv2.GaussianBlur(cv2.morphologyEx(real.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)).astype(np.float32), (0, 0), 2) * 2, 0, 1)[..., None]; c = (c * (1 - k) + a[..., :3] * k).round().astype(np.uint8)
     return Image.fromarray(np.dstack([c, a[..., 3]]) if a.shape[-1] == 4 else c)
 
 
@@ -154,6 +169,13 @@ def threads(im):
     a = np.asarray(im).copy(); al = (a[..., 3] > 60).astype(np.uint8); r = max(3, round(min(al.shape) / 260)); k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)); core = cv2.dilate(cv2.morphologyEx(al, cv2.MORPH_OPEN, k), k); lab, _ = nd.label((al > 0) & (core == 0)); n = np.bincount(lab.ravel()); a[np.isin(lab, np.flatnonzero(n > 8 * r * r)) & (lab > 0)] = 0; return Image.fromarray(a, "RGBA")
 
 
+def noink(im):
+    """an eye white has no outline of its own: the lashes are that. Ink round it would stay standing when the lid comes down"""
+    a = np.asarray(im).copy(); z = a[..., 3] > 100; l = a[..., :3].astype(np.float32) @ np.float32([.3, .59, .11])
+    if z.sum() < 200: return im
+    m = float(np.median(l[z & (l > 90)])) if (z & (l > 90)).any() else 255; lab, _ = nd.label(z & (l > .55 * m)); n = np.bincount(lab.ravel()); n[0] = 0; keep = nd.binary_fill_holes(np.isin(lab, np.flatnonzero(n > .12 * n.max()))); soft = np.clip(cv2.GaussianBlur(nd.binary_dilation(keep, iterations=1).astype(np.float32), (0, 0), 1.2) * 1.6 - .3, 0, 1); i = nd.distance_transform_edt(~(keep & (l > .55 * m)), return_distances=False, return_indices=True); c = a[i[0], i[1], :3]; a[..., :3] = np.where((keep & (l > .55 * m))[..., None], a[..., :3], c); a[..., 3] = np.minimum(np.where(keep, 255, a[..., 3]), soft * 255).astype(np.uint8); a[a[..., 3] == 0] = 0; return Image.fromarray(a, "RGBA")
+
+
 def unveil(im):
     """an even veil of the old skin over everything, with the part solid in it: the transparency is levelled until the veil is gone"""
     a = np.asarray(im).copy(); al = a[..., 3].astype(np.float32); v = float(np.percentile(al[al < 200], 70)) if (al < 200).any() else 0
@@ -210,7 +232,7 @@ def paint(server, model, prompt, refs, mp=1.77, seed=0, files=None, alpha=None, 
     """one request, answered at the size of the first reference. alpha: None (a whole picture), "own" (the model's) or "key" (from the flat backdrop)"""
     f = {**FILES[model], **(files or {})}; R = [Image.open(r).convert("RGB") for r in refs]; size = R[0].size; w, h = fit(*size, mp); g = globals()[model](f, [upload(server, flat(im.resize(fit(*im.size, mp), Image.LANCZOS))) for im in R], w, h, prompt, seed); g |= dict(d=node("VAEDecode", samples=["s", 0], vae=["v", 0]), o=node("SaveImage", images=["d", 0], filename_prefix="kirie/p")); im = run(server, g)
     if raw: im.save(raw)
-    im = calm(im)
+    im = calm(im, R[0])
     if alpha == "own" and (im.mode != "RGBA" or (np.asarray(im)[..., 3] > 200).mean() > .9): im = key(unshade(im.convert("RGB")))      # it put the part on a flat backdrop instead
     elif alpha == "own": im = unveil(im)
     return back(key(im) if alpha == "key" else im if alpha and im.mode == "RGBA" else flat(im.convert("RGB")), size)

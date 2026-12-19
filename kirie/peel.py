@@ -61,7 +61,9 @@ def paint(cast, keys, takes, P):
     for k, n in list(again.items()):                                                       # a step that only this part stands on is painted again with it
         if n and S[k]["of"] in S and sum(q["of"] == S[k]["of"] for q in S.values()) == 1: again[S[k]["of"]] = n
     while (more := {S[k]["of"] for k in want if S[k]["of"] not in src} - want): want |= more
-    root = lambda k: S[k]["of"] if S[k]["of"] in src else root(S[k]["of"]); M = [m if isinstance(m, dict) else dict(url=m) for m in P.spec.get("servers", ["http://127.0.0.1:8188"])]; done, busy, errs, lock = {}, set(), [], threading.Lock(); files = P.spec.get("files", {}); other = dict(klein3="qwen21", qwen21="klein3")
+    root = lambda k: S[k]["of"] if S[k]["of"] in src else root(S[k]["of"]); M = [m if isinstance(m, dict) else dict(url=m) for m in P.spec.get("servers", ["http://127.0.0.1:8188"])]; done, busy, errs, lock = {}, set(), [], threading.Lock(); files = P.spec.get("files", {}); other = dict(klein3="qwen21", qwen21="klein3", qwen2511="klein3"); two = ("klein3", "qwen21"); third = any("qwen2511" in m.get("models", ()) for m in M)
+    for s in S.values():
+        if s.get("exact") and third: s["by"] = "qwen2511"
 
     def size(k): return S[k].get("mp", P.spec.get("mp", 1.77))                             # million pixels: a machine with less room gets the small steps
 
@@ -72,7 +74,7 @@ def paint(cast, keys, takes, P):
         if box: c = P.cache / f"step_{k}.window.png"; Image.open(ref).convert("RGB").crop(box).save(c); ref = c      # a part of the picture, enlarged: what is small in the whole is large here, and stays where it is
         first = Image.open(src[root(k)]).convert("RGB"); first = first.crop(box) if box else first
         for n in range(t0, t0 + (TRIES if whole or own else 1)):
-            by = other[s["by"]] if n % 2 and whole and other[s["by"]] in m.get("models", other) else s["by"]; alpha = s.get("alpha") if by in comfy.ALPHA else "key" if s.get("alpha") else None
+            by = other[s["by"]] if n % 2 and whole and other[s["by"]] in m.get("models", two) else s["by"]; alpha = s.get("alpha") if by in comfy.ALPHA else "key" if s.get("alpha") else None
             say = s["say"] + ("" if alpha != "own" else " Remove the background, and output a PNG image."); f_ = {**files.get(by, {}), **m.get("files", {}).get(by, {})}
             h = hashlib.sha256(json.dumps([6 if own or face else 3 if box else 2, by, f_.get("unet"), say, mp, n, s.get("window"), alpha]).encode() + pathlib.Path(ref).read_bytes()).hexdigest()[:16]; f = P.cache / f"step_{k}-{h}.png"; j = f.with_suffix(".json")
             if not f.exists():
@@ -91,7 +93,7 @@ def paint(cast, keys, takes, P):
         last = None
         while True:
             with lock:
-                todo = [k for k in S if k in want and k not in done and k not in busy and (S[k].get("same") or S[k]["by"] in m.get("models", other) and size(k) <= m.get("mp", 99))]
+                todo = [k for k in S if k in want and k not in done and k not in busy and (S[k].get("same") or S[k]["by"] in m.get("models", two) and size(k) <= m.get("mp", 99))]
                 if errs or not todo: return
                 free = [k for k in todo if S[k]["of"] in src or S[k]["of"] in done]; k = next((k for k in free if S[k]["by"] == last), None) or next(iter(free), None)      # what is loaded already goes first
                 if k: busy.add(k); last = S[k]["by"]
@@ -108,6 +110,7 @@ def paint(cast, keys, takes, P):
         s = S[makes[c]]; f = pathlib.Path(done[makes[c]]); im = Image.open(f)
         if im.mode != "RGBA": im = comfy.key(comfy.unshade(im))
         if cast.parts[c].get("solid"): im = comfy.threads(im)
+        if c == "eye_white": im = comfy.noink(im)
         if c in s.get("cels", {}): im = half(im, s["cels"][c])
         o = P.cache / f"{c}-{f.stem.rsplit('-', 1)[-1]}.png"; im.save(o); o.with_suffix(".json").write_text(json.dumps(dict(off=round(way(makes[c]), 2)))); t = f.with_suffix(".txt"); o.with_suffix(".txt").write_text(t.read_text() if t.exists() else s["say"]); out[c] = o
     return out
