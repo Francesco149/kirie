@@ -29,6 +29,11 @@ def cel(cast, k, file=False):
     rgba = (lambda p: p) if file else _rgba
     f = cast.cels / f"{k}.png"
     if cast.sheet:
+        arms = [cast.cels / f"{q}.png" for q in ("arm_r", "arm_l") if k == "body" and q in cast.order and cast.order.index(q) < cast.order.index(k) and (cast.cels / f"{q}.png").exists()]
+        if arms and not cast.parts[k].get("derived"):
+            key = hashlib.sha256("".join(f"{p.name}{p.stat().st_mtime_ns}" for p in [f, cast.master, *arms]).encode() + open(__file__, "rb").read()).hexdigest()[:16]; d = cast.cels / ".final"; o = d / f"{k}-{key}.png"
+            if not o.exists(): d.mkdir(exist_ok=True); [x.unlink(missing_ok=True) for x in d.glob(f"{k}-*.png")]; a = _back(cast, _rgba(f), arms); t = o.with_suffix(f".{id(a)}.part"); Image.fromarray(a, "RGBA").save(t, "PNG"); t.rename(o)
+            return rgba(o)
         if cast.parts[k].get("derived") or not _above(cast, k): return rgba(f)
         from .cast import Cast
         key = hashlib.sha256("".join(f"{p.name}{p.stat().st_mtime_ns}" for p in [f, *_above(cast, k)]).encode() + open(__file__, "rb").read()).hexdigest()[:16]; d = cast.cels / ".final"; o = d / f"{k}-{key}.png"
@@ -49,6 +54,16 @@ def cel(cast, k, file=False):
     if not o.exists():
         d.mkdir(exist_ok=True); [x.unlink(missing_ok=True) for x in d.glob(f"{k}-*.png")]; H = Skull(cast); a = _rgba(f); a = _neck_on(a, (0, 0, 1.0), H) if k == "body" else _inside(cast, a, (0, 0, 1.0), H); t = o.with_suffix(f".{id(a)}.part"); Image.fromarray(a, "RGBA").save(t, "PNG"); t.rename(o)
     return rgba(o)
+
+
+def _back(cast, a, arms):
+    """Clothes that came back reaching further over an arm than in the master (a second cuff): where the arm's own cel is what the master shows and the clothes are not, they end."""
+    q = 3; H, W = a.shape[:2]; S = lambda i: cv2.resize(i, (W // q, H // q), interpolation=cv2.INTER_AREA); m, s = S(np.asarray(Image.open(cast.master).convert("RGB"))).astype(int), S(a); f = lambda i: nd.uniform_filter(np.minimum(np.abs(i[..., :3].astype(int) - m).max(-1), 90).astype(np.float32), 9); gone = np.zeros(m.shape[:2], bool)
+    for p in arms: b = S(_rgba(p)); gone |= (s[..., 3] > 128) & (b[..., 3] > 200) & (f(b) < 26) & (f(s) > f(b) + 14)
+    gone = cv2.morphologyEx(cv2.morphologyEx(gone.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((15, 15))), cv2.MORPH_OPEN, np.ones((11, 11))) > 0; lab, n = nd.label(gone); gone = np.isin(lab, 1 + np.flatnonzero(nd.sum(gone, lab, range(1, n + 1)) > 8e-4 * gone.size)) if n else gone
+    if not gone.any(): return a
+    al = s[..., 3] > 60; rest = al & ~gone; lab, n = nd.label(nd.binary_opening(rest, iterations=3)); sz = nd.sum(rest, lab, range(1, n + 1)); keep = nd.binary_dilation(np.isin(lab, 1 + np.flatnonzero(np.asarray(sz) > .02 * al.sum())), iterations=4) & rest; gone = al & ~keep      # what is left of the piece outside goes too
+    g = np.clip((cv2.resize(nd.gaussian_filter(gone.astype(np.float32), 1.2), (W, H), interpolation=cv2.INTER_CUBIC) - .5) * 5 + .5, 0, 1); a = a.copy(); A = a[..., 3] * (1 - g); e = (nd.distance_transform_edt(A > 128) < .0022 * W) & nd.binary_dilation(cv2.resize(gone.astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST) > 0, iterations=12); ink = np.percentile(a[a[..., 3] > 250][:, :3].astype(float), 1, 0); a[e & (A > 128), :3] = ink.astype(np.uint8); a[..., 3] = A.astype(np.uint8); from .cels import clean; return clean(a, 900)      # (and no crumbs)
 
 
 def _cap(cast, k, a):

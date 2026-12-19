@@ -64,7 +64,7 @@ def check_model(cast, f, R, C=None, width=640):
         Q = body_poses(params); F = Shot(m3, Q)
         for c in cast.sheets(): s = json.loads((c.run / "sheet.json").read_text()); _motion(c, Window(F, s["at"], s["px"], s["size"], info["sheets"]), Q, Cels(c), {i: q for i, (sh, q) in info["sheets"].items() if sh == c.sheet}, R, width, only=True)
         _stand(F, Q, f, R, info["sheets"])
-    _rest(cast, S, f, R); _turn(S, PS, f, R, W and width / W); _travel(cast, S, PS, f, R, parts); _eyes(m3, f, R); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
+    _rest(cast, S, f, R); _turn(S, PS, f, R, W and width / W); _travel(cast, S, PS, f, R, parts); _gap(S, PS, f, R); _eyes(m3, f, R); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
     n = sum(S.j["verts"]); lim = (LIM["verts"], LIM["moc_mb"]) if not info.get("sheets") else (1.4 * LIM["verts"], 2 * LIM["moc_mb"]); R.add("size", "moc3", [n, round(st_, 1)], list(lim), n <= lim[0] and st_ <= lim[1]); return S
 
 
@@ -152,6 +152,16 @@ def _turn(S, PS, f, R, fr):
     R.add("turn", "eyes on face", round(worst[0]), 6, worst[0] <= 6, note="eye white drawn beside the face" if worst[0] > 6 else "")
 
 
+def _gap(S, PS, f, R):
+    """right under the chin there is the neck or a collar, however she turns and nods; not the background, and not the hair behind her"""
+    h = f["head"]; r = h["R"]; worst = (0.0, 0); body = {i for i in S.ids if i.startswith(("Body", "Neck"))}
+    for k in [k for k, p in enumerate(PS) if {a for a, v in p.items() if v} <= {A + "X", A + "Y"}]:
+        x, y = track(S, k, "Head", [[h["cx"], h["chin"] - .03 * r]])[0]; x -= .4 * (x - h["cx"]); see = np.zeros((60, 60), np.float32)      # towards the neck
+        for id, a in S.layers(k, (x - .11 * r, y, x + .11 * r, y + .22 * r), 60, only=body): see = np.maximum(see, a[:60, :60, 3])
+        worst = max(worst, (float((see < .5).mean()), k))
+    R.add("gap", "neck", round(worst[0], 3), LIM["gap"], worst[0] <= LIM["gap"], note="" if worst[0] <= LIM["gap"] else f"a hole between chin and neck at {json.dumps(PS[worst[1]])}")
+
+
 def _stand(S, Q, f, R, sheets):
     """she stands on her soles: whatever the body does they stay where they are; and an arm keeps its length, however it is moved"""
     r = f["head"]["R"]; id = next((i for i, (sh, q) in sheets.items() if q == "legs"), None)
@@ -191,6 +201,10 @@ def _eyes(m3, f, R):
                 for x in cols[len(cols) // 10: -max(1, len(cols) // 10)]:
                     y = int(np.argmax(w[:, x])); u = np.flatnonzero(l[:y + 1, x, 3] > .4); g.append((y - u[-1] - 1) * px if len(u) else 0)
                 v = float(np.percentile(g, 92)) if g else 0.0; gap = max(gap, (v, f"open {p['ParamEyeLOpen']} smile {p['ParamEyeLSmile']}"))
+    Q = [{}] + [{f"ParamEyeBall{a}": v} for a in "XY" for v in (1, -1)]; G = Shot(m3, Q); part = []                 # the gaze: whichever way she looks, as much of the one iris shows as of the other, and neither goes under a lid
+    for k in range(G.n):
+        L = dict(G.layers(k, box, 700)); part.append([float((L[f"Iris{c}"][..., 3] * (1 - L[f"LashUp{c}"][..., 3])).sum()) if f"Iris{c}" in L and f"LashUp{c}" in L else 1.0 for c in "LR"])
+    w = min((min(part[k][c] / max(part[0][c], 1) for c in (0, 1)), k) for k in range(1, G.n)); R.add("gaze", "eyes", round(w[0], 2), LIM["gaze"], w[0] >= LIM["gaze"], note="" if w[0] >= LIM["gaze"] else f"an iris goes under its lid at {json.dumps(Q[w[1]])}")
     R.add("shut", "eyes", round(shut, 3), LIM["shut_white"], shut <= LIM["shut_white"], note="eye white or iris showing in a shut eye" if shut > LIM["shut_white"] else ""); R.add("lid", "eyes", round(gap[0], 1), LIM["lid_gap_px"], gap[0] <= LIM["lid_gap_px"], note=f"skin between the lash and the white at {gap[1]}" if gap[0] > LIM["lid_gap_px"] else "")
 
 

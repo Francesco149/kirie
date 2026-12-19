@@ -19,7 +19,7 @@ def grown(c):
     k = "head"; im = Image.open(c.cels / f"{k}.png"); W, H = im.size; z = im.resize((int(W * 1.12), int(H * 1.12)), Image.LANCZOS); d = (z.width - W) // 2, int(.12 * H * .4); save(c, k, np.asarray(z.crop((d[0], d[1], d[0] + W, d[1] + H)))); _place(c, k)
 def veiled(c): a = rgba(c.cels / "body.png").copy(); a[..., 3] = (a[..., 3] * .8).astype(np.uint8); save(c, "body", a)
 def cut(c):
-    k = next((q for q in ("tail", "braid", "hair_long", "hair_back") if q in c.parts)); over = "body" if c.order.index("body") > c.order.index(k) else "head"; a = rgba(c.cels / f"{k}.png").copy(); a[rgba(c.cels / f"{over}.png")[..., 3] > 100] = 0; save(c, k, a)
+    k = next((q for q in c.order if c.parts[q].get("from") in ("nobody", "behind") and not c.parts[q].get("code") and c.parts[q].get("rides") == "hair_back"), next((q for q in ("tail", "braid", "hair_long", "hair_back") if q in c.parts))); over = "body" if c.order.index("body") > c.order.index(k) else "head"; a = rgba(c.cels / f"{k}.png").copy(); a[rgba(c.cels / f"{over}.png")[..., 3] > 100] = 0; save(c, k, a)
 def hole(c): a = rgba(c.cels / "head.png").copy(); h = rgba(c.cels / "hair_front.png")[..., 3] > 128; z = (a[..., 3] > 128) & h; y = np.flatnonzero(z.any(1)); z[int(np.percentile(y, 45)):] = False; a[nd.binary_erosion(z, iterations=45)] = 0; save(c, "head", a)      # the skull under the fringe is missing
 def doubled(c):
     k = next((q for q in ("tail", "braid", "hair_long", "head") if q in c.parts)); a, f = rgba(c.cels / f"{k}.png").copy(), rgba(c.cels / "hair_front.png"); z = (f[..., 3] > 200) & nd.binary_dilation(a[..., 3] > 128, iterations=120); a[z] = f[z]; save(c, k, a)
@@ -61,7 +61,7 @@ def sliced(c):
 
 
 CELS = [(moved, ("place", "restack")), (grown, ("place", "restack")), (veiled, ("veil",)), (cut, ("cut",)), (hole, ("hole",)), (doubled, ("double",)), (spilled, ("spill",)), (one_eyed, ("pair",)), (lost, ("restack",)), (sliced, ("finish",))]
-RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (loose_back, ("travel",)), (sliding, ("stand",)), (rubber, ("stand",)), (short_neck, ("bare",)), (floating_lid, ("lid",)), (stiff, ("physics",)), (torn, ("stretch", "fold"))]
+RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (loose_back, ("travel",)), (sliding, ("stand",)), (rubber, ("stand",)), (short_neck, ("bare", "gap")), (floating_lid, ("lid",)), (stiff, ("physics",)), (torn, ("stretch", "fold"))]
 
 
 def _copy(run, d):

@@ -28,7 +28,10 @@ Limits are in `kirie/gates.json`. Lengths are permille of the canvas width, area
 | `seam` | meshes over one drawing: the points they share at rest, followed through all poses | a hood torn off at the neck |
 | `ghost` | with long hair: how much of the inner hair shows outside the outline of everything else | a second, darker silhouette behind the curls |
 | `travel` | how far the inner hair, the long hair and tails travel when she turns and nods, as a share of the face's way; what hangs below the shoulders, in half face widths | back hair that slides with the face, or past it |
+| `gap` | the place right under the chin, however she turns and nods: how much of it is neither neck nor collar | a neck that ends in mid-air under a lifted chin |
+| `stand` | a whole figure: how far the soles move in any pose, and how much an arm changes its length | feet that skate, rubber arms |
 | `turn` | how far the nose travels in face widths, left against right; far eye's width against the near one's; eye white beside the face | a face that slides, a turn that is lopsided |
+| `gaze` | how much of each iris still shows when she looks to a side, up or down, against looking ahead | a pupil that slips under the lid, crossed eyes |
 | `shut`, `lid` | white or iris in a shut eye; skin between lash and white at five openings, plain and smiling | the classic bad blink |
 | `physics` | four seconds of head shaking, then rest: every output moves, comes to rest, is not stuck at its limit | dead or frozen hair |
 | `size` | points and megabytes | |
@@ -41,7 +44,7 @@ point with ours.
 
 ## Can they be trusted?
 
-`kirie sabotage NAME` breaks a good character in seventeen ways, one at a time, and looks whether the gate meant for it fails. It has been worth
+`kirie sabotage NAME` breaks a good character in seventeen ways, a whole figure in nineteen, one at a time, and looks whether the gate meant for it fails. It has been worth
 its time: the first run missed three faults. Two were repaired by a later step before any gate saw them. The third was a real blind spot: a
 clean cut counted as "inked" because dark strands cross it.
 

@@ -354,8 +354,9 @@ def _feature(cast, f, H, m, k, parent, over=None):
             m.mesh(nm, parent, nm, V, uv(V), strip(nc, len(r) - 1), {O: (0, .06, .09, 1), Sm: (0, 1)}, fn)
         elif k == "iris":
             n = 8; V = np.stack(np.meshgrid(np.linspace(bx[0], bx[2], n + 1), np.linspace(bx[1], bx[3], n + 1)), -1).reshape(-1, 2); cc = np.array(E.iris["c"]); tx, ty = .20 * E.w, .20 * E.h
-            def fn(p, V=V):
-                gx, gy = p["ParamEyeBallX"], p["ParamEyeBallY"]; d = V - cc; return cc + d * [1 - .07 * abs(gx), 1 - .05 * abs(gy)] + [gx * tx, -gy * ty]
+            mid = lambda x_: float(E.T(x_) + E.B(x_)) / 2; rr = float(np.mean(E.iris["r"])); nose = 1 if s == "L" else -1; up_ = float(np.clip(cc[1] - E.T(cc[0]) - .42 * rr, .03 * E.h, ty)); dn_ = float(np.clip(E.B(cc[0]) - cc[1] - .42 * rr, .05 * E.h, ty))
+            def fn(p, V=V):                                                                 # the eye's opening is slanted and half shut: an iris that only goes sideways ends under the lid. It follows the middle of the opening, goes less far towards the nose, and up and down only as far as there is room
+                gx, gy = p["ParamEyeBallX"], p["ParamEyeBallY"]; d = V - cc; go = gx * tx * (.72 if gx * nose > 0 else 1.0); slope = .9 * (mid(cc[0] + go) - mid(cc[0])); return cc + d * [1 - .07 * abs(gx), 1 - .05 * abs(gy)] + [go, slope - gy * (up_ if gy > 0 else dn_)]
             m.mesh(nm, parent, nm, V, uv(V), strip(n, n), dict(ParamEyeBallX=(-1, 0, 1), ParamEyeBallY=(-1, 0, 1)), fn, clip=[f"EyeWhite{c}"])
         elif k == "brow":
             nc = 16; V = np.stack(np.meshgrid(np.linspace(bx[0], bx[2], nc + 1), np.linspace(bx[1], bx[3], 4)), -1).reshape(-1, 2); cc = np.array([(bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2]); inn = 1 if s == "L" else -1; hw = (bx[2] - bx[0]) / 2
