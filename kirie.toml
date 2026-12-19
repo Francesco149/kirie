@@ -1,11 +1,55 @@
-# Public defaults. Your own painters, keys (by environment variable) and machines go in private/kirie.local.toml.
-default_painter = "manual"
-max_credits_per_run = 120
+# Public defaults. Your own painters and machines go into private/kirie.local.toml, your keys into private/.env (NAME=value).
+# Neither ever leaves this folder: git ignores private/. `kirie doctor` says what was found and what is missing.
 
-[painter.manual]
-kind = "manual"
+default_painter = "auto"          # what paints the parts: a name from below, or "auto", the first in `prefer.paint` that can be used here
+master_painter = "auto"           # what draws the one master: the same, from `prefer.master`
+max_credits_per_run = 120         # a run stops before it spends more. For painters that count in credits ...
+max_dollars_per_run = 12          # ... and for those that count in dollars. A whole figure with all its mistakes took 42 to 58 pictures
 
+[prefer]
+paint = ["openrouter", "higgsfield", "gemini"]                       # these keep every line in its place
+master = ["openrouter-gpt", "higgsfield-gpt", "openai"]              # these keep the artist's hand
+
+# One key for both models: https://openrouter.ai/keys
+[painter.openrouter]
+kind = "openrouter"
+model = "google/gemini-nano-banana-3"
+unit = "$"
+price = { "1k" = 0.034, "2k" = 0.06, "4k" = 0.14 }                 # measured 2026-12; what was really charged is noted after each picture
+
+[painter.openrouter-gpt]
+kind = "openrouter"
+model = "openai/gpt-image-2.6-sunburst"
+unit = "$"
+extra = { quality = "high" }
+price = { "1k" = 0.05, "2k" = 0.09, "4k" = 0.15 }
+
+# Google directly: https://aistudio.google.com/apikey
 [painter.gemini]
 kind = "gemini"
-model = "nano-banana-3"
-key_env = "GEMINI_API_KEY"
+model = "gemini-nano-banana-3"
+unit = "$"
+price = { "1k" = 0.034, "2k" = 0.06, "4k" = 0.14 }
+
+# OpenAI directly: https://platform.openai.com/api-keys
+[painter.openai]
+kind = "openai"
+model = "gpt-image-2.6-sunburst"
+unit = "$"
+price = { "1k" = 0.05, "2k" = 0.09, "4k" = 0.15 }
+
+# The Higgsfield CLI, signed in (`higgsfield auth login`): what the characters in examples/ were made with
+[painter.higgsfield]
+kind = "higgsfield"
+model = "nano_banana_3"
+price = { "1k" = 0.5, "2k" = 0.75, "4k" = 2 }
+
+[painter.higgsfield-gpt]
+kind = "higgsfield"
+model = "gpt_image_2_6"
+extra = { quality = "high" }
+price = { "1k" = 1.25, "2k" = 2, "4k" = 4 }
+
+# No model at all: every request is written to the screen and waits until you have saved the picture
+[painter.manual]
+kind = "manual"

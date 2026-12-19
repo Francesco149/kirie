@@ -252,4 +252,4 @@ def paint(cast, keys=None, tickets=None, takes=None, painter=None, sizes=("4k", 
             print("  head: not in its place, painted again before the face is cut to it", flush=True); tickets["head"] = "The head came back at another size or place than in the master. Trace it: the jaw, the ears and the nose lie on exactly the same pixels, at exactly the same size. Everything where the hair, the neck and the body were is empty."; takes["head"] = int(j.get("take") or 0) + 1; one("head")
         tile(cast)
         with ThreadPoolExecutor(parallel) as ex: list(ex.map(one, late))
-    print(f"  {P.spent():.1f} credits spent in this run")
+    print(f"  {P.money(P.spent())} spent in this run")

@@ -6,20 +6,61 @@ Everything else in kirie only needs one call:
 
 A painter is picked by name in kirie.toml / private/kirie.local.toml ([painter.<name>]). Kinds:
 
+  openrouter   one key for many image models (kind = "openrouter", model = "google/gemini-nano-banana-3", key_env = "OPENROUTER_API_KEY")
   higgsfield   the `higgsfield` CLI (kind = "higgsfield", model = "nano_banana_3", cmd = ["higgsfield"])
-  gemini       Google's API, key in an environment variable (kind = "gemini", model = ..., key_env = "GEMINI_API_KEY")
-  openai       OpenAI's images API (kind = "openai", model = ..., key_env = "OPENAI_API_KEY")
+  gemini       Google's API (kind = "gemini", model = "gemini-nano-banana-3", key_env = "GEMINI_API_KEY")
+  openai       OpenAI's images API (kind = "openai", model = "gpt-image-2.6-sunburst", key_env = "OPENAI_API_KEY")
   command      any program: {prompt_file} {refs} {out} {size} {aspect} {seed} are filled in (a ComfyUI client, your own script)
   manual       writes the prompt and waits for you to save the picture (a chat window works)
+
+Which one is used: `default_painter`, or with "auto" (the default) the first one on this machine that can be used (doctor.py). A second one,
+`master_painter`, may draw the master alone. A key is read from its environment variable or from private/.env, which git ignores; it is never
+printed, logged or stored with a picture.
 
 Results are cached by what was asked (prompt, reference pixels, model, settings, take), so a rerun is free and a changed
 prompt is a new picture. Spend is counted and capped per run.
 """
-import base64, hashlib, json, os, pathlib, runpy, subprocess, threading, time, tomllib, urllib.request
+import base64, hashlib, io, json, os, pathlib, runpy, shutil, subprocess, threading, time, tomllib, urllib.error, urllib.request, uuid
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 _lock = threading.Lock()
 _uploads = {}
+PIXELS = {"1k": 1024, "2k": 2048, "4k": 3840}                                             # the long edge, for models that want it in pixels
+
+
+def secret(name):
+    """a key, from the environment or from private/.env (NAME=value, a line each)"""
+    if os.environ.get(name): return os.environ[name].strip()
+    f = ROOT / "private/.env"
+    for l in f.read_text().splitlines() if f.exists() else []:
+        k, _, v = l.strip().removeprefix("export ").partition("=")
+        if k.strip() == name and v.strip(): return v.strip().strip("'\"")
+    return None
+
+
+def usable(spec):
+    """can this painter be called from here? No picture is bought to find out"""
+    k = spec.get("kind")
+    if k in ("openrouter", "gemini", "openai"): return bool(secret(spec.get("key_env", {"openrouter": "OPENROUTER_API_KEY", "gemini": "GEMINI_API_KEY", "openai": "OPENAI_API_KEY"}[k])))
+    if k == "higgsfield":
+        c = spec.get("cmd", ["higgsfield"])
+        if not shutil.which(c[0]): return False
+        if spec.get("session"): return True
+        try: return subprocess.run([*c, "account", "status", "--json"], capture_output=True, text=True, timeout=40).returncode == 0
+        except Exception: return False                                                    # noqa: BLE001
+    return k == "manual" or (k == "command" and bool(shutil.which(spec["cmd"][0])))
+
+
+_auto = {}
+
+
+def choose(role="paint", c=None):
+    """the name of the painter for a job: "paint" (cels, views, everything that must stay in place) or "master" (the one picture that must keep the artist's hand)"""
+    c = c or config(); P = c.get("painter", {}); n = c.get("master_painter" if role == "master" else "default_painter", "auto")
+    if n and n != "auto": return n
+    if role not in _auto:
+        order = c.get("prefer", {}).get(role, []); _auto[role] = next((x for x in order if x in P and usable(P[x])), None) or ("manual" if role == "paint" else choose("paint", c))
+    return _auto[role]
 
 
 def config():
@@ -39,19 +80,22 @@ def digest(prompt, refs, spec, params):
 
 
 class Painter:
-    def __init__(self, name=None, run=None):
+    def __init__(self, name=None, run=None, role="paint"):
         c = config()
-        self.name = name or c.get("default_painter", "manual")
-        self.spec = c.get("painter", {}).get(self.name, {"kind": "manual"})
+        self.name = name or choose(role, c)
+        if self.name not in c.get("painter", {}): raise SystemExit(f"painter: no [painter.{self.name}] in kirie.toml or private/kirie.local.toml. There are: {', '.join(c.get('painter', {}))}")
+        self.spec = c["painter"][self.name]
         self.run = pathlib.Path(run or ROOT / "runs/_loose")
         self.cache = self.run / "cache"
         self.cache.mkdir(parents=True, exist_ok=True)
         self.env = None
-        self.cap = float(c.get("max_credits_per_run", 120))
+        self.unit = self.spec.get("unit", "credits"); self.cap = float(self.spec.get("cap", c.get("max_dollars_per_run", 12) if self.unit == "$" else c.get("max_credits_per_run", 120))); self.like = {k for k, v in c["painter"].items() if v.get("unit", "credits") == self.unit}
 
     def spent(self):
         f = self.run / "spend.jsonl"
-        return sum(json.loads(x)["cost"] for x in f.read_text().splitlines()) if f.exists() else 0.0
+        return sum(j["cost"] for j in map(json.loads, f.read_text().splitlines()) if j["painter"] in self.like or len(self.like) < 2) if f.exists() else 0.0      # (dollars and credits are counted apart)
+
+    def money(self, v): return f"${v:.2f}" if self.unit == "$" else f"{v:.1f} {self.unit}"
 
     def paint(self, prompt, refs=(), size="4k", aspect="3:4", transparent=False, take=0, label=""):
         refs = [str(r) for r in refs]
@@ -63,14 +107,16 @@ class Painter:
         cost = self._price(size)
         with _lock:
             if self.spent() + cost > self.cap:
-                raise SystemExit(f"painter: {self.spent():.1f} spent in this run, the next picture costs {cost}, the cap is {self.cap} (max_credits_per_run)")
+                raise SystemExit(f"painter: {self.money(self.spent())} spent in this run, the next picture costs {self.money(cost)}, the cap is {self.money(self.cap)} (max_{'dollars' if self.unit == '$' else 'credits'}_per_run)")
             with (self.run / "spend.jsonl").open("a") as f:
                 f.write(json.dumps(dict(t=time.strftime("%F %T"), painter=self.name, label=label, key=key, size=size, cost=cost)) + "\n")
         (self.cache / f"{out.stem}.txt").write_text(prompt)
         for attempt in range(3):
             try:
-                getattr(self, "_" + self.spec["kind"])(prompt, refs, out, **params)
+                real = getattr(self, "_" + self.spec["kind"])(prompt, refs, out, **params)
                 if out.exists():
+                    if isinstance(real, float):                                         # what it really cost, where the provider says so
+                        with _lock, (self.run / "spend.jsonl").open("a") as f: f.write(json.dumps(dict(t=time.strftime("%F %T"), painter=self.name, label=label, key=key, adjust=True, cost=round(real - cost, 5))) + "\n")
                     return out
             except Exception as e:  # noqa: BLE001
                 err = str(e)
@@ -131,23 +177,53 @@ class Painter:
                 f.write_text(self._hf("upload", "create", str(q))["id"]); q.unlink()
             return f.read_text()
 
+    def _key(self, default):
+        n = self.spec.get("key_env", default); k = secret(n)
+        if not k: raise SystemExit(f"painter {self.name}: no key. Put {n}=... into private/.env (or the environment) and run `kirie doctor`")
+        return k
+
+    @staticmethod
+    def _post(url, body, headers, timeout=900):
+        """JSON there and back. An error carries what the provider said, not only its number"""
+        q = urllib.request.Request(url, body if isinstance(body, bytes) else json.dumps(body).encode(), {"Content-Type": "application/json", "User-Agent": "kirie", **headers})
+        try: return json.load(urllib.request.urlopen(q, timeout=timeout))
+        except urllib.error.HTTPError as e:
+            t = f"HTTP {e.code}: {e.read().decode(errors='replace')[:500]}"; why = {401: "the key is not accepted", 402: "the account has no credit left", 403: "the key may not do this, or its spending limit is reached", 404: "there is no such model (has it been replaced? look at the provider's list and change `model`)"}.get(e.code)
+            raise (SystemExit(f"painter: {why}. {t}") if why else RuntimeError(t)) from None      # asking again would not help
+
+    @staticmethod
+    def _data(path):
+        """a reference as it is sent: big opaque pictures as a fine JPEG (a tenth of the size, nothing lost that a model would see)"""
+        from PIL import Image
+        im = Image.open(path)
+        if im.mode == "RGB" and pathlib.Path(path).stat().st_size > 3e6: b = io.BytesIO(); im.save(b, "JPEG", quality=96, subsampling=0); return "image/jpeg", b.getvalue()
+        return "image/png", pathlib.Path(path).read_bytes()
+
+    @staticmethod
+    def _wh(size, aspect):
+        """pixels for models that want them: both edges multiples of 16"""
+        a, b = (int(x) for x in aspect.split(":")); k = min(PIXELS[size] // (16 * max(a, b)), int((8294400 / (256 * a * b)) ** .5)); return 16 * a * k, 16 * b * k      # (and 8.3 million of them at most)
+
+    def _openrouter(self, prompt, refs, out, size, aspect, transparent, take):
+        s = self.spec; body = dict(model=s["model"], prompt=prompt, input_references=[dict(type="image_url", image_url=dict(url=f"data:{t};base64,{base64.b64encode(b).decode()}")) for t, b in map(self._data, refs)])
+        if s["model"].startswith("openai/"): body |= dict(size="{}x{}".format(*self._wh(size, aspect)), output_format="png")
+        else: body |= dict(resolution=size.upper(), aspect_ratio=aspect)
+        if transparent and s.get("alpha", True): body["background"] = "transparent"
+        r = self._post("https://openrouter.ai/api/v1/images", body | s.get("extra", {}), {"Authorization": f"Bearer {self._key('OPENROUTER_API_KEY')}", "X-Title": "kirie"})
+        self._save(base64.b64decode(r["data"][0]["b64_json"]), out); c = (r.get("usage") or {}).get("cost"); return float(c) if c is not None else None
+
     def _gemini(self, prompt, refs, out, size, aspect, transparent, take):
-        s = self.spec
-        parts = [{"inline_data": {"mime_type": "image/png", "data": base64.b64encode(pathlib.Path(r).read_bytes()).decode()}} for r in refs]
-        body = {"contents": [{"parts": [*parts, {"text": prompt}]}],
-                "generationConfig": {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": aspect, "imageSize": size.upper()}}}
-        q = urllib.request.Request(f"https://generativelanguage.googleapis.com/v1beta/models/{s['model']}:generateContent", json.dumps(body).encode(),
-                                   {"Content-Type": "application/json", "x-goog-api-key": os.environ[s.get("key_env", "GEMINI_API_KEY")]})
-        r = json.load(urllib.request.urlopen(q, timeout=600))
-        p = next(p for p in r["candidates"][0]["content"]["parts"] if "inlineData" in p or "inline_data" in p)
-        self._save(base64.b64decode((p.get("inlineData") or p.get("inline_data"))["data"]), out)
+        s = self.spec; f = dict(type="image", mime_type="image/png", aspect_ratio=aspect, image_size=size.upper()) | (dict(background="transparent") if transparent and s.get("alpha", True) else {})
+        body = dict(model=s["model"], input=[*[dict(type="image", mime_type=t, data=base64.b64encode(b).decode()) for t, b in map(self._data, refs)], dict(type="text", text=prompt)], response_format=f)
+        r = self._post("https://generativelanguage.googleapis.com/v1beta/interactions", body, {"x-goog-api-key": self._key("GEMINI_API_KEY"), "Api-Revision": "2026-05-20"})
+        self._save(base64.b64decode([c for st in r["steps"] if st.get("type") == "model_output" for c in st["content"] if c.get("type") == "image"][-1]["data"]), out)
 
     def _openai(self, prompt, refs, out, size, aspect, transparent, take):
-        s = self.spec
-        a = ["curl", "-sS", "--fail-with-body", "https://api.openai.com/v1/images/edits", "-H", f"Authorization: Bearer {os.environ[s.get('key_env', 'OPENAI_API_KEY')]}",
-             "-F", f"model={s['model']}", "--form-string", f"prompt={prompt}", "-F", f"background={'transparent' if transparent else 'auto'}", "-F", f"quality={s.get('quality', 'high')}"]
-        a += [x for r in refs for x in ("-F", f"image[]=@{r}")]
-        self._save(base64.b64decode(json.loads(subprocess.run(a, capture_output=True, text=True, check=True).stdout)["data"][0]["b64_json"]), out)
+        s = self.spec; B = uuid.uuid4().hex; f = dict(model=s["model"], prompt=prompt, size="{}x{}".format(*self._wh(size, aspect)), quality=s.get("quality", "high"), background="transparent" if transparent and s.get("alpha", True) else "auto", output_format="png")
+        body = b"".join(f'--{B}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in f.items())
+        for i, (t, b) in enumerate(map(self._data, refs)): body += f'--{B}\r\nContent-Disposition: form-data; name="image[]"; filename="{i}.{t[6:]}"\r\nContent-Type: {t}\r\n\r\n'.encode() + b + b"\r\n"
+        r = self._post("https://api.openai.com/v1/images/" + ("edits" if refs else "generations"), (body + f"--{B}--\r\n".encode()) if refs else f, {"Authorization": f"Bearer {self._key('OPENAI_API_KEY')}", **({"Content-Type": f"multipart/form-data; boundary={B}"} if refs else {})})
+        self._save(base64.b64decode(r["data"][0]["b64_json"]), out)
 
     def _command(self, prompt, refs, out, size, aspect, transparent, take):
         pf = out.with_suffix(".prompt"); pf.write_text(prompt)

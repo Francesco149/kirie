@@ -18,6 +18,8 @@ def main():
     p = s.add_parser("review", help="a blind review of the sheets by a fresh pair of eyes"); p.add_argument("name")
     p = s.add_parser("story", help="how this character was made, every picture of the run in order, as one page"); p.add_argument("name"); p.add_argument("--no-open", action="store_true")
     p = s.add_parser("vts", help="models ready for VTube Studio, with mapping, hotkeys and instructions, as one zip"); p.add_argument("names", nargs="+"); p.add_argument("--out")
+    p = s.add_parser("doctor", help="is everything here that a run needs? Says what is missing and what to do"); p.add_argument("--paint", action="store_true", help="also buy two small pictures and measure the painter"); p.add_argument("--painter"); p.add_argument("--json", action="store_true")
+    p = s.add_parser("demo", help="a finished character's parts, to try everything but the painter for free"); p.add_argument("name", nargs="?", default="demo"); p.add_argument("--file", help="a pack on this machine instead of the download")
     s.add_parser("setup", help="fetch and build the rig backend (once)")
     p = s.add_parser("psd", help="the cels as a layered Photoshop file"); p.add_argument("name")
     p = s.add_parser("best", help="try every picture of a part that was already painted, keep the best"); p.add_argument("name"); p.add_argument("parts", nargs="+")
@@ -62,6 +64,12 @@ def main():
     elif a.cmd == "vts":
         from . import vts
         vts.pack(a.names, a.out)
+    elif a.cmd == "doctor":
+        from . import doctor
+        sys.exit(0 if doctor.run(a.paint, a.json, a.painter) else 1)
+    elif a.cmd == "demo":
+        from . import demo
+        demo.fetch(a.name, a.file)
     elif a.cmd == "review":
         from . import review
         review.run(Cast(a.name))

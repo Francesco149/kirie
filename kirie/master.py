@@ -25,7 +25,7 @@ def faults(f):
 def draw(cast, ref, takes=2, notes="", painter=None):
     cast.run.mkdir(parents=True, exist_ok=True); r = cast.run / "ref.png"
     if not r.exists() or r.read_bytes() != open(ref, "rb").read(): shutil.copy(ref, r)
-    P = Painter(painter, cast.run); t = (ROOT / "prompts/master.txt").read_text().format(bg="a light neutral grey (#C8C8C8)", notes=notes).strip()
+    P = Painter(painter, cast.run, role="master"); t = (ROOT / "prompts/master.txt").read_text().format(bg="a light neutral grey (#C8C8C8)", notes=notes).strip()
     def one(i): shutil.copy(P.paint(t, [r], size="4k", aspect="3:4", take=i, label="master"), cast.run / f"master_{i}.png"); print(f"  master_{i}.png", flush=True)
     with ThreadPoolExecutor(4) as ex: list(ex.map(one, range(takes)))
     for i in range(takes): fl = faults(cast.run / f"master_{i}.png"); print(f"  master_{i}: {'; '.join(fl) if fl else 'frame and background are clean'}")
