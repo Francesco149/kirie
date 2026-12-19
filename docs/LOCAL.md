@@ -1,6 +1,6 @@
 # Painting on your own graphics card
 
-A character can be painted without any account, by two open models on an ordinary graphics card. It costs electricity and about a quarter of an hour for a whole figure on one RTX 3080,
+A character can be painted without any account, by two or three open models on an ordinary graphics card. It costs electricity and about a quarter of an hour for a whole figure on one RTX 3080,
 repairs not counted, and the pictures stay on your machine. The one exception is the first drawing: the models we tried keep the hand of the artist but make the body stiff and flat. It decides everything after it and it is one picture, so buy that one, or draw it yourself:
 `kirie new`, `kirie master` with a large model, everything else with `--painter local`.
 
@@ -35,6 +35,18 @@ Then everything goes as always: `kirie paint`, `kirie fix`, `kirie whole`, `kiri
 With room for a third model (20B, 16 GB of graphics memory, or patience) add Qwen-Image-Edit-2511 (Apache 2.0: [`qwen_image_edit_2511_int8_convrot.safetensors`](https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI),
 [`qwen_2.5_vl_7b_fp8_scaled.safetensors` and `qwen_image_vae.safetensors`](https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI), and the [4-step LoRA](https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning); we ran the model as a Q5 GGUF) and name it: `models = ["klein3", "qwen21", "qwen2511"]`.
 It takes the hair and the head off without moving anything else by more than a third of a pixel. (Not the face: it drew a nose of its own.)
+
+## How good is it
+
+The same master drawings, the same character files, the same gates, one painted by the large models and once at home (December 2026):
+
+| | large models | at home | what a person sees |
+|---|---|---|---|
+| **Suzu**, whole figure, heavy ink | 148 of 160 gates, 42 pictures | 143 of 159 | side by side you have to look twice: the pleats of the skirt are softer, thin loose strands beside the ears are missing. The blind reviewer, who would stream with the first, would not yet stream with the second: an ear that looks doubled in a turn |
+| **Toba**, upper body, a soft style with little ink | 86 of 90 gates, 64 pictures | 78 of 94 | clearly behind: the eyes came out narrower and the top of the braid is cut |
+| **Beni**'s dress, coat, legs, pin, tassel, earring, lashes | some after several tries | at the first or second try, every gate passed | no difference that we could name |
+
+So: strong outlines and flat colours work well, soft painterly styles do not yet. Plan an evening with a new character, not a quarter of an hour: the painting is quick, finding the two or three steps that need words of their own is not.
 
 ## How it works: the character is peeled
 
