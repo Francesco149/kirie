@@ -230,26 +230,34 @@ def paint(cast, keys=None, tickets=None, takes=None, painter=None, sizes=("4k", 
             print(f"  {k}: {e} (the old cel stays)", flush=True)
 
     def paint_one(k):
-        t = cast.parts[k].get("tile"); src = cast.run / "tile_face.png" if t else cast.run / "views" / f"{v}.png" if (v := own_view(cast, k) or cast.parts[k].get("from")) else cast.master
-        f = P.paint(prompt(cast, k, tickets.get(k, "")), [src], size=sizes[1] if t else cast.parts[k].get("size", sizes[0]), aspect="1:1" if t else ar, transparent=True, take=takes.get(k, 0), label=k)
+        t = cast.parts[k].get("tile"); src = cast.run / "tile_face.png" if t else cast.run / "views" / f"{v}.png" if (v := own_view(cast, k) or cast.parts[k].get("from")) and not peels else cast.master
+        f = peeled[k] if peels else P.paint(prompt(cast, k, tickets.get(k, "")), [src], size=sizes[1] if t else cast.parts[k].get("size", sizes[0]), aspect="1:1" if t else ar, transparent=True, take=takes.get(k, 0), label=k)
         a = rgba(f); M = np.asarray(Image.open(src if t else cast.master).convert("RGB"))
         if a.shape[:2] != M.shape[:2]: a = cv2.resize(a, (M.shape[1], M.shape[0]), interpolation=cv2.INTER_AREA)
-        a = clean(a); a = main_pieces(a) if k == "lash_shut" else a; a, info = (a, dict(new=True)) if cast.parts[k].get("new") else place(a, M); a = clean(a); Image.fromarray(a, "RGBA").save(cast.cels / f"{k}.png")
+        a = clean(a); a = main_pieces(a) if k == "lash_shut" else a; was = a; a, info = (a, dict(new=True)) if cast.parts[k].get("new") else place(a, M)
+        if peels and not t and (info.get("drift") or 99) > 3 and (off := json.loads(f.with_suffix(".json").read_text())["off"]) <= 4: a, info = was, dict(regions=max(2, info["regions"]), drift=min(off, 3.0), fitted=False, peeled=True)      # on a long smooth outline the patches slide; every step of it lay on the picture before
+        if peels and t and info.get("fitted") and info["drift"] > 3: a, info = was, {**info, "fitted": False}      # a fit that does not fit moves a good eye
+        a = clean(a); Image.fromarray(a, "RGBA").save(cast.cels / f"{k}.png")
         (cast.cels / f"{k}.json").write_text(json.dumps(dict(source=f.name, take=takes.get(k, 0), ticket=tickets.get(k, ""), place=info, view=own_view(cast, k))))
         print(f"  {k}: {info}", flush=True)
 
+    peels = P.spec["kind"] == "comfy"; peeled = {}                                        # local models get there step by step, over pictures that many parts share
+    def peel_(K): from . import peel; peeled.update(peel.paint(cast, [k for k in K if not cast.parts[k].get("code")], takes, P)) if peels else None
     keys = [k for k in (keys or cast.parts) if k in cast.parts and not cast.parts[k].get("derived")]
-    late = [k for k in keys if cast.parts[k].get("tile")]; early = [k for k in keys if k not in late]; need = {cast.parts[k]["from"] for k in early if cast.parts[k].get("from")}
+    late = [k for k in keys if cast.parts[k].get("tile")]; early = [k for k in keys if k not in late]; need = {cast.parts[k]["from"] for k in early if cast.parts[k].get("from")} if not peels else set()
+    if peels: coded = [k for k in early if cast.parts[k].get("code")]; early = [k for k in early if k not in coded]; peel_(early)
     with ThreadPoolExecutor(parallel) as ex:
         vs = {v: ex.submit(view, cast, v, painter) for v in need}; first = [ex.submit(one, k) for k in early if not cast.parts[k].get("from")]
         for v in vs.values(): v.result()
         first += [ex.submit(one, k) for k in early if cast.parts[k].get("from")]
         for x in first: x.result()
+    for k in coded if peels else []:                                                       # what nobody sees at rest is drawn in code at once
+        Image.fromarray(clean(CODE[cast.parts[k]["code"]](cast, k)), "RGBA").save(cast.cels / f"{k}.png"); (cast.cels / f"{k}.json").write_text(json.dumps(dict(source="code", take=0, ticket="", place={}, view=None))); print(f"  {k}: drawn in code", flush=True)
     if late:                                                                              # the face tile needs the head: it says where the face is. So nothing is built on a head that does not lie on the master's
         for n in (1, 2):
             j = json.loads((cast.cels / "head.json").read_text()); d = j.get("place", {}); ok = d.get("regions", 0) >= 2 and (d.get("drift") or 99) <= 3.0
             if ok or "head" not in keys: break
-            print("  head: not in its place, painted again before the face is cut to it", flush=True); tickets["head"] = "The head came back at another size or place than in the master. Trace it: the jaw, the ears and the nose lie on exactly the same pixels, at exactly the same size. Everything where the hair, the neck and the body were is empty."; takes["head"] = int(j.get("take") or 0) + 1; one("head")
-        tile(cast)
+            print("  head: not in its place, painted again before the face is cut to it", flush=True); tickets["head"] = "The head came back at another size or place than in the master. Trace it: the jaw, the ears and the nose lie on exactly the same pixels, at exactly the same size. Everything where the hair, the neck and the body were is empty."; takes["head"] = int(j.get("take") or 0) + 1; peel_(["head"]); one("head")
+        tile(cast); peel_(late)
         with ThreadPoolExecutor(parallel) as ex: list(ex.map(one, late))
     print(f"  {P.money(P.spent())} spent in this run")

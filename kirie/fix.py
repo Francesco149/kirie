@@ -74,7 +74,8 @@ def _trim(cast, R, tries):
 
 
 def run(cast, rounds=3, painter=None):
-    tries = cast.run / "tries"; tries.mkdir(exist_ok=True); log = []; done = set(); R = look(cast); n0 = len(R.bad())
+    from .painter import choose, config
+    peels = config().get("painter", {}).get(painter or choose("paint"), {}).get("kind") == "comfy"; tries = cast.run / "tries"; tries.mkdir(exist_ok=True); log = []; done = set(); R = look(cast); n0 = len(R.bad())
     R = _trim(cast, R, tries)
     for k in [k for k in cast.parts if cast.parts[k].get("code") and badness(R, k)]: R = _code(cast, k, R, tries, log)      # a surface nobody sees at rest: code first, it costs nothing
     for n in range(1, rounds + 1):
@@ -83,8 +84,8 @@ def run(cast, rounds=3, painter=None):
             if r["part"] in cast.parts and r["ticket"] and r["part"] not in done: T.setdefault(r["part"], []).append(r)
         if not T: break
         print(f"round {n}: " + "; ".join(f"{k} ({', '.join(x['gate'] for x in v)})" for k, v in T.items()), flush=True)
-        with ThreadPoolExecutor(4) as ex:                                                  # a part behind others: its own view is mended first
-            list(ex.map(lambda k: cels.mend(cast, k, " ".join(dict.fromkeys(r["ticket"] for r in T[k] if r["gate"] in VIEWED)), painter, n), [k for k in T if cast.parts[k].get("from") and any(r["gate"] in VIEWED for r in T[k])]))
+        with ThreadPoolExecutor(4) as ex:                                                  # a part behind others: its own view is mended first (a part that is peeled off has its own steps instead)
+            if not peels: list(ex.map(lambda k: cels.mend(cast, k, " ".join(dict.fromkeys(r["ticket"] for r in T[k] if r["gate"] in VIEWED)), painter, n), [k for k in T if cast.parts[k].get("from") and any(r["gate"] in VIEWED for r in T[k])]))
         T = {k: [r["ticket"] for r in v] for k, v in T.items()}
         was = {k: badness(R, k) for k in T}; take = {}
         for k in T:

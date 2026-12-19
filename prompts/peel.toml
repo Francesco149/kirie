@@ -1,0 +1,196 @@
+# Painting with local models (kirie/peel.py, docs/LOCAL.md). A small model cannot do what prompts/part.txt asks for ("this part, complete, on nothing"): with everything gone at
+# once it has nothing to hold on to, and draws the part anew, somewhere else. But it changes a whole picture very well. So things are taken off one after the other, each time
+# from a picture that still looks like a picture, until a part stands alone.
+#
+# of:    the picture it starts from: master, tile (the enlarged face), or another step
+# by:    which model. klein3 takes things off a whole picture, qwen21 lifts one thing out and returns real transparency
+# cel:   the part that stands alone in the answer; alpha = "own": the model returns it without a backdrop, otherwise code takes the flat backdrop away
+# needs: the step is there only if the character has this: behind (hair that hangs behind), worn (things on head or hair), things (on the body), extras (more parts on a sheet)
+#
+# One request does one thing, says what stays, and never names a thing that must not be there without saying that it goes: models paint what they read.
+# A character file replaces or adds steps: [peel.short] say = "...". Words: {who}, {her}, {Her} from [peel]; {worn}, {worn_list}, {behind}, {things}, {front}, {extras} from its parts.
+
+[hairless]
+of = "master"
+say = "Make {who} completely bald: remove all of {her} hair{worn}. {Her} skull is a smooth round dome of skin with a black ink outline, both ears are complete and visible. Keep {her} face exactly as it is: both eyes with their eyelashes, both eyebrows, the nose, the mouth, all marks on the skin, the jaw and the chin. Where hair hung in front of the neck, the shoulders and the clothes, they are drawn complete. Keep {her} body, {her} clothes and the flat grey background exactly as they are, at the same position."
+
+[bald]
+of = "hairless"
+say = "Remove the eyes, eyelashes, eyelid lines, eyebrows and the mouth: {her} face is blank skin with only the small nose and the marks on the skin. Keep the outline of the skull, both ears, the jaw and the chin, the body, the clothes and the flat grey background exactly as they are, at the same position."
+
+[head]
+of = "bald"
+cel = "head"
+window = [0.16, 0.02, 0.84, 0.56]
+say = "Remove the body, the shoulders, the clothes, everything worn round the neck, and the neck. Only the bald head stays, in front of the same flat grey background. Keep the skull, the face, both ears, the jaw and the chin exactly as they are, traced line for line, at the same position and the same size."
+
+[body]
+of = "bald"
+cel = "body"
+say = "{things}Remove the head of {who}: skull, face and both ears are gone, the flat grey background is there. {Her} neck is complete and long: it goes straight up, as wide as it is, to the height where {her} mouth was, and ends there in a flat edge. The whole neck has the same light skin colour as the shoulders, without any shadow. Keep everything else exactly as it is, at the same position."
+
+[short]
+of = "master"
+needs = "behind"
+say = "Remove {behind}{worn}. Beside {her} head, behind {her} neck and beside {her} shoulders there is only the flat grey background; the neck and the shoulders are complete. What stays, exactly as it is, traced line for line, with every loop, strand and curl: {front}. Keep {her} face, ears, body and clothes exactly as they are, at the same position."
+
+[front]
+of = "short"
+needs = "behind"
+cel = "hair_front"
+say = "Remove {who}: {her} face, ears, neck, shoulders and body with all clothes are gone. Only {her} hair remains, hanging in the air in front of the flat grey background: {front}. Where the face and the body were, the flat grey background is visible. Keep the hair exactly as it is, at the same position."
+
+[hair]
+of = "master"
+say = "Remove the face, ears, neck, shoulders and body of {who} with all clothes and everything worn round the neck. Only {her} hair remains, with everything worn in it, hanging in the air in front of the flat grey background, at exactly the same position. Where the face and the body were, the flat grey background is visible. Every lock goes on to its own pointed tip."
+
+[hair_bare]
+of = "hair"
+needs = "worn"
+say = "Remove {worn_list} from the hair. Where that was, the hair goes on, complete, in the same drawing style. Keep all of the hair exactly as it is, at the same position."
+
+# without hair behind, the whole hair is the front hair
+[front_all]
+of = "hair_bare"
+needs = "no behind"
+cel = "hair_front"
+same = true
+
+# for every part of the hair that hangs behind
+[behind]
+each = "behind"
+of = "hair_bare"
+say = "Remove the hair at the front: the fringe, the hair on top of the skull and the locks that hang in front of the ears. Only this remains, complete from its root to its tips: {part}. Keep it exactly as it is, at the same position and the same size, in front of the same flat grey background."
+
+# for every thing that is worn or hangs: lifted from a window of the master, enlarged. The character file says where it is: window = [x0, y0, x1, y1]
+[thing]
+each = "thing"
+of = "master"
+by = "qwen21"
+alpha = "own"
+mp = 1.05
+say = "Only this remains, complete, exactly as it is, at the same position and the same size: {part}. {hidden} Remove everything else: all of the hair, the face, the ears, the skin, the clothes and the background ({without})."
+
+# -- the enlarged face ---------------------------------------------------------------------------------------------------
+[face]
+of = "tile"
+by = "qwen21"
+mp = 1.05
+say = "Remove all of the hair, the hair shadows, everything worn on the head, the ears and the neck. The whole picture is filled with one plain flat skin colour up to all four edges. On it lie only both eyes with their irises, eye whites and all eyelashes, both eyebrows with exactly the same slant, the nose, the marks on the skin and the mouth, exactly as they are, at the same position and the same size. Both eyebrows and both eyes are complete, also where hair covered them."
+
+[brow]
+of = "tile"
+by = "qwen21"
+cel = "brow"
+alpha = "own"
+mp = 1.05
+say = "Extract only the two eyebrows, complete, also where hair covered them. No eyes, no eyelashes, no fold lines, no hair, no skin, no nose, no mouth. Delete everything else: fully transparent. They stay at exactly the same position and the same size in the canvas, traced line for line."
+
+[lash_up]
+of = "face"
+by = "qwen21"
+cel = "lash_up"
+alpha = "own"
+mp = 1.05
+say = "Only the thick upper eyelashes of both eyes remain, exactly as they are, with every spike, at the same position and the same size. Remove the irises, eye whites, lower eyelashes, eyebrows, the thin fold line above the eye, nose, mouth, marks and all of the skin."
+
+[eyes_bare]
+of = "face"
+by = "qwen21"
+mp = 1.05
+say = "Remove the irises and pupils: both eyes are completely blank, the whole eye opening is filled with the same eye white and its shadow along the top. Remove the eyebrows. Keep the eyelashes and everything else exactly as it is."
+
+[eye_white]
+of = "eyes_bare"
+by = "qwen21"
+cel = "eye_white"
+alpha = "own"
+mp = 1.05
+say = "Only the blank eye whites of both eyes remain: two flat almond shapes with their shadow along the top, at the same position and the same size. Remove the eyelashes and eyelid lines, nose, mouth, marks and all of the skin."
+
+[iris_round]
+of = "face"
+by = "qwen21"
+mp = 1.05
+say = "Remove the eyelashes, eyelids, eye whites and eyebrows: plain skin is there. On the skin lie only the two irises, each a complete perfect circle with its dark outline, pupil and highlight: the upper part that the eyelid covered is drawn, in the same dark colour. Same centre, same width and same colours as before."
+
+[iris]
+of = "iris_round"
+by = "qwen21"
+cel = "iris"
+alpha = "own"
+mp = 1.05
+say = "Only the two round irises remain, exactly as they are, at the same position and the same size. Remove the nose, mouth, marks and all of the skin."
+
+[shut]
+of = "face"
+by = "qwen21"
+mp = 1.05
+say = "Close both eyes, peacefully asleep: for each eye only one thick dark curved line where the lids meet, a shallow bowl that hangs down in the middle, with short lashes that point down and outwards. It lies at the height of the lower lid of the open eye, as wide as the open eye. Plain skin above it. Keep everything else exactly as it is."
+
+[lash_shut]
+of = "shut"
+by = "qwen21"
+cel = "lash_shut"
+alpha = "own"
+mp = 1.05
+say = "Only the two dark closed eyelash lines remain, exactly as they are, at the same position and the same size. Remove the eyebrows, nose, mouth, marks and all of the skin."
+
+[lids_low]
+of = "eyes_bare"
+by = "qwen21"
+mp = 1.05
+say = "Remove the thick upper eyelashes with their wings, the thin fold lines above the eyes and the eye whites: plain skin is there. Of each eye only the thin lower eyelid line with its small lower lashes stays, exactly as it is. Keep everything else exactly as it is."
+
+[lash_low]
+of = "lids_low"
+by = "qwen21"
+cel = "lash_low"
+alpha = "own"
+mp = 1.05
+say = "Only the thin lower eyelid lines of both eyes with their small lower lashes remain, exactly as they are, at the same position and the same size. Remove the nose, the mouth, the marks and all of the skin."
+
+[crease]
+of = "face"
+by = "klein3"
+cel = "crease"
+window = [0.05, 0.28, 0.95, 0.60]
+mp = 1.05
+say = "Remove both eyes with their irises, eye whites and thick eyelashes, and both eyebrows. Keep the thin eyelid crease line above each eye: two thin dark curved lines on the plain skin. Keep them exactly as they are, at the same position. Everything else is one plain flat skin colour."
+
+# -- the sheets of a whole figure. {extras}: the parts of the sheet that are no torso, arm or leg ------------------------------
+[body_plain]
+sheet = "body"
+of = "master"
+needs = "extras"
+say = "Remove {extras}{things_too}. Also remove the hips and both legs: below the clothes of the upper body there is only the flat grey background. Keep the neck, the shoulders, the clothes of the upper body, both arms and both hands exactly as they are, at the same position and the same size."
+
+[body_torso]
+sheet = "body"
+of = "body_plain"
+cel = "body"
+say = "Remove both arms and both legs: the sleeves, the cuffs, the hands and the thighs are gone, the flat grey background is there. The sides of the body and its clothes run down from the armpit over waist and hips in one unbroken black ink outline. Keep the neck, the shoulders and the clothes of the body exactly as they are, at the same position and the same size."
+
+[body_arms]
+sheet = "body"
+of = "body_plain"
+cels = { arm_r = "left", arm_l = "right" }
+say = "Remove the neck, the shoulders, the chest and the clothes of the body, with the collar and the hem. Only the two separate arms remain at the left and the right side: each sleeve with its cuff and its hand, in front of the flat grey background. At the top each arm ends in a smooth round outlined cap. The inner side of each arm is complete. Keep both arms exactly as they are, at the same position and the same size."
+
+[body_extra]
+sheet = "body"
+each = "extra"
+of = "master"
+say = "Remove {who} and everything else. Only this remains, in front of the same flat grey background, without any shadow on it: {part}. {hidden} Keep it exactly as it is, traced line for line, at the same position and the same size."
+
+[legs_legs]
+sheet = "legs"
+of = "master"
+cel = "legs"
+say = "Remove everything that does not belong to the legs{extras_too}. Only this remains, in front of the same flat grey background: {part}. Keep it exactly as it is, at the same position and the same size."
+
+[legs_extra]
+sheet = "legs"
+each = "extra"
+of = "master"
+say = "Remove the hips, both legs and both shoes. Only this remains, in front of the same flat grey background: {part}. {hidden} Keep it exactly as it is, at the same position and the same size."

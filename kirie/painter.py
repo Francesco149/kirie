@@ -11,6 +11,7 @@ A painter is picked by name in kirie.toml / private/kirie.local.toml ([painter.<
   gemini       Google's API (kind = "gemini", model = "gemini-nano-banana-3", key_env = "GEMINI_API_KEY")
   openai       OpenAI's images API (kind = "openai", model = "gpt-image-2.6-sunburst", key_env = "OPENAI_API_KEY")
   command      any program: {prompt_file} {refs} {out} {size} {aspect} {seed} are filled in (a ComfyUI client, your own script)
+  comfy        local models through ComfyUI (kind = "comfy", servers = ["http://127.0.0.1:8188"]): the parts are peeled off step by step (peel.py, docs/LOCAL.md)
   manual       writes the prompt and waits for you to save the picture (a chat window works)
 
 Which one is used: `default_painter`, or with "auto" (the default) the first one on this machine that can be used (doctor.py). A second one,
@@ -38,6 +39,11 @@ def secret(name):
     return None
 
 
+def _answers(comfy, url):
+    try: return bool(comfy.call(url, "/system_stats", timeout=3))
+    except RuntimeError: return False
+
+
 def usable(spec):
     """can this painter be called from here? No picture is bought to find out"""
     k = spec.get("kind")
@@ -48,6 +54,7 @@ def usable(spec):
         if spec.get("session"): return True
         try: return subprocess.run([*c, "account", "status", "--json"], capture_output=True, text=True, timeout=40).returncode == 0
         except Exception: return False                                                    # noqa: BLE001
+    if k == "comfy": from . import comfy; return any(_answers(comfy, m if isinstance(m, str) else m["url"]) for m in spec.get("servers", []))
     return k == "manual" or (k == "command" and bool(shutil.which(spec["cmd"][0])))
 
 
@@ -73,7 +80,7 @@ def config():
 
 
 def digest(prompt, refs, spec, params):
-    h = hashlib.sha256(json.dumps([prompt, {k: v for k, v in spec.items() if k not in ("cmd", "key_env", "max_parallel", "session")}, params], sort_keys=True).encode())
+    h = hashlib.sha256(json.dumps([prompt, {k: v for k, v in spec.items() if k not in ("cmd", "key_env", "max_parallel", "session", "servers")}, params], sort_keys=True).encode())
     for r in refs:
         h.update(hashlib.sha256(pathlib.Path(r).read_bytes()).digest())
     return h.hexdigest()[:16]
@@ -124,6 +131,10 @@ class Painter:
                 print(f"  painter {self.name} {label}: try {attempt + 1} failed: {err[:300]}", flush=True)
                 time.sleep(4 * (attempt + 1))
         raise RuntimeError(f"painter {self.name}: no picture for {label}")
+
+    def note(self, label, key, size="", cost=0.0):
+        """a picture made outside paint(): the run's own list of pictures has it too"""
+        with _lock, (self.run / "spend.jsonl").open("a") as f: f.write(json.dumps(dict(t=time.strftime("%F %T"), painter=self.name, label=label, key=key, size=size, cost=cost)) + "\n")
 
     def _price(self, size):
         return float(self.spec.get("price", {}).get(size, 0))
@@ -231,6 +242,15 @@ class Painter:
         fill = dict(prompt_file=str(pf), out=str(out), size=size, aspect=aspect, seed=str(1000 + take), transparent=str(int(transparent)))
         a = [x for t in self.spec["cmd"] for x in (refs if t == "{refs}" else [t.format(**fill)])]
         subprocess.run(a, check=True, timeout=1200)
+
+    def _comfy(self, prompt, refs, out, size, aspect, transparent, take):
+        """one whole picture: a sheet drawn again, the figure drawn on, a master made sharp. The parts go another way (peel.py)"""
+        from PIL import Image
+        from . import comfy
+        s = self.spec; by = "qwen21" if transparent else "klein3"; M = [m if isinstance(m, dict) else dict(url=m) for m in s["servers"]]; m = next((m for m in M if by in m.get("models", [by])), M[0]); im = comfy.paint(m["url"], by, " ".join(prompt.split()), refs, min(s.get("mp", 1.77), m.get("mp", 99)), take, {**s.get("files", {}).get(by, {}), **m.get("files", {}).get(by, {})}, alpha="own" if transparent else None)
+        if not transparent and len(refs) == 1:
+            o, i = comfy.onto(im, Image.open(refs[0])); im = o if i.get("off", 99) < 6 else im
+        im.save(out)
 
     def _manual(self, prompt, refs, out, size, aspect, transparent, take):
         print(f"\n--- paint this ({size}, {aspect}{', transparent background' if transparent else ''}) with {', '.join(refs) or 'no reference'} attached, save it as\n{out}\n\n{prompt}\n", flush=True)

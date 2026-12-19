@@ -39,7 +39,10 @@ All places are fractions of the master (0..1, from the top left). `kirie grid NA
 | `depth` | a number instead: 0 is beside the axis of the head, 1 the tip of the nose, below 0 behind the ears. Only for what floats: a halo. Anything that touches the head slides over it like a sticker with one depth |
 | `on = "body"` | it belongs to the body, not to the head (a braid over the shoulder, headphones round the neck) |
 | `swing` | `root` (or `roots`, one a side), `amount` in degrees, `plumb` (how far it keeps hanging straight down when the head tilts: 1 is a plumb line), `length` (longer is slower), `pin` (how much of it stays still at the root), `rigid = true` (an earring turns as a whole), `along` (only a loose end of something stiff swings: the fold and the tip of a hat's point, `[[x, y], [x, y]]`) |
+| `window` | where it is, `[x0, y0, x1, y1]`: for painting with local models, which get small things from an enlarged window (docs/LOCAL.md) |
 | `off = true` | a standard part this character does not have |
+
+`[peel]` (`who = "the girl"`, `her = "her"`, and steps of its own) is read only when local models paint: docs/LOCAL.md.
 
 Top level: `hair_shadow` (0 to 1, the fringe's shadow on the skin; .5), `chin_shadow` (0 to 1, the head's shadow on a clean neck; 1 for a whole figure), `texture_scale` (.75), `atlas` (4096), `face_box`.
 

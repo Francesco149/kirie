@@ -1,0 +1,221 @@
+"""Local image models, through a ComfyUI that runs on this machine or another one. Two models share the work (docs/LOCAL.md):
+
+    klein3   FLUX 3 Image Klein (5.6B)   changes a whole picture and leaves every line it keeps in its place; no transparency
+    qwen21   Qwen-Image 2.1 (7B)         lifts one thing out of a picture, with real transparency
+
+What makes them usable is arithmetic round the model, not the prompt:
+
+- The reference goes in at exactly the size that comes out, both sides multiples of 32. A node that resizes it on its own is what moves a drawing by 8 px.
+- The answer goes back to the size of the reference by the same two factors, colours premultiplied, so nothing shifts and no backdrop runs into an edge.
+- Every pass leaves a little grain on flat colour and bends the colours a little; the next pass makes more of it. So after every pass the grain is smoothed (`calm`), the backdrop made
+  even (`flat`), the drawing laid back on the picture it came from (`onto`) and its colours brought back to that picture's (`tone`)."""
+import argparse, io, json, math, pathlib, time, urllib.error, urllib.request, uuid
+import cv2
+import numpy as np
+from PIL import Image
+from scipy import ndimage as nd
+
+FILES = dict(                                                                              # the names ComfyUI knows them by; a painter in kirie.toml may say others: [painter.local.files.klein3] unet = "..."
+    klein3=dict(unet="flux3-image-klein-int8-convrot.safetensors", clip="qwen3vl_4b_int8_convrot.safetensors", vae="flux2-vae.safetensors", steps=16),
+    qwen21=dict(unet="qwen_image_2.1_int8_convrot.safetensors", clip="qwen3vl_8b_int8_convrot.safetensors", vae="qwen_image_2.1_vae_bf16.safetensors", steps=12, kv_dtype="default"))
+ALPHA = {"qwen21"}                                                                         # they return transparency themselves
+
+
+# -- the server ----------------------------------------------------------------------------------------------------------
+def call(server, path, data=None, headers=None, raw=False, timeout=60):
+    try: b = urllib.request.urlopen(urllib.request.Request(server + path, data=data, headers=headers or {}), timeout=timeout).read()
+    except urllib.error.HTTPError as e: raise RuntimeError(f"ComfyUI says {e.code}: {e.read().decode(errors='replace')[:900]}") from None
+    except (urllib.error.URLError, TimeoutError) as e: raise RuntimeError(f"no ComfyUI answers at {server} ({getattr(e, 'reason', e)})") from None
+    return b if raw else json.loads(b or b"null")
+
+
+def upload(server, im):
+    b = io.BytesIO(); im.save(b, "PNG", compress_level=1); B, n = uuid.uuid4().hex, f"kirie_{uuid.uuid4().hex[:12]}.png"
+    return call(server, "/upload/image", f'--{B}\r\nContent-Disposition: form-data; name="image"; filename="{n}"\r\nContent-Type: image/png\r\n\r\n'.encode() + b.getvalue() + f"\r\n--{B}--\r\n".encode(), {"Content-Type": f"multipart/form-data; boundary={B}"}, timeout=120)["name"]
+
+
+def run(server, g, timeout=1500):
+    pid = call(server, "/prompt", json.dumps(dict(prompt=g, client_id=uuid.uuid4().hex)).encode(), {"Content-Type": "application/json"})["prompt_id"]; t = time.time()
+    while time.time() - t < timeout:
+        time.sleep(1)
+        try: j = call(server, f"/history/{pid}", timeout=20).get(pid)
+        except RuntimeError: continue                                                      # (a busy server misses a question now and then)
+        if not j: continue
+        if j["status"].get("status_str") == "error": raise RuntimeError("ComfyUI: " + next((f'{m[1].get("node_type")}: {m[1].get("exception_message")}' for m in j["status"]["messages"] if m[0] == "execution_error"), "failed")[:600])
+        i = next(i for o in j["outputs"].values() for i in o.get("images", [])); im = Image.open(io.BytesIO(call(server, f"/view?filename={i['filename']}&subfolder={i['subfolder']}&type={i['type']}", raw=True, timeout=120))); im.load(); return im
+    raise RuntimeError("ComfyUI: timed out")
+
+
+def missing(server, files):
+    """what this server lacks for these models: files or nodes"""
+    out = []
+    for m, f in files.items():
+        for node, key, name in ((("UnetLoaderGGUF" if f["unet"].endswith(".gguf") else "UNETLoader"), "unet_name", f["unet"]), ("CLIPLoader", "clip_name", f["clip"]), ("VAELoader", "vae_name", f["vae"])):
+            o = call(server, f"/object_info/{node}").get(node)
+            if not o: out.append(f"{m}: the node {node} (ComfyUI-GGUF)" if "GGUF" in node else f"{m}: the node {node}"); continue
+            v = o["input"]["required"][key]; v = v[0] if isinstance(v[0], list) else (v[1] if len(v) > 1 else {}).get("options", [])
+            if name not in v: out.append(f"{m}: {name}")
+    if "qwen21" in files and not call(server, "/object_info/TextEncodeQwenImage21"): out.append("qwen21: ComfyUI 0.36 or newer")
+    return out
+
+
+# -- the graphs ----------------------------------------------------------------------------------------------------------
+def node(t, **k): return dict(class_type=t, inputs=k)
+
+
+def klein3(f, names, w, h, prompt, seed):
+    g = dict(u=node("UnetLoaderGGUF", unet_name=f["unet"]) if f["unet"].endswith(".gguf") else node("UNETLoader", unet_name=f["unet"], weight_dtype="default"), c=node("CLIPLoader", clip_name=f["clip"], type="flux3", device="default"), v=node("VAELoader", vae_name=f["vae"]), p=node("CLIPTextEncode", clip=["c", 0], text=prompt), n=node("ConditioningZeroOut", conditioning=["p", 0])); pos, neg = ["p", 0], ["n", 0]
+    for i, n in enumerate(names):
+        g |= {f"i{i}": node("LoadImage", image=n), f"e{i}": node("VAEEncode", pixels=[f"i{i}", 0], vae=["v", 0]), f"p{i}": node("ReferenceLatent", conditioning=pos, latent=[f"e{i}", 0]), f"n{i}": node("ReferenceLatent", conditioning=neg, latent=[f"e{i}", 0])}; pos, neg = [f"p{i}", 0], [f"n{i}", 0]
+    return g | dict(l=node("EmptyFlux2LatentImage", width=w, height=h, batch_size=1), s=node("KSampler", model=["u", 0], positive=pos, negative=neg, latent_image=["l", 0], seed=seed, steps=f["steps"], cfg=1.0, sampler_name="euler", scheduler="simple", denoise=1.0))
+
+
+def qwen21(f, names, w, h, prompt, seed):
+    g = dict(u=node("UNETLoader", unet_name=f["unet"], weight_dtype="default"), c=node("CLIPLoader", clip_name=f["clip"], type="qwen_image", device="default"), v=node("VAELoader", vae_name=f["vae"]), k=node("QwenImage21Cache", model=["u", 0], device="auto", dtype=f.get("kv_dtype", "default")))      # (kv_dtype = "int8" where memory is short)
+    for i, n in enumerate(names): g[f"i{i}"] = node("LoadImage", image=n)
+    g["t"] = node("TextEncodeQwenImage21", clip=["c", 0], prompt=prompt, negative_prompt="", resolution=0, vae=["v", 0], **{f"images.image_{i + 1}": [f"i{i}", 0] for i in range(len(names))})      # resolution 0: the picture is taken as it is
+    return g | dict(s=node("KSampler", model=["k", 0], positive=["t", 0], negative=["t", 1], latent_image=["t", 2], seed=seed, steps=f["steps"], cfg=1.0, sampler_name="euler", scheduler="simple", denoise=1.0))
+
+
+# -- sizes and backdrops -------------------------------------------------------------------------------------------------
+def fit(w, h, mp, step=32):
+    """a size of about mp million pixels, sides multiples of `step`, as close to the proportions as they allow"""
+    s = math.sqrt(mp * 1e6 / (w * h)); C = [(a, max(step, round(a * h / w / step) * step)) for a in range(max(step, int(w * s / step - 2) * step), int(w * s / step + 3) * step, step)]
+    return min(C, key=lambda c: abs(math.log(c[0] * h / (c[1] * w))) * 20 + abs(math.log(c[0] * c[1] / (mp * 1e6))))
+
+
+def calm(im, t=13):
+    """the grain a model leaves on flat colour goes, ink edges stay"""
+    a = np.asarray(im); c = a[..., :3].copy()
+    for _ in range(2): c = cv2.bilateralFilter(c, 7, t, 3)
+    return Image.fromarray(np.dstack([c, a[..., 3]]) if a.shape[-1] == 4 else c)
+
+
+def flat(im, tol=26):
+    """the backdrop made one even colour again, also in the gaps between locks. A picture without a flat backdrop (a face tile) stays as it is"""
+    a = np.asarray(im.convert("RGB")).astype(np.int16); b = max(4, min(a.shape[:2]) // 100); t = a.shape[0] // 3; rim = np.concatenate([a[:b].reshape(-1, 3), a[:t, :b].reshape(-1, 3), a[:t, -b:].reshape(-1, 3)]); bg = np.median(rim, 0); q = max(1, round(min(a.shape[:2]) / 1152))
+    if np.abs(rim - bg).max(-1).mean() > 14: return im
+    d = np.abs(a - bg).max(-1).astype(np.float32); near = cv2.blur(d, (2 * q + 1, 2 * q + 1)) < tol; lab, _ = nd.label(near); ids = np.unique(np.concatenate([lab[0], lab[:, 0], lab[:, -1]])); z = np.isin(lab, ids[ids > 0]); k = a.mean(-1) / bg.mean(); hue = cv2.blur(np.abs(a - k[..., None] * bg).max(-1).astype(np.float32), (2 * q + 1, 2 * q + 1)) < 6; lab, _ = nd.label(near & ~z & (nd.uniform_filter(d, 4 * q + 1) < 15) & hue); z |= np.isin(lab, np.flatnonzero(np.bincount(lab.ravel()) > 150 * q * q)) & (lab > 0)
+    k = np.clip(cv2.GaussianBlur(nd.binary_erosion(z).astype(np.float32), (0, 0), .8), 0, 1)[..., None]; return Image.fromarray((a * (1 - k) + bg * k).round().clip(0, 255).astype(np.uint8))
+
+
+def unshade(im):
+    """a soft shadow under a thing that floats: it is the backdrop, only darker, joined to it, and nowhere has an edge, so a flood that only takes small steps finds it"""
+    o = np.asarray(im.convert("RGB")).copy(); a = cv2.GaussianBlur(o, (0, 0), 1.2); h, w = a.shape[:2]; m = np.zeros((h + 2, w + 2), np.uint8); bg = np.median(o[:4].reshape(-1, 3), 0)
+    for p in ((2, 2), (w - 3, 2), (2, h - 3), (w - 3, h - 3)): cv2.floodFill(a.copy(), m, p, 0, (3, 3, 3), (3, 3, 3), 4 | (255 << 8) | cv2.FLOODFILL_MASK_ONLY)
+    k = a.mean(-1) / bg.mean(); z = (m[1:-1, 1:-1] > 0) & (k > .42) & (np.abs(a - k[..., None] * bg).max(-1) < 7); o[cv2.morphologyEx(z.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)) > 0] = bg; return Image.fromarray(o)
+
+
+def key(im):
+    """transparency from a flat backdrop, for a picture that holds one part and nothing else: what is joined to the backdrop goes, and at the edge the backdrop's share is taken out of the colour. The edge of an inked part is its ink, however thin: between the backdrop and the
+    first line everything is a mixture of those two, and behind the line everything is solid. Nothing is cut out of a drawing here"""
+    a = np.asarray(flat(im.convert("RGB"))).astype(np.float32); q = max(1, min(a.shape[:2]) / 1152); bg = np.median(a[:4].reshape(-1, 3), 0); d = np.abs(a - bg).max(-1); lab, _ = nd.label(d < 5); clear = np.isin(lab, np.flatnonzero(np.bincount(lab.ravel()) > 60 * q * q)) & (lab > 0)
+    r = int(round(1.6 * q)) + 1; K = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)); peak = d >= .9 * cv2.dilate(d, K); peak &= ~clear; rim = clear.copy(); k3 = np.ones((3, 3), np.uint8)
+    for _ in range(r + 1): rim |= (cv2.dilate(rim.astype(np.uint8), k3) > 0) & ~peak      # from the backdrop inwards, until the first line
+    rim &= ~clear; i = nd.distance_transform_edt(~peak, return_distances=False, return_indices=True); F = a[i[0], i[1]]; v = F - bg; al = np.where(rim, ((a - bg) * v).sum(-1) / np.maximum((v * v).sum(-1), 1), np.where(clear, 0, 1)).clip(0, 1); return Image.fromarray(np.dstack([np.where((rim | clear)[..., None], F, a).clip(0, 255), al * 255]).round().astype(np.uint8), "RGBA")
+
+
+def back(im, size):
+    """the answer at the size of the reference, premultiplied so nothing bleeds"""
+    if im.mode != "RGBA": return im.convert("RGB").resize(size, Image.LANCZOS)
+    a = np.asarray(im).astype(np.float32); a[..., :3] *= a[..., 3:] / 255; a = cv2.resize(a, size, interpolation=cv2.INTER_LANCZOS4 if size[0] > im.width else cv2.INTER_AREA); al = a[..., 3:].clip(0, 255); return Image.fromarray(np.dstack([np.where(al > 1, a[..., :3] * 255 / np.maximum(al, 1), 0), al]).round().clip(0, 255).astype(np.uint8), "RGBA")
+
+
+# -- back on the picture it came from ------------------------------------------------------------------------------------
+def tone(a, m):
+    """the colours of m again. Where a still shows what m shows, the two are compared: one smooth change for all colours, then a small one for every flat colour by itself -> (a, [off before, off after])"""
+    f = max(1, round(max(a.shape[:2]) / 1100)); A, M = (cv2.resize(i, (a.shape[1] // f, a.shape[0] // f), interpolation=cv2.INTER_AREA).astype(np.float32) for i in (a, m)); g = lambda i: cv2.dilate(np.abs(cv2.Laplacian(cv2.cvtColor(i, cv2.COLOR_RGB2GRAY), cv2.CV_32F)), np.ones((3, 3))); same = (np.abs(A - M).max(-1) < 60) & (g(A) < 10) & (g(M) < 10); x, y = A[same], M[same]
+    if len(x) < 2000: return a, None
+    r = np.random.default_rng(1).permutation(len(x))[:60000]; x, y = x[r], y[r]; B = lambda v: np.c_[v / 255, (v / 255) ** 2, np.ones(len(v))]; k = np.ones(len(x)); off = lambda v: float(np.median(np.abs(v - y).max(-1)))
+    for _ in range(6): W = np.sqrt(k)[:, None]; X = B(x) * W; C = np.linalg.solve(X.T @ X + 1e-5 * len(x) * np.diag([1, 1, 1, 1, 1, 1, 0]), X.T @ ((y - x) * W)); k = 1 / (1 + (np.abs(x + B(x) @ C - y).max(-1) / 8) ** 2)
+    z = x + B(x) @ C; was, now = off(x), off(z)
+    if now > .9 * was: return a, [round(was, 1), round(was, 1)]
+    _, lab, cen = cv2.kmeans(z.astype(np.float32), 28, None, (3, 30, .5), 2, cv2.KMEANS_PP_CENTERS); lab = lab.ravel(); d = np.array([np.median((y - z)[lab == i], 0) if (lab == i).sum() > 60 else np.zeros(3) for i in range(len(cen))]).clip(-14, 14)
+    s = np.arange(0, 256, 8); L = np.stack(np.meshgrid(s, s, s, indexing="ij"), -1).reshape(-1, 3).astype(np.float32); v = L + (B(L) @ C).clip(-60, 60); w = np.exp(-((v[:, None] - cen[None]) ** 2).sum(-1) / 450); T = (v + (w[..., None] * d[None]).sum(1) / (w.sum(1, keepdims=True) + .15)).reshape(32, 32, 32, 3)      # one table for every colour
+    i = a.astype(np.float32) / 8; j = np.floor(i).astype(int).clip(0, 30); t = i - j; o = np.zeros_like(i)
+    for c in range(8): b = [(c >> n) & 1 for n in range(3)]; o += T[j[..., 0] + b[0], j[..., 1] + b[1], j[..., 2] + b[2]] * np.prod([t[..., n] if b[n] else 1 - t[..., n] for n in range(3)], 0)[..., None]
+    return o.round().clip(0, 255).astype(np.uint8), [round(was, 1), round(now, 1)]
+
+
+def tint(im, ref):
+    """the colours of the first picture again, for a part that stands alone or a step that draws something new. Every flat colour by itself, and only where the places that show it in both pictures agree about the difference; where they do not, it was drawn elsewhere, and nothing is changed"""
+    a = np.asarray(im).copy(); m = np.asarray(ref.convert("RGB")); solid = a[..., 3] > 250 if a.shape[-1] == 4 else np.ones(a.shape[:2], bool); f = max(1, round(max(a.shape[:2]) / 1100)); S = lambda i: cv2.resize(i, (a.shape[1] // f, a.shape[0] // f), interpolation=cv2.INTER_AREA).astype(np.float32); A, M = S(a[..., :3]), S(m); z = cv2.erode((S(solid.astype(np.uint8) * 255) > 250).astype(np.uint8), np.ones((3, 3))) > 0; g = lambda i: cv2.dilate(np.abs(cv2.Laplacian(cv2.cvtColor(i, cv2.COLOR_RGB2GRAY), cv2.CV_32F)), np.ones((3, 3)))
+    if z.sum() < 300: return im
+    p = A[z]; calm_ = (g(A) < 12) & (g(M) < 12) & z; _, _, cen = cv2.kmeans(p[np.random.default_rng(3).permutation(len(p))[:40000]], min(14, len(p) // 60), None, (3, 30, .5), 2, cv2.KMEANS_PP_CENTERS); lab = ((A[calm_][:, None] - cen[None]) ** 2).sum(-1).argmin(1); d = (M - A)[calm_]; off = np.zeros_like(cen)
+    for i in range(len(cen)):
+        e = d[lab == i]
+        if len(e) > 60: v = np.median(e, 0); off[i] = v if np.median(np.abs(e - v).max(-1)) < 6 and np.abs(v).max() < 50 else 0
+    if not off.any(): return im
+    q = np.arange(0, 256, 8); L = np.stack(np.meshgrid(q, q, q, indexing="ij"), -1).reshape(-1, 3).astype(np.float32); w = np.exp(-((L[:, None] - cen[None]) ** 2).sum(-1) / 350); T = ((w[..., None] * off[None]).sum(1) / (w.sum(1, keepdims=True) + .1)).reshape(32, 32, 32, 3); i = np.clip(np.round(a[..., :3] / 8).astype(int), 0, 31); D = cv2.GaussianBlur(T[i[..., 0], i[..., 1], i[..., 2]].astype(np.float32), (0, 0), 1.0); a[..., :3] = np.where((a[..., 3:] if a.shape[-1] == 4 else 255) > 0, (a[..., :3] + D).clip(0, 255), 0).astype(np.uint8); return Image.fromarray(a)
+
+
+def threads(im):
+    """a solid thing has no threads: a line that runs out of it into the empty is left over from what was taken away"""
+    a = np.asarray(im).copy(); al = (a[..., 3] > 60).astype(np.uint8); r = max(3, round(min(al.shape) / 260)); k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)); core = cv2.dilate(cv2.morphologyEx(al, cv2.MORPH_OPEN, k), k); lab, _ = nd.label((al > 0) & (core == 0)); n = np.bincount(lab.ravel()); a[np.isin(lab, np.flatnonzero(n > 8 * r * r)) & (lab > 0)] = 0; return Image.fromarray(a, "RGBA")
+
+
+def unveil(im):
+    """an even veil of the old skin over everything, with the part solid in it: the transparency is levelled until the veil is gone"""
+    a = np.asarray(im).copy(); al = a[..., 3].astype(np.float32); v = float(np.percentile(al[al < 200], 70)) if (al < 200).any() else 0
+    if v > 6: a[..., 3] = ((al - v - 14) * 255 / (241 - v)).clip(0, 255).astype(np.uint8)
+    return Image.fromarray(a, "RGBA")
+
+
+def haze(im):
+    """how much of the picture is neither there nor gone, away from any line: the soft rim of a thin lash is no veil"""
+    al = np.asarray(im.getchannel("A")); return float(((al > 12) & (al < 200) & (cv2.distanceTransform((al < 200).astype(np.uint8), cv2.DIST_L2, 5) > .004 * max(al.shape))).mean())
+
+
+def probe(a, al, m):
+    """how badly a picture fits on another at a given place and size: cost(s, dx, dy), 0 to 70, over points on its lines, on a small copy. A pixel that does not fit costs no more than a limit, so what is gone does not vote. -> cost, the middle of the points, the size of the copy, its factor; or None: too few lines"""
+    H, W = al.shape; f = max(1, round(max(H, W) / 420)); A, M = (cv2.resize(i, (W // f, H // f), interpolation=cv2.INTER_AREA).astype(np.int16) for i in (a, m)); z = cv2.resize(al, (W // f, H // f), interpolation=cv2.INTER_AREA) > 200; h, w = z.shape; q = np.argwhere(z & (np.abs(cv2.Laplacian(A.astype(np.float32), cv2.CV_32F)).max(-1) > 25))
+    if len(q) < 150: return None
+    q = q[np.random.default_rng(2).permutation(len(q))[:900]]; c = A[q[:, 0], q[:, 1]]; mid = q.mean(0)
+    def cost(s, dx, dy): y, x = np.round((q - mid) * s + mid + [dy, dx]).astype(int).T; ok = (y >= 0) & (y < h) & (x >= 0) & (x < w); return float(np.where(ok, np.minimum(np.abs(M[y.clip(0, h - 1), x.clip(0, w - 1)] - c).max(-1), 70), 70).mean())
+    return cost, mid, (h, w), f
+
+
+def slip(a, al, m, far=.09, sizes=(.85, .9, .94, .97, 1, 1.03, 1.06, 1.1, 1.15)):
+    """where a picture belongs that slipped as a whole or came back at another size: x -> s x + tx, y -> s y + ty, or None where it lies as it should"""
+    if not (p := probe(a, al, m)): return None
+    cost, mid, (h, w), f = p; r = int(far * max(h, w)); here = cost(1, 0, 0); v, s, dx, dy = min((cost(s, x, y) + 15 * abs(s - 1), s, x, y) for s in sizes for y in range(-r, r + 1, 2) for x in range(-r, r + 1, 2))
+    if v > .8 * here: return None
+    v, s, dx, dy = min((cost(s_, x, y), s_, x, y) for s_ in np.arange(s - .02, s + .021, .005) for y in np.arange(dy - 2, dy + 2.1, .5) for x in np.arange(dx - 2, dx + 2.1, .5)); return float(s), float((mid[1] * (1 - s) + dx) * f), float((mid[0] * (1 - s) + dy) * f)
+
+
+def lines(a, al, m):
+    """how far the lines of a lie from the nearest line of m: (the 75th percentile, how far apart the lines of m stand within a), in pixels. Patches slide along a long smooth outline without a price, this does not; where lines stand close it sees nothing, there is always another one near"""
+    f = max(1, round(max(al.shape) / 1800)); S = lambda i: cv2.resize(i, (al.shape[1] // f, al.shape[0] // f), interpolation=cv2.INTER_AREA); E = lambda i: cv2.Canny(cv2.GaussianBlur(cv2.cvtColor(S(i), cv2.COLOR_RGB2GRAY), (0, 0), 1.2), 40, 110) > 0; z = S(al) > 200; e = E(a) & cv2.dilate(z.astype(np.uint8), np.ones((5, 5))).astype(bool); d = cv2.distanceTransform((~E(m)).astype(np.uint8), cv2.DIST_L2, 5)
+    return (float(np.percentile(np.minimum(d[e], 40), 75) * f), float(np.median(d[z]) * f)) if e.sum() > 200 else (99.0, 0.0)
+
+
+def onto(im, ref):
+    """the answer laid back on the picture it came from, as far as both show the same: a slip of the whole, then a shift and a scale through kirie's own drift, then the colours. -> (picture, what was found). off: what is left, in pixels; large where the drawing was bent or drawn anew. misfit: the same over all its lines, 0 to 1, for pictures too dark or too plain to measure"""
+    from .cels import drift
+    a = np.asarray(im.convert("RGB")); m = np.asarray(ref.convert("RGB")); bg = np.median(a[:4].reshape(-1, 3), 0); al = np.where(np.abs(a.astype(int) - bg).max(-1) > 12, 255, 0).astype(np.uint8); size = (a.shape[1], a.shape[0]); info = {}
+    if (s := slip(a, al, m)): T = np.float32([[s[0], 0, s[1]], [0, s[0], s[2]]]); a = cv2.warpAffine(a, T, size, flags=cv2.INTER_CUBIC, borderValue=tuple(float(v) for v in bg)); al = cv2.warpAffine(al, T, size); info["slipped"] = [round(v, 3) for v in s]
+    d = np.array(drift(np.dstack([a, al]), m, cells=12)).reshape(-1, 5); info["regions"] = len(d)
+    if len(d) >= 4:
+        x, y, u, v = d[:, 0], d[:, 1], d[:, 0] + d[:, 2], d[:, 1] + d[:, 3]; k = np.ones(len(d))
+        for _ in range(12): W = np.sqrt(k); (sx, tx), (sy, ty) = (np.linalg.lstsq(np.c_[p, np.ones_like(p)] * W[:, None], q * W, rcond=None)[0] for p, q in ((x, u), (y, v))); r = np.hypot(sx * x + tx - u, sy * y + ty - v); k = 1 / (1 + (r / 1.5) ** 2)      # regions that disagree lose their vote
+        info["before"] = round(float(np.percentile(np.hypot(d[:, 2], d[:, 3]), 80)), 2)
+        if max(abs(sx - 1), abs(sy - 1)) <= .03: a = cv2.warpAffine(a, np.float32([[sx, 0, tx], [0, sy, ty]]), size, flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE); info["off"] = round(float(np.percentile(r, 80)), 2)
+    near, apart = lines(a, al, m)
+    if apart > 20 and near < info.get("off", 99): info["off"] = round(near, 2)
+    a, info["colour"] = tone(a, m); info["misfit"] = round(p[0](1, 0, 0) / 70, 2) if (p := probe(a, al, m)) else 1; return Image.fromarray(a), info
+
+
+# -- one picture ---------------------------------------------------------------------------------------------------------
+def paint(server, model, prompt, refs, mp=1.77, seed=0, files=None, alpha=None, raw=None):
+    """one request, answered at the size of the first reference. alpha: None (a whole picture), "own" (the model's) or "key" (from the flat backdrop)"""
+    f = {**FILES[model], **(files or {})}; R = [Image.open(r).convert("RGB") for r in refs]; size = R[0].size; w, h = fit(*size, mp); g = globals()[model](f, [upload(server, flat(im.resize(fit(*im.size, mp), Image.LANCZOS))) for im in R], w, h, prompt, seed); g |= dict(d=node("VAEDecode", samples=["s", 0], vae=["v", 0]), o=node("SaveImage", images=["d", 0], filename_prefix="kirie/p")); im = run(server, g)
+    if raw: im.save(raw)
+    im = calm(im)
+    if alpha == "own" and (im.mode != "RGBA" or (np.asarray(im)[..., 3] > 200).mean() > .9): im = key(unshade(im.convert("RGB")))      # it put the part on a flat backdrop instead
+    elif alpha == "own": im = unveil(im)
+    return back(key(im) if alpha == "key" else im if alpha and im.mode == "RGBA" else flat(im.convert("RGB")), size)
+
+
+if __name__ == "__main__":                                                                 # by hand: python -m kirie.comfy --model klein3 --out x.png "Make her completely bald ..." master.png
+    p = argparse.ArgumentParser(); a = p.add_argument; a("prompt"); a("refs", nargs="+"); a("--server", default="http://127.0.0.1:8188"); a("--model", default="klein3", choices=FILES); a("--out", required=True); a("--mp", type=float, default=1.77); a("--seed", type=int, default=0); a("--alpha", choices=("own", "key")); o = p.parse_args()
+    paint(o.server, o.model, pathlib.Path(o.prompt).read_text() if pathlib.Path(o.prompt).is_file() else o.prompt, o.refs, o.mp, o.seed, alpha=o.alpha).save(o.out)
