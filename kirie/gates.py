@@ -213,6 +213,12 @@ def check_cels(cast, R, f=None, only=None):
         inner = nd.binary_erosion(al > 40, iterations=3); v = float((inner & (al < 235)).sum() / max(inner.sum(), 1)); R.add("veil", k, round(v, 3), LIM["veil"], v <= LIM["veil"] or k in ("glasses", "lash_low", "brow", "crease"), ticket=f"{nm.capitalize()} came back partly see-through. Its inside is fully opaque paint.")
         if k == "eye_white":                                                               # ring: ink round the white hides under the lash while the eye is open, and stays standing when the lid comes down
             z = al > 200; l = a[..., :3].astype(np.float32) @ np.float32([.3, .59, .11]); v = float((z & (l < .45 * np.median(l[z]))).sum() / z.sum()) if z.any() else 0.0; R.add("ring", k, round(v, 3), LIM["ring"], v <= LIM["ring"], ticket="The eye whites came back with a dark outline round them. They are flat shapes of eye white alone: no lash line, no lid line, no ink on any side.")
+        if k == "lash_low" and "eye_white" in C.a:                                         # frame: the lower lash line belongs to the lower half of the eye. What reaches round the top of it, or strokes of the cheek below it, stay in the air when the eye closes
+            w = C.a["eye_white"][..., 3] > 128; l = al > 128; xs = np.flatnonzero(w.any(0)); v = 0.0
+            for s in ((np.s_[:, :(xs[0] + xs[-1]) // 2], np.s_[:, (xs[0] + xs[-1]) // 2:]) if len(xs) > 8 else ()):
+                ys, ly = np.flatnonzero(w[s].any(1)), np.flatnonzero(l[s].any(1))
+                if len(ys) > 3 and len(ly): t, h = ys[0], ys[-1] - ys[0]; v = max(v, float(l[s][:int(t + .3 * h)].sum() / l[s].sum()) / .22, (ly[-1] - ys[-1]) / h / .95)
+            R.add("frame", k, round(v, 2), LIM["frame"], v <= LIM["frame"], ticket="The lower lash lines came back with more than that: they are only the line along the lower lid with its small lashes, in the lower half of each eye. Nothing runs up round the outer corner or along the top of the eye, and no stroke of the cheek is on them.")
         if k in FEATURES or k == "glasses": continue
         # cut: an edge of this cel that runs along the outline of something lying on it. Only what covered it ends there, not the thing itself.
         e, ink = C.outline(k); under = np.zeros_like(e); src = C.order[C.order.index(k) + 1:]

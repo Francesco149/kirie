@@ -107,7 +107,7 @@ def paint(cast, keys, takes, P):
     if want - set(done): raise SystemExit(f"peel: nobody could paint {', '.join(sorted(want - set(done)))}: is there a server for both models? ([painter.{P.name}] servers)")
     def way(k): j = pathlib.Path(done[k]).with_suffix(".json") if not S[k].get("same") else None; o = (json.loads(j.read_text()).get("off", 0) if j and j.exists() else 0) or 0; return o + (way(S[k]["of"]) if S[k]["of"] not in src else 0)      # what all steps down to this one were off, together
     out = {}
-    for c in keys:
+    for c in sorted(keys, key=lambda c: c == "lash_low"):                                  # (the lower lash is measured by the white)
         s = S[makes[c]]; f = pathlib.Path(done[makes[c]]); im = Image.open(f)
         if im.mode != "RGBA": im = comfy.key(comfy.unshade(im))
         if s.get("top"):                                                                   # the hair in front: what the picture before did not show of it, or shows without any hair as well, is not it
@@ -116,6 +116,7 @@ def paint(cast, keys, takes, P):
             before = src.get(S[up]["of"]) or done[S[up]["of"]]; im = comfy.seen(im, Image.open(before), Image.open(done["hairless"]))
         if cast.parts[c].get("solid"): im = comfy.threads(im)
         if c == "eye_white": im = comfy.noink(im)
+        if c == "lash_low" and (w := out.get("eye_white") or cast.cels / "eye_white.png").exists(): im = comfy.lowlid(im, Image.open(w))
         if c in s.get("cels", {}): im = half(im, s["cels"][c])
         o = P.cache / f"{c}-{f.stem.rsplit('-', 1)[-1]}.png"; im.save(o); o.with_suffix(".json").write_text(json.dumps(dict(off=round(way(makes[c]), 2)))); t = f.with_suffix(".txt"); o.with_suffix(".txt").write_text(t.read_text() if t.exists() else s["say"]); out[c] = o
     return out

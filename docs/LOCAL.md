@@ -32,8 +32,9 @@ With 16 GB of memory beside an 8 GB card, `mp = 1.1` and `kv_dtype = "int8"` are
 
 Then everything goes as always: `kirie paint`, `kirie fix`, `kirie whole`, `kirie rig`. `kirie doctor` says what is missing.
 
-With room for a third model (20B, 16 GB of graphics memory, or patience) add Qwen-Image-Edit-2511 and its 4-step LoRA ([files](https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI), Apache 2.0) and name it: `models = ["klein3", "qwen21", "qwen2511"]`.
-It takes the hair, the face and the head off without moving anything else by more than a third of a pixel.
+With room for a third model (20B, 16 GB of graphics memory, or patience) add Qwen-Image-Edit-2511 (Apache 2.0: [`qwen_image_edit_2511_int8_convrot.safetensors`](https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI),
+[`qwen_2.5_vl_7b_fp8_scaled.safetensors` and `qwen_image_vae.safetensors`](https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI), and the [4-step LoRA](https://huggingface.co/lightx2v/Qwen-Image-Edit-2511-Lightning); we ran the model as a Q5 GGUF) and name it: `models = ["klein3", "qwen21", "qwen2511"]`.
+It takes the hair and the head off without moving anything else by more than a third of a pixel. (Not the face: it drew a nose of its own.)
 
 ## How it works: the character is peeled
 

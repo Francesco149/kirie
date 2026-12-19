@@ -59,7 +59,7 @@ On an RTX 3080 (10 GB) and an RX 7800 XT (16 GB), December 2026, with two whole 
 |---|---|---|---|---|
 | **FLUX 3 Image Klein** (5.6B, distilled, 16 steps) | taking things off a whole picture and drawing what was under them: shoulders under hair, the back of a coat, the ends of locks | leaving one thing alone in the picture: it makes it larger. No transparency | 0.3 to 1 px | most steps |
 | **Qwen-Image 2.1** (7B, 12 steps) | lifting one thing out of an enlarged window, with real transparency; eyes and lashes | several steps in a row: grain and paler colours, 1 to 3 px each | 0.5 to 3 px | eyes, small things |
-| **Qwen-Image-Edit-2511** (20B, Q5, 4-step LoRA) | leaving the rest exactly as it is, in place and colour | inventing: it guesses what is meant, and lengthened a sweater | 0.1 to 0.3 px | optional: hair off, face off, head off |
+| **Qwen-Image-Edit-2511** (20B, Q5, 4-step LoRA) | leaving the rest exactly as it is, in place and colour | inventing: it guesses what is meant, lengthened a sweater and drew a nose of its own | 0.1 to 0.3 px | optional: hair off, head off |
 | See-through (anime layer splitting) | 13 to 23 layers of a drawing at once | face layers are tiny, some layers come out wrong, none can be asked for again alone | - | not used |
 
 What none of them did well is the **first drawing**: the right hand, but a stiff, flat body. It decides everything and is one picture: buy it.

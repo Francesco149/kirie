@@ -26,6 +26,7 @@ def doubled(c):
 def spilled(c): a = rgba(c.cels / "body.png").copy(); W = a.shape[1]; y = int(a.shape[0] * .45); a[y:y + 200, int(W * .02):int(W * .07)] = (200, 40, 40, 255); save(c, "body", a)
 def one_eyed(c): a = rgba(c.cels / "iris.png").copy(); a[:, :a.shape[1] // 2] = 0; save(c, "iris", a)
 def ringed(c): a = rgba(c.cels / "eye_white.png").copy(); z = a[..., 3] > 128; a[nd.binary_dilation(z, iterations=14) & ~z] = (12, 10, 14, 255); save(c, "eye_white", a)
+def framed(c): a, w = rgba(c.cels / "lash_low.png").copy(), rgba(c.cels / "eye_white.png")[..., 3] > 128; a[nd.binary_dilation(w, iterations=12) & ~w] = (12, 10, 14, 255); save(c, "lash_low", a)
 def lost(c): a = rgba(c.cels / "hair_front.png").copy(); ys, xs = np.nonzero(a[..., 3] > 128); y = int(np.percentile(ys, 55)); x = int(np.median(xs)); a[y:, :x] = 0; save(c, "hair_front", a)
 
 
@@ -65,7 +66,7 @@ def sliced(c):
     finish._neck_on = bad
 
 
-CELS = [(moved, ("place", "restack")), (grown, ("place", "restack")), (veiled, ("veil",)), (cut, ("cut",)), (hole, ("hole",)), (doubled, ("double",)), (spilled, ("spill",)), (one_eyed, ("pair",)), (ringed, ("ring",)), (lost, ("restack",)), (sliced, ("finish",))]
+CELS = [(moved, ("place", "restack")), (grown, ("place", "restack")), (veiled, ("veil",)), (cut, ("cut",)), (hole, ("hole",)), (doubled, ("double",)), (spilled, ("spill",)), (one_eyed, ("pair",)), (ringed, ("ring",)), (framed, ("frame",)), (lost, ("restack",)), (sliced, ("finish",))]
 RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (loose_back, ("travel",)), (corner, ("bend",)), (sticker, ("seat",)), (sliding, ("stand",)), (rubber, ("stand",)), (short_neck, ("bare", "gap")), (floating_lid, ("lid",)), (stiff, ("physics",)), (torn, ("stretch", "fold"))]
 
 

@@ -3,6 +3,7 @@
  "place_px": 3.0,
  "veil": 0.02,
  "ring": 0.05,
+ "frame": 1.0,
  "cut_run": 14,
  "raw_run": 14,
  "cut_inked": 60,

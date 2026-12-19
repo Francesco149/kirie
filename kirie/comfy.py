@@ -180,6 +180,17 @@ def seen(im, ref, bare=None):
     rest = al & ~gone; lab, _ = nd.label(rest); n = np.bincount(lab.ravel()); n[0] = 0; gone |= np.isin(lab, np.flatnonzero(n < 1.2e-4 * al.size)) & (lab > 0); z = np.clip((cv2.resize(cv2.GaussianBlur(gone.astype(np.float32), (0, 0), .9), (W, H), interpolation=cv2.INTER_CUBIC) - .5) * 5 + .5, 0, 1); a[..., 3] = (a[..., 3] * (1 - z)).astype(np.uint8); a[a[..., 3] == 0] = 0; return Image.fromarray(a, "RGBA")
 
 
+def lowlid(im, white):
+    """a lower lash line is ink in the lower half of the eye. Small models leave the whole frame of the eye standing, and the blush under it; the upper part would stay in the air when the lid comes down"""
+    a = np.asarray(im).copy(); w = np.asarray(white)[..., 3] > 128; xs = np.flatnonzero(w.any(0)); l = a[..., :3].astype(np.float32) @ np.float32([.3, .59, .11])
+    if len(xs) < 20 or w.shape != a.shape[:2]: return im
+    mid = (xs[0] + xs[-1]) // 2; y = np.arange(a.shape[0], dtype=np.float32); k = np.zeros(a.shape[:2], np.float32)
+    for s in (np.s_[:, :mid], np.s_[:, mid:]):
+        ys = np.flatnonzero(w[s].any(1))
+        if len(ys): t, h = ys[0], max(ys[-1] - ys[0], 1); k[s] = (np.clip(((y - t) / h - .36) / .14, 0, 1) * (y < t + 1.85 * h))[:, None]
+    ink = a[..., 3] > 60; dark = np.percentile(l[ink], 30) if ink.any() else 0; lab, n = nd.label(ink); m = nd.median(l, lab, range(1, n + 1)) if n else []; pale = np.isin(lab, [i + 1 for i, v in enumerate(m) if v > dark + 70]) ; a[..., 3] = (a[..., 3] * k * ~nd.binary_dilation(pale, iterations=2)).astype(np.uint8); a[a[..., 3] == 0] = 0; return Image.fromarray(a, "RGBA")
+
+
 def noink(im):
     """an eye white has no outline of its own: the lashes are that. Ink round it would stay standing when the lid comes down"""
     a = np.asarray(im).copy(); z = a[..., 3] > 100; l = a[..., :3].astype(np.float32) @ np.float32([.3, .59, .11])

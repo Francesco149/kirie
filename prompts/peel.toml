@@ -19,7 +19,6 @@ of = "master"
 say = "Make {who} completely bald: remove all of {her} hair{worn}. {Her} skull is a smooth round dome of skin with a black ink outline, both ears are complete and visible. Keep {her} face exactly as it is: both eyes with their eyelashes, both eyebrows, the nose, the mouth, all marks on the skin, the jaw and the chin. Where hair hung in front of the neck, the shoulders and the clothes, they are drawn complete. Keep {her} body, {her} clothes and the flat grey background exactly as they are, at the same position."
 
 [bald]
-exact = true
 of = "hairless"
 say = "Remove the eyes, eyelashes, eyelid lines, eyebrows and the mouth: {her} face is blank skin with only the small nose and the marks on the skin. Keep the outline of the skull, both ears, the jaw and the chin, the body, the clothes and the flat grey background exactly as they are, at the same position."
 
