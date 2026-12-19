@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
 from .cast import FEATURES, ORDER as STANDARD, ROOT
-from .cels import drift, rgba
+from .cels import drift, premul, rgba
 from .face import load
 from .finish import cel, chin_shadow
 
@@ -51,12 +51,21 @@ class Cels:
                 x0, y0, x1, y1 = [v // f for v in b]; c = np.zeros((self.H, self.W, 4), np.uint8); q = premul_resize(a, (x1 - x0, y1 - y0)); X0, Y0, X1, Y1 = max(x0, 0), max(y0, 0), min(x1, self.W), min(y1, self.H); c[Y0:Y1, X0:X1] = q[Y0 - y0:Y1 - y0, X0 - x0:X1 - x0]; a = c
             else: a = premul_resize(a, (self.W, self.H))
             self.a[k] = a
-        self.bg = np.median(self.M[:20].reshape(-1, 3), 0); e = np.abs(self.M.astype(int) - self.bg).max(-1) < 10; lab, _ = nd.label(e); t = np.unique(np.r_[lab[0], lab[:, 0], lab[:, -1]]); self.empty = np.isin(lab, t[t > 0])      # the background proper: what hangs together with the picture's edge (a white shirt is not background)
+        self.bg = np.median(self.M[:20].reshape(-1, 3), 0); e = np.abs(self.M.astype(int) - self.bg).max(-1) < 10; lab, _ = nd.label(e); t = np.unique(np.r_[lab[0], lab[:, 0], lab[:, -1]]); self.empty = np.isin(lab, t[t > 0]); self.f = f      # the background proper: what hangs together with the picture's edge (a white shirt is not background)
         self.shade = None
         if cast.opt("hair_shadow", .5) and "hair_front" in self.a and "head" in self.a:                  # the fringe's shadow on the skin, which the rig adds
             al = self.a["hair_front"][..., 3] / 255.; hd = self.a["head"][..., 3] > 128; w = np.ptp(np.flatnonzero(hd.any(0))) / 2 if hd.any() else 0; self.shade = nd.shift(al, (.050 * w, .010 * w), order=1) * cast.opt("hair_shadow", .5)
-        self.order = [k for k in cast.order if k in self.a and not cast.parts[k].get("new")]
+        self.order = [k for k in cast.order if k in self.a and not cast.parts[k].get("new")]; self.guests = self._guests(cast) if cast.sheet else ([], []); self.deep = {k: cast.parts[k].get("behind") == "legs" for k in self.order}
         c = chin_shadow(cast); self.chin = None if c is None else premul_resize(c, (self.W, self.H)).astype(np.float32)
+
+    def _guests(self, cast):
+        """the neighbours that a sheet of the whole figure shows as well, but that are painted elsewhere: the legs under the body, a bell of the upper body on it. They are laid in the picture and never judged. -> (what lies under this sheet's parts, what lies on them)"""
+        from .cast import Cast
+        up = Cast(cast.run.parent); me = json.loads((cast.run / "sheet.json").read_text()); q = me["px"] * self.f; under, over = [], []
+        def lay(c, k, box): T = np.array([[q / box[2], 0, (me["at"][0] - box[0]) / box[2]], [0, q / box[2], (me["at"][1] - box[1]) / box[2]]], np.float32); a = premul(rgba(c.cels / f"{k}.png")) if (c.cels / f"{k}.png").exists() else None; return None if a is None else cv2.warpAffine(cv2.GaussianBlur(a, (0, 0), .4 * q / box[2]), T, (self.W, self.H), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
+        if cast.sheet == "body" and (cast.run.parent / "legs/sheet.json").exists(): l = Cast(cast.run.parent, "legs"); s = json.loads((l.run / "sheet.json").read_text()); under = [lay(l, k, (*s["at"], s["px"])) for k in l.order]
+        if cast.sheet == "body": over = [lay(up, k, (0, 0, 1.0)) for k in up.order if up.parts[k].get("on") == "body" and not up.parts[k].get("tile")]
+        return [x for x in under if x is not None], [x for x in over if x is not None]
 
     def above(self, k, th=128):
         z = np.zeros((self.H, self.W), bool)
@@ -66,13 +75,18 @@ class Cels:
 
     def stack(self, skip=()):
         c = np.empty((self.H, self.W, 3), np.float32); c[:] = self.bg
-        for k in self.order:
+        deep = [k for k in self.order if self.deep.get(k)]                                 # what lies behind the legs as well: the back of a jacket, a long cape
+        for k in [*deep, None, *[k for k in self.order if k not in deep]]:
+            if k is None:
+                for a in self.guests[0]: c = a[..., :3] + c * (1 - a[..., 3:] / 255)
+                continue
             if k in skip: continue
             a = self.a[k].astype(np.float32); al = a[..., 3:] / 255
             if k == "head" and self.chin is not None and "body" in self.a: h = self.chin[..., 3:] / 255 * (self.a["body"][..., 3:] / 255.); c = self.chin[..., :3] * h + c * (1 - h)
             if k == "iris" and "eye_white" in self.a: al = al * (self.a["eye_white"][..., 3:] / 255)
             c = a[..., :3] * al + c * (1 - al)
             if k == "head" and self.shade is not None: h = (self.shade * (self.a["head"][..., 3] / 255.))[..., None]; c = c * (1 - h) + np.array([.80, .62, .60]) * np.median(a[a[..., 3] > 250][:, :3], 0) * h
+        for a in self.guests[1]: c = a[..., :3] + c * (1 - a[..., 3:] / 255)
         return c
 
     def outline(self, k, r=4):
@@ -83,7 +97,8 @@ class Cels:
 
 def solve_order(cast):
     """which extra part lies over which: the order that gives the master back. Needs no opinion, only the cels. -> runs/<name>/order.json"""
-    C = Cels(cast, 6); base = [k for k in cast.order if k in C.a]; free = [k for k in base if k not in STANDARD and not cast.parts[k].get("new")]
+    if getattr(cast, "said", False): return cast.order
+    C = Cels(cast, 6); base = [k for k in cast.order if k in C.a]; free = [k for k in base if (k not in STANDARD or cast.sheet) and not cast.parts[k].get("new")]
     if not free: return cast.order
     for k in free:                                                                        # an order from an earlier run may still have it in front
         if cast.parts[k].get("from") == "nobody" and "body" in C.order and k in cast.first and cast.first.index(k) < cast.first.index("body") < len(cast.first) and C.order.index(k) > C.order.index("body"): C.order.remove(k); C.order.insert(C.order.index("body"), k)
@@ -95,6 +110,7 @@ def solve_order(cast):
             behind = cast.parts[k].get("from") == "nobody" and "body" in keep and k in cast.first and cast.first.index(k) < cast.first.index("body")      # what hangs behind the shoulders stays behind them, however well its edge fits theirs
             for i in range(len(rest) + 1):
                 if behind and i > rest.index("body"): break
+                if cast.sheet and cast.parts[k].get("under") in rest and i > rest.index(cast.parts[k]["under"]): break      # said in the character file: what lies behind a body may look like it
                 if 0 < i < len(rest) and rest[i] in FEATURES and rest[i - 1] in FEATURES: continue      # nothing goes between the layers of an eye
                 C.order = rest[:i] + [k] + rest[i:]
                 if C.order == keep: continue
@@ -110,7 +126,7 @@ def solve_order(cast):
     if full != cast.order: print(f"  order: {' < '.join(k for k in full if k not in FEATURES)}  ({e0:.2f} -> {e:.2f} off the master)")
     d = {k: np.abs(C.a[k][..., :3].astype(int) - C.M).max(-1) for k in C.order}
     for q in [q for q in ("hair_front", "hair_long", "body") if q in full and q in C.a]:      # a part that wins somewhere against what now lies on it goes above it: interleave() gives the other its places back
-        for k in [k for k in full[:full.index(q)] if k in free]:
+        for k in [k for k in full[:full.index(q)] if k in free and not (cast.sheet and cast.parts[k].get("under") == q)]:
             both = (C.a[k][..., 3] > 128) & (C.a[q][..., 3] > 200); e = {i: nd.uniform_filter(np.minimum(d[i], 90).astype(np.float32) * both, 5) / np.maximum(nd.uniform_filter(both.astype(np.float32), 5), .05) for i in (q, k)}; win = nd.binary_opening(both & (e[k] + 7 < e[q]) & (e[k] < 30), iterations=1)
             if 1e4 * win.sum() / win.size > .8: full.remove(k); full.insert(full.index(q) + 1, k)
     full = interleave(cast, full); (cast.run / "order.json").write_text(json.dumps(full)); cast.order = full; return full
@@ -221,6 +237,9 @@ def check_cels(cast, R, f=None, only=None):
         R.add("hole", k, round(max([b[0] for b in big], default=0), 2), LIM["hole"], not big, [pct((o[1].start, o[0].start, o[1].stop, o[0].stop), (W, H)) for _, o in big[:4]], ticket=f"{nm.capitalize()} has a hole " + (say(pct((big[0][1][1].start, big[0][1][0].start, big[0][1][1].stop, big[0][1][0].stop), (W, H))) if big else "") + " where something lay on it. It is one closed surface: the hole is filled with its own material.")
     # restack: the cels laid on each other are the master again
     D = np.abs(C.stack() - C.M).max(-1); D = np.where(nd.minimum_filter(D, 5) > 0, D, 0); z = nd.binary_opening(nd.uniform_filter(D, 3) > 58, iterations=1); m = f and f.get("mouth")
+    if C.guests[0]:                                                                       # a neighbour painted elsewhere may lie a few pixels off and have its own folds: only the parts of this sheet are judged
+        own_ = np.max([C.a[k][..., 3] for k in C.order], 0) > 60; g = (np.max([x[..., 3] for x in C.guests[0]], 0) > 60) & ~own_; z &= ~(nd.binary_dilation(g, iterations=2) & (nd.minimum_filter(np.abs(C.stack() - C.M).max(-1), 9) < 70))
+    if C.guests[1]: z &= ~nd.binary_dilation(np.max([x[..., 3] for x in C.guests[1]], 0) > 30, iterations=2)
     if f:                                                                                 # the open middle of the face is looked at harder: a nose, a mole, freckles
         h = f["head"]; yy, xx = np.mgrid[:H, :W] * C.f; e0 = max(v["bot"][1] for v in f["eyes"].values()) + .10 * h["R"]; mid = (np.abs(xx - h["cx"]) < .6 * h["R"]) & (yy > e0) & (yy < h["chin"] - .08 * h["R"]) & ~nd.binary_dilation(C.above("head", 8), iterations=int(.09 * h["R"] / C.f)); z |= nd.binary_opening(nd.uniform_filter(D, 3) > 30, iterations=1) & mid
     if m: L = np.array(m["line"]) / C.f; z[int(L[:, 1].min() - max(12, m["strips"]["up"] / C.f)):int(L[:, 1].max() + max(14, m["strips"]["low"] / C.f)), int(L[:, 0].min() - 8):int(L[:, 0].max() + 8)] = False      # the mouth is drawn by the rig

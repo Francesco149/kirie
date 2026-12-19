@@ -26,6 +26,7 @@ def _behind(cast):
 def cel(cast, k):
     """a cel as it is used (full size, master coordinates or its tile's)"""
     f = cast.cels / f"{k}.png"
+    if cast.sheet: return _cap(cast, k, rgba(f)) if k in ("arm_l", "arm_r") else rgba(f)
     if not (cast.cels / "head.png").exists(): return rgba(f)
     if k not in ("body", "hair_back"):
         over = [q for q in cast.order if q.endswith("_over") and (j := cast.cels / f"{q}.json").exists() and k in json.loads(j.read_text()).get("in_front_of", [])]      # only where locks really come out in front of this very part
@@ -38,6 +39,15 @@ def cel(cast, k):
     if not o.exists():
         d.mkdir(exist_ok=True); [x.unlink(missing_ok=True) for x in d.glob(f"{k}-*.png")]; H = Skull(cast); a = rgba(f); a = _neck_on(a, (0, 0, 1.0), H) if k == "body" else _inside(cast, a, (0, 0, 1.0), H); t = o.with_suffix(f".{id(a)}.part"); Image.fromarray(a, "RGBA").save(t, "PNG"); t.rename(o)
     return rgba(o)
+
+
+def _cap(cast, k, a):
+    """An arm is asked to go on under what covers its top, and painters like to go on as far as the shoulder: where that stands out over the empty background beside the body, the arm ends lower, in a round cap with its own ink, under its cover."""
+    q = 4; H, W = a.shape[:2]; S = lambda i: cv2.resize(i, (W // q, H // q), interpolation=cv2.INTER_AREA); m = S(np.asarray(Image.open(cast.master).convert("RGB"))).astype(int); bg = np.median(m[:8, :20].reshape(-1, 3), 0); e = np.abs(m - bg).max(-1) < 14; lab, _ = nd.label(e); t = np.unique(np.r_[lab[:, 0], lab[:, -1]]); e = nd.binary_erosion(np.isin(lab, t[t > 0]), iterations=2); al = S(a[..., 3]) > 128; up = np.zeros_like(al)
+    for f in _above(cast, k): up |= S(rgba(f)[..., 3]) > 60
+    rows = np.flatnonzero(al.any(1)); out = al & e & ~up; out[rows[0] + int(.4 * np.ptp(rows)):] = False; out = nd.binary_opening(out, iterations=1)
+    if out.sum() < 30: return a
+    y = int(np.flatnonzero(out.any(1))[-1]) + int(.006 * H / q); r = al[min(y + int(.04 * H / q), al.shape[0] - 1)]; xs = np.flatnonzero(r); c, w = (xs[0] + xs[-1]) / 2 * q, np.ptp(xs) / 2 * q * 1.04; h = .55 * w; yy, xx = np.mgrid[:H, :W]; u = np.clip(np.abs(xx - c) / w, 0, 1); d = yy - (y * q + h * (1 - np.sqrt(1 - u ** 2))); A = a[..., 3] * np.clip(d + .5, 0, 1); lw = .0022 * W; k_ = np.clip(lw + .5 - np.abs(d - lw), 0, 1)[..., None]; ink = np.percentile(a[a[..., 3] > 250][:, :3].astype(float), 1.5, 0); o = np.dstack([a[..., :3] * (1 - k_) + ink * k_, A]).clip(0, 255).astype(np.uint8); o[o[..., 3] == 0] = 0; return o
 
 
 def _above(cast, k):
@@ -94,7 +104,7 @@ def _inside(cast, a, box, H):
     n = int(.5 * R); long_ = S(rgba(cast.cels / "hair_long.png"))[..., 3] > 128 if "hair_long" in cast.parts and (cast.cels / "hair_long.png").exists() else np.zeros_like(hd); sil = cv2.morphologyEx(np.pad((hf[..., 3] > 128) | hd | long_, n).astype(np.uint8), cv2.MORPH_CLOSE, disc(int(.35 * R)))[n:-n, n:-n] > 0; sil = cv2.morphologyEx(nd.binary_fill_holes(sil).astype(np.uint8), cv2.MORPH_OPEN, disc(int(.12 * R))) > 0; inner = cv2.erode(sil.astype(np.uint8), disc(max(2, int(.03 * R)))) > 0; chin = H.chin / q
     z = me[..., 3] > 128; top = yy < H.eye / q; z &= ~top | (cv2.dilate(sil.astype(np.uint8), disc(2)) > 0); z = nd.binary_fill_holes(z | (cv2.erode(hd.astype(np.uint8), disc(max(2, int(.10 * R)))) > 0) & inner & (yy < chin - .35 * R)); core = hd | (S(rgba(cast.cels / "body.png")[..., 3]) > 128); big = P is not None and (p4[..., 3] > 128).sum() > .08 * z.sum()
     if big: v = z | (p4[..., 3] > 128); z |= (cv2.morphologyEx(np.pad(v, n).astype(np.uint8), cv2.MORPH_CLOSE, disc(int(.45 * R)))[n:-n, n:-n] > 0) & (yy > chin - .5 * R) & (yy < np.flatnonzero((p4[..., 3] > 128).any(1))[-1] - .04 * R) & core      # only straight behind the neck and the jaw: anywhere else the mass ends where it was drawn to end
-    over = z & ~up & (e | ((np.abs(m - want).max(-1) > 70) & (lum(m) > .5 * lum(want)))); lab, k = nd.label(over); sz = nd.sum(over, lab, range(1, k + 1)) if k else []; bite = np.isin(lab, 1 + np.flatnonzero(np.asarray(sz) > 2.5e-4 * z.size)); z &= ~nd.binary_dilation(bite, iterations=1) & ~sky; e = bite
+    over = z & ~up & (e | ((np.abs(m - want).max(-1) > 70) & (lum(m) > .5 * lum(want)))); lab, k = nd.label(over); sz = nd.sum(over, lab, range(1, k + 1)) if k else []; bite = np.isin(lab, 1 + np.flatnonzero(np.asarray(sz) > 5e-5 * z.size)); z &= ~nd.binary_dilation(bite, iterations=1) & ~sky; e = bite
     if not long_.any():                                                                    # where the painted cel shows and already is what the master shows, nothing is touched (small curls at the neck). Crumbs go
         good = ~up & (me[..., 3] > 128) & (np.abs(m - me[..., :3].astype(float)).max(-1) < 45); z |= nd.binary_closing(np.pad(good, 3), iterations=2)[3:-3, 3:-3] & (me[..., 3] > 128); lab, k = nd.label(z); sz = np.bincount(lab.ravel()); z &= ~np.isin(lab, np.flatnonzero(sz < .006 * R * R))
     if long_.any():                                                                        # long hair carries the outline. The inside stays well within it, smooth, or it looks out behind every curl as a second, darker one

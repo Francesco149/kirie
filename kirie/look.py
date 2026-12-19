@@ -46,7 +46,9 @@ class Shot:
         r = subprocess.run(["node", str(ROOT / "rig/eval.mjs"), str(model3), str(p), str(o)], capture_output=True, text=True)
         if r.returncode: raise SystemExit("eval: " + r.stderr[-1500:])
         self.j = json.loads((o.parent / "o.json").read_text()); n = len(self.j["ids"]); self.ids = self.j["ids"]; tot = sum(self.j["verts"]); A = np.fromfile(str(o) + ".bin", np.float32).reshape(-1, tot * 2 + n * 2)
-        self.P = A[:, :tot * 2].reshape(len(A), tot, 2); self.op = A[:, tot * 2:tot * 2 + n]; self.rank = A[:, -n:]; self.at = np.r_[0, np.cumsum(self.j["verts"])]; self.W, self.H = self.j["canvas"]; self.n = len(A); self.read = self.j["read"]
+        self.P = A[:, :tot * 2].reshape(len(A), tot, 2); self.op = A[:, tot * 2:tot * 2 + n]; self.rank = A[:, -n:]; self.at = np.r_[0, np.cumsum(self.j["verts"])]; self.W, self.H = self.j["canvas"]; self.n = len(A); self.read = self.j["read"]; self.full = (0, 0, self.W, self.H)
+        f = self.path.parent.parent / "parts.json"; at = json.loads(f.read_text()).get("at") if f.exists() else None
+        if at and (at[0] or at[1] or self.H > 1.2 * self.W * 4 / 3): self.P = self.P + np.array(at, np.float32); self.full = (at[0], at[1], at[0] + self.W, at[1] + self.H); m = Image.open(self.path.parent.parent.parent / "master.png").size; self.W, self.H = m      # a whole figure: places are master pixels all the same, and unless asked otherwise the window is the master's
         self.U = [np.array(u, float).reshape(-1, 2) for u in self.j["uvs"]]; self.T = [np.array(t, np.int64).reshape(-1, 3) for t in self.j["tris"]]; self._tex = _pages(self.path)
 
     def tex(self, i, f):
@@ -64,14 +66,14 @@ class Shot:
     def points(self, k, part): d = self.ids.index(part); return self.P[k, self.at[d]:self.at[d + 1]].astype(np.float64)
 
     def layers(self, k, box=None, width=700, only=None, hide=()):
-        """-> every drawn part of pose k, back to front: (id, premultiplied RGBA)"""
+        """-> every drawn part of pose k, back to front: (id, premultiplied RGBA). A shade that only darkens what is there (multiply) hides nothing and is left out"""
         x0, y0, x1, y1 = box or (0, 0, self.W, self.H); f = width / (x1 - x0); w, h = width, int(round((y1 - y0) * f)); out, raw = [], {}
         def one(d):
             if d not in raw:
                 t = self.tex(self.j["texture"][d], f); b, c = np.zeros((h, w, 4), np.float32), np.zeros((h, w), np.uint8); _tri(b, c, (self.P[k, self.at[d]:self.at[d + 1]].astype(np.float64) - [x0, y0]) * f, self.U[d] * [t.shape[1], t.shape[0]], self.T[d], t, w, h); raw[d] = b
             return raw[d]
         for d in np.argsort(self.rank[k], kind="stable"):
-            if self.op[k, d] <= 0 or (only and self.ids[d] not in only) or self.ids[d] in hide: continue
+            if self.op[k, d] <= 0 or (only and self.ids[d] not in only) or self.ids[d] in hide or self.j["flags"][d] & 2: continue
             a = one(d) * self.op[k, d]; M = [m for m in self.j["masks"][d] if m >= 0]
             if M: mk = np.max([one(m)[..., 3] for m in M], 0); a = a * mk[..., None]
             out.append((self.ids[d], a))
@@ -91,7 +93,9 @@ class Shot:
             if a is None: continue
             a *= self.op[k, d]; M = [m for m in self.j["masks"][d] if m >= 0]
             if M: a *= np.max([part(m, q)[0][..., 3] for m in M], 0)[..., None]
-            v = c[q[1]:q[3], q[0]:q[2]]; v *= 1 - a[..., 3:]; v += a
+            v = c[q[1]:q[3], q[0]:q[2]]; 
+            if self.j["flags"][d] & 2: v[..., :3] *= a[..., :3] + 1 - a[..., 3:]; continue      # multiply, as Cubism does it
+            v *= 1 - a[..., 3:]; v += a
         return (c * 255).clip(0, 255).astype(np.uint8) if bg is None else ((c[..., :3] + (1 - c[..., 3:]) * np.array(bg, np.float32) / 255) * 255).clip(0, 255).astype(np.uint8)
 
 

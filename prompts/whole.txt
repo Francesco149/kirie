@@ -1,0 +1,14 @@
+The attached picture is an unfinished drawing: the artist drew the character from the head down to the hips and stopped at a straight line; everything below that line is still empty paper. FINISH THE FIGURE down to the soles of the feet.
+
+CANVAS LOCK. Return the same canvas: same size, same framing, same scale. Everything that is already drawn stays exactly as it is, every line at the same pixel position, in the same colours. Do not move, rescale, recentre or restyle it. The straight line where the drawing stopped disappears: arms, clothes and body simply go on across it.
+
+WHAT IS MISSING: the rest of the sleeves and forearms, both hands, hips, legs and feet. {wear}
+
+POSE: standing still, seen exactly from the front, orthographic, no perspective. Both arms go on hanging down at the sides in the direction they already have, a little away from the body, so that flat background shows between each forearm and the hips. Hands empty and relaxed, every finger drawn, beside the thighs, touching nothing. Legs straight, feet a little apart with background between them, both soles flat on the same level, toes to the front. The soles are at about {feet}% of the canvas height; under them the background stays empty. No floor line, no cast shadow.
+
+BODY: {build}. Anatomy and proportions fit what is drawn already.
+
+STYLE: the same hand drew it: same ink colour, same line weight, the same flat cel colours with hard-edged shadow shapes. Clean closed outlines.
+{second}
+BACKGROUND: the same flat colour everywhere, nothing else in it. No text, no border.
+{notes}

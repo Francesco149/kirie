@@ -1,0 +1,54 @@
+# The whole figure (kirie/whole.py): two more pictures as large as the master, each with parts of its own. A character file changes or adds
+# parts in sections named after the sheet: [body.arm_l], [body.skirt], [legs.legs].
+
+[body.view]
+text = """
+CANVAS LOCK. Return the same canvas as the attached picture: same size, same framing, same scale, every line that stays at exactly the same pixel position. Do not move, rescale, recentre or restyle anything.
+
+The attached picture was enlarged: its lower part is soft. Draw it again sharp and clean, with the same line work, the same line weight and the same flat cel colours as its upper part.
+
+Take the HEAD and ALL HAIR out of the picture: face, jaw, ears, every lock in front of the body and every lock behind it, ribbons and ornaments of the head. What stays is the body in its clothes, exactly as it is: neck, shoulders, torso, both arms and both hands, everything worn on the body{keep}.
+
+Where hair hung in front of the body, the body and its clothes are drawn there, complete, with their folds, patterns and outlines. Where hair hung behind an arm or a shoulder there is only the flat background.
+
+THE NECK is complete: its two side lines go straight up and the neck ends in a flat top edge close to the top of the picture. The shade that the head threw on it has gone with the head: the neck, the hollow of the throat and the collarbones have one and the same light skin colour as the shoulders, flat, with only their thin ink lines. No chin line crosses it.
+
+The background is the same flat light grey everywhere. No text.
+{notes}"""
+
+[body.body]
+solid = true
+part = "the TORSO: the neck, shoulders, chest, belly and hips, and the clothes on them, with BOTH ARMS TAKEN OFF"
+hidden = "Where an arm hung in front of the torso, the torso goes on underneath: its side runs down from the armpit over waist and hip in one unbroken outline with the same ink, and the cloth there has its own folds and shading. Where an arm was joined, the shoulder is round and closed: no hole, no stump, no cut surface."
+without = "no arms, no sleeves, no hands, no legs, no hair, no head"
+
+[body.arm_r]
+solid = true
+part = "HER RIGHT ARM, the one on the LEFT side of the picture: the whole arm with its sleeve, its cuff and its hand with every finger"
+hidden = "At the top the arm goes on up to the shoulder joint, also where the torso's clothes cover it, and ends there in one smooth round outlined cap. Its inner side is complete where the torso covered it."
+without = "no other arm, no torso, no shoulder skin beyond the joint, no neck, no skirt, no legs, no hair"
+
+[body.arm_l]
+solid = true
+part = "HER LEFT ARM, the one on the RIGHT side of the picture: the whole arm with its sleeve, its cuff and its hand with every finger"
+hidden = "At the top the arm goes on up to the shoulder joint, also where the torso's clothes cover it, and ends there in one smooth round outlined cap. Its inner side is complete where the torso covered it."
+without = "no other arm, no torso, no shoulder skin beyond the joint, no neck, no skirt, no legs, no hair"
+
+[legs.view]
+text = """
+CANVAS LOCK. Return the same canvas as the attached picture: same size, same framing, same scale, every line that stays at exactly the same pixel position. Do not move, rescale, recentre or restyle anything.
+
+The attached picture was enlarged and is soft. Draw it again sharp and clean: crisp ink outlines of the same weight, flat cel colours, hard-edged shadow shapes.
+
+Take everything out that does not belong to the legs: the hands, sleeves and arms, hair, and the clothes of the upper body. What stays is the figure from the hips down to the soles, exactly as it is{keep}.
+
+Where a hand, a sleeve or the hem of the upper clothes covered it, it goes on underneath, drawn in full.
+
+The background is the same flat light grey everywhere. No floor, no shadow, no text.
+{notes}"""
+
+[legs.legs]
+solid = true
+part = "BOTH LEGS with the hips: everything from the waist down to the soles of the shoes, with what is worn on them"
+hidden = "The waist is closed at the top with one smooth outlined edge that lies a little higher than the hem of the clothes above it."
+without = "no hands, no arms, no upper body, no hair, no floor, no shadow on the ground"

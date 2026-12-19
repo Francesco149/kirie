@@ -10,14 +10,47 @@ from PIL import Image
 from scipy import ndimage as nd
 from .cast import FEATURES
 from .cels import rgba
-from .finish import chin_shadow, tips
+from .finish import _neck_on, cel, tips
 from .face import load
 from .model import Model, grid, strip
-from .pose import EAR, Body, Head, ROLL, ss
+from .pose import EAR, Arm, Body, Figure, Head, ROLL, ss
+from . import whole
 
 X5, Y5 = (-30, -15, 0, 15, 30), (-30, -15, 0, 15, 30)
 NAMES = {"eye_white": "EyeWhite", "iris": "Iris", "lash_low": "LashLow", "crease": "Crease", "lash_up": "LashUp", "lash_shut": "LashShut", "brow": "Brow"}
 SIDE = {"L": "R", "R": "L"}                                                           # the picture's left is the character's right
+
+
+def _at(far, k): return far[k][0], k
+
+
+def scaled(a, box, scale):
+    """a cel at a smaller size, its edge kept clean"""
+    if scale == 1: return a, box
+    p = a.astype(np.float32); p[..., :3] *= p[..., 3:] / 255; p = cv2.resize(p, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA); al = p[..., 3:]; a = np.dstack([np.where(al > .5, p[..., :3] * 255 / np.maximum(al, .5), 0), al]).round().clip(0, 255).astype(np.uint8); a[a[..., 3] < 3] = 0; return a, (box[0], box[1], box[2] / scale)
+
+
+def _limb(q, far, B, m, add, P, phys, S, size):
+    """one part of a whole figure besides the torso: the legs, an arm, a skirt, something that hangs from a belt"""
+    c, box = far[q]; a, box = scaled(cel(c, q), box, S); pt = c.parts[q]; id = "".join(w.title() for w in q.split("_")); sp = pt.get("swing"); W_, H_ = size; R = B.R; shift = lambda q_: (lambda p, V: V)
+    if q in ("arm_r", "arm_l"):
+        A = Arm(a[..., 3], box, -1 if q == "arm_r" else 1, B.cx, {k: np.array(v) * [W_, H_] for k, v in pt.get("joints", {}).items()}); s = q[-1].upper(); far_ = float(pt.get("reach", 1.0)); X = dict(ParamBodyAngleX=(-10, 0, 10), ParamBodyAngleY=(-10, 0, 10), ParamBodyAngleZ=(-10, 0, 10), ParamBreath=(0, 1))
+        for k, r in ((f"ParamArm{s}A", 30), (f"ParamArm{s}B", 30), (f"ParamHand{s}", 10)): P(k, -r, r)      # the names of Live2D's standard list; + spreads the arm
+        if "ParamSwingArms" not in m.params: P("ParamSwingArms", -1, 1); P("ParamSwingArmsTip", -1, 1); phys.append(("Arms", [("ParamBodyAngleX", 60, "X"), ("ParamBodyAngleZ", 50, "Angle"), ("ParamAngleX", 20, "X")], [("ParamSwingArms", 1, 1.0), ("ParamSwingArmsTip", 2, 1.0)], [(0, 0, 1, 1, 1, 0), (0, 13, .9, .85, 1.1, 13), (0, 25, .88, .8, 1.05, 12)]))
+        m.warp(f"Carry{s}", None, _rect(a, box, .25), 12, 6, X, lambda p, g: A.carry(g, B, p["ParamBodyAngleX"], p["ParamBodyAngleY"], p["ParamBodyAngleZ"], p["ParamBreath"]))
+        m.rotation(f"Shoulder{s}", f"Carry{s}", A.S, {f"ParamArm{s}A": (-30, 0, 30), "ParamSwingArms": (-1, 0, 1)}, lambda p: -A.side * (26 if p[f"ParamArm{s}A"] > 0 else 5) * far_ * p[f"ParamArm{s}A"] / 30 - 4 * p["ParamSwingArms"])
+        def fn(p, V): e, h, t = p[f"ParamArm{s}B"] / 30, p[f"ParamHand{s}"] / 10, p["ParamSwingArmsTip"] * A.side; return A.bend(V, (42 if e > 0 else 10) * e + 5 * t, 16 * h + 4 * t)
+        add(id, a, box, f"Shoulder{s}", 50, {f"ParamArm{s}B": (-30, 0, 15, 30), f"ParamHand{s}": (-10, 0, 10), "ParamSwingArmsTip": (-1, 0, 1)}, fn); return A
+    if not sp: add(id, a, box, "Breath", 80, {}, lambda p, V: V); return
+    n1, n2 = f"ParamSwing{id}", f"ParamSwing{id}Tip"; P(n1, -1, 1); P(n2, -1, 1); ln = float(sp.get("length", 9)); x0, y0, x1, y1 = _rect(a, box, 0); amp = np.radians(sp.get("amount", 6)); L = y1 - y0
+    if sp.get("root") == "waist":                                                         # cloth that hangs from a waistband all the way round: it sways, and the side it swings to flares while the other one closes
+        def fn(p, V): q_ = np.clip((V[:, 1] - y0) / L, 0, 1); u = (V[:, 0] - (x0 + x1) / 2) / ((x1 - x0) / 2); s, t = p[n1], p[n2]; d = L * amp * (s * q_ ** 1.5 + .8 * t * np.clip((q_ - .3) / .7, 0, 1) ** 1.8); return V + np.c_[d * (1 + .45 * u * np.sign(s + t)), -np.abs(d) * .10 - .05 * L * amp * 10 * (s * u) * q_ ** 2]
+        drive = [("ParamBodyAngleX", 70, "X"), ("ParamBodyAngleZ", 45, "Angle"), ("ParamBodyAngleY", 25, "X")]
+    else:
+        al = a[..., 3] > 60; i = np.flatnonzero(al.any(1))[0]; r = np.array([np.flatnonzero(al[i]).mean() * box[2] + box[0], i * box[2] + box[1]]) if sp.get("root", "top") == "top" else np.array(sp["root"], float) * [W_, H_]; pin = sp.get("pin", .05)
+        def fn(p, V): d = V - r; q_ = np.clip((np.hypot(*d.T) / L - pin) / (1 - pin), 0, 1.1); an = -amp * (p[n1] * q_ ** .7 + p[n2] * .9 * np.clip((q_ - .35) / .65, 0, 1.2) ** 1.5); return r + np.c_[d[:, 0] * np.cos(an) - d[:, 1] * np.sin(an), d[:, 0] * np.sin(an) + d[:, 1] * np.cos(an)]
+        drive = [("ParamBodyAngleX", 70, "X"), ("ParamBodyAngleZ", 50, "Angle"), ("ParamAngleX", 10, "X")]
+    phys.append((id, drive, [(n1, 1, 1.0), (n2, 2, 1.0)], [(0, 0, 1, 1, 1, 0), (0, ln, .92, .85, 1.2, ln), (0, 2 * ln, .9, .8, 1.1, ln)])); add(id, a, box, "Breath", 50, {n1: (-1, 0, 1), n2: (-1, 0, 1)}, fn)
 
 
 def polyfit(x, y, n): return np.polynomial.Polynomial.fit(x, y, n)
@@ -87,7 +120,11 @@ class Mouth:
 
 
 def build(cast, f, out, atlas=4096):
-    H = Head(f); o = cast.t; m = Model(out, f["size"]); body, _ = load(cast, "body"); B = Body(f, body[..., 3], o); R, cx = H.R, H.cx; W_, H_ = f["size"]
+    H = Head(f); o = cast.t; R, cx = H.R, H.cx; W_, H_ = f["size"]; far = whole.parts(cast)      # far: the parts that come from the sheets of a whole figure
+    if far:
+        torso = _neck_on(cel(*_at(far, "body")), far["body"][1], H); w = json.loads((cast.run / "whole.json").read_text()); line, crotch = whole.outline(cast, far); b_ = o.get("bust"); B = Figure(f, torso[..., 3], o, far["body"][1], line, crotch or w["tips"], w["soles"], [(x * W_, y * H_, b_["r"][0] * W_, b_["r"][1] * H_) for x, y in b_["at"]] if b_ else None)
+        at = [min([0.0] + [b[0] for _, b in far.values()]) - .05 * W_, 0.0]; m = Model(out, (round(max([W_] + [b[0] + c.sheet_size()[0] * b[2] for c, b in far.values()]) + .05 * W_ - at[0]), round(w["soles"] * 1.012)), at)
+    else: m = Model(out, f["size"]); body, _ = load(cast, "body"); B = Body(f, body[..., 3], o)
     P = lambda *a, **k: m.param(*a, **k)
     for k in "XYZ": P(f"ParamAngle{k}", -30, 30)
     for s in "LR": P(f"ParamEye{s}Open", 0, 1, 1); P(f"ParamEye{s}Smile", 0, 1)
@@ -99,9 +136,9 @@ def build(cast, f, out, atlas=4096):
     P("ParamBreath", 0, 1)
     for k in ("ParamHairFront", "ParamHairSide", "ParamHairSideTip", "ParamHairBack", "ParamHairBackTip"): P(k, -1, 1)
 
-    M = .16 * W_; whole = (-M, -M, W_ + M, H_ + M)
-    m.warp("BodyTurn", None, whole, 10, 10, dict(ParamBodyAngleX=(-10, 0, 10), ParamBodyAngleY=(-10, 0, 10), ParamBodyAngleZ=(-10, 0, 10)), lambda p, g: B.sway(g, p["ParamBodyAngleX"], p["ParamBodyAngleY"], p["ParamBodyAngleZ"]))
-    m.warp("Breath", "BodyTurn", whole, 10, 6, dict(ParamBreath=(0, 1)), lambda p, g: B.breath(g, p["ParamBreath"]))
+    M = .16 * W_; all_ = (-M, -M, W_ + M, H_ + M) if not far else (m.at[0], -M, m.at[0] + m.W, m.H + .02 * m.H)
+    m.warp("BodyTurn", None, all_, 38 if far else 10, 20 if far else 10, dict(ParamBodyAngleX=(-10, 0, 10), ParamBodyAngleY=(-10, 0, 10), ParamBodyAngleZ=(-10, 0, 10)), lambda p, g: B.sway(g, p["ParamBodyAngleX"], p["ParamBodyAngleY"], p["ParamBodyAngleZ"]))
+    m.warp("Breath", "BodyTurn", all_, 24 if far else 10, 6, dict(ParamBreath=(0, 1)), lambda p, g: B.breath(g, p["ParamBreath"]))
     top = "Breath"; phys = []
     if (bust := o.get("bust")):
         P("ParamBustX", -1, 1); P("ParamBustY", -1, 1); rx, ry = bust["r"][0] * W_, bust["r"][1] * H_; give = bust.get("give", 1.0)
@@ -111,7 +148,7 @@ def build(cast, f, out, atlas=4096):
                 u, v = (g[:, 0] - x * W_) / (1.35 * rx), (g[:, 1] - y * H_) / (1.45 * ry); k = (1 - ss(.25, 1, np.hypot(u, v))) * (.45 + .55 * ss(-.9, .25, v)); s = p["ParamBustY"]
                 d[:, 0] += k * (p["ParamBustX"] * .13 * rx * give - (g[:, 0] - x * W_) * s * .05 * give); d[:, 1] += k * (s * .17 * ry * give + (g[:, 1] - y * H_) * s * .07 * give)
             return g + d
-        m.warp("Bust", "Breath", whole, 34, 28, dict(ParamBustX=(-1, 0, 1), ParamBustY=(-1, 0, 1)), wob); top = "Bust"
+        m.warp("Bust", "Breath", all_ if not far else _rect(torso, far["body"][1], .1), 34, 28, dict(ParamBustX=(-1, 0, 1), ParamBustY=(-1, 0, 1)), wob); top = "Bust"
         phys.append(("Bust", [("ParamAngleX", 25, "X"), ("ParamBodyAngleX", 70, "X"), ("ParamBodyAngleZ", 40, "Angle")], [("ParamBustX", 1, 1.0)], [(0, 0, 1, 1, 1, 0), (0, 8, .92, .9, 1.3, 8)]))
         phys.append(("BustY", [("ParamAngleY", 30, "X"), ("ParamBodyAngleY", 80, "X"), ("ParamBreath", 25, "X")], [("ParamBustY", 1, 1.0)], [(0, 0, 1, 1, 1, 0), (0, 8, .92, .9, 1.3, 8)]))
     m.rotation("Skull", "Breath", H.pivot, dict(ParamAngleZ=(-30, 0, 30)), lambda p: ROLL * p["ParamAngleZ"] / 30)
@@ -125,10 +162,9 @@ def build(cast, f, out, atlas=4096):
     face_rect = (cx - 1.35 * R, H.eye - 1.1 * R, cx + 1.35 * R, H.chin + .45 * R); layer = {}
 
     def tex(k, scale=1.0):
-        a, box = load(cast, k)
+        a, box = (torso, far["body"][1]) if far and k == "body" else load(cast, k)
         if (k == "hair_long" or cast.parts[k].get("from") == "nobody") and cast.parts[k].get("on") != "body" and not cast.parts[k].get("derived") and box[1] + a.shape[0] * box[2] >= H_ - 4: a = tips(a)      # hair that leaves the picture at the bottom
-        if scale != 1: p = a.astype(np.float32); p[..., :3] *= p[..., 3:] / 255; p = cv2.resize(p, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA); al = p[..., 3:]; a = np.dstack([np.where(al > .5, p[..., :3] * 255 / np.maximum(al, .5), 0), al]).round().clip(0, 255).astype(np.uint8); a[a[..., 3] < 3] = 0; box = (box[0], box[1], box[2] / scale)
-        return a, box
+        return scaled(a, box, scale)
     S = o.get("texture_scale", .75)
 
     def add(id, a, box, parent, step, axes, fn, clip=None, name=None, behind=None):
@@ -159,11 +195,13 @@ def build(cast, f, out, atlas=4096):
             if pt["derived"] in FEATURES: _feature(cast, f, H, m, pt["derived"], turn("brow" if pt["derived"] == "brow" else "lash", face_rect, (18, 18), "TurnBrow" if pt["derived"] == "brow" else "TurnLash"), over=k); continue
             id, T_, step, ax, fn = made[pt["derived"]]; a, box = tex(k, S); add(id + "Over", a, box, T_, step, ax, fn); continue
         if k == "body":
-            a, box = tex(k, S); x0, y0 = m.texture("Body", a); V, Q, T = grid(a, 56 / box[2], box)
-            up = V[T][:, :, 1].min(1) < B.nape      # two meshes over one picture: only the neck needs the head's angles, and where they meet nothing moves
-            made[k] = ("Body", top, 56, dict(ParamAngleX=(-30, 0, 30), ParamAngleY=(-30, 0, 30), ParamAngleZ=(-30, 0, 30)), lambda p, V: B.neck_follow(V, H, p["ParamAngleX"], p["ParamAngleY"], p["ParamAngleZ"]))
-            for id, tri, ax in (("Body", T[~up], {}), ("Neck", T[up], dict(ParamAngleX=(-30, 0, 30), ParamAngleY=(-30, 0, 30), ParamAngleZ=(-30, 0, 30)))):
-                u, inv = np.unique(tri, return_inverse=True); m.mesh(id, top, "Body", V[u], Q[u] - [x0, y0], inv.reshape(-1, 3), ax, lambda p, V=V[u]: B.neck_follow(V, H, p.get("ParamAngleX", 0), p.get("ParamAngleY", 0), p.get("ParamAngleZ", 0)))
+            for q in far or ["body"]:
+                if q != "body": _limb(q, far, B, m, add, P, phys, S, (W_, H_)); continue
+                a, box = tex(k, S); x0, y0 = m.texture("Body", a); V, Q, T = grid(a, 56 / box[2], box)
+                up = V[T][:, :, 1].min(1) < B.nape                                         # two meshes over one picture: only the neck needs the head's angles, and where they meet nothing moves
+                made[k] = ("Body", top, 56, dict(ParamAngleX=(-30, 0, 30), ParamAngleY=(-30, 0, 30), ParamAngleZ=(-30, 0, 30)), lambda p, V: B.neck_follow(V, H, p["ParamAngleX"], p["ParamAngleY"], p["ParamAngleZ"]))
+                for id, tri, ax in (("Body", T[~up], {}), ("Neck", T[up], dict(ParamAngleX=(-30, 0, 30), ParamAngleY=(-30, 0, 30), ParamAngleZ=(-30, 0, 30)))):
+                    u, inv = np.unique(tri, return_inverse=True); m.mesh(id, top, "Body", V[u], Q[u] - [x0, y0], inv.reshape(-1, 3), ax, lambda p, V=V[u]: B.neck_follow(V, H, p.get("ParamAngleX", 0), p.get("ParamAngleY", 0), p.get("ParamAngleZ", 0)))
         elif k == "hair_back":
             a, box = tex(k, S)
             ys = np.flatnonzero(a[..., 3].any(1)) * box[2] + box[1]; y0, y1 = max(ys[0], H.eye), ys[-1]; L = max(y1 - y0, .4 * R); sp = pt.get("swing"); r = _rect(a, box, .12); T_ = hang() if "hair_long" in cast.parts else turn("back", r, (16, 16), "TurnHairBack")
@@ -179,7 +217,7 @@ def build(cast, f, out, atlas=4096):
             a, box = tex(k, S)
             def fn(p, V):
                 j = p["ParamMouthOpenY"] * .05 * (H.chin - H.eye) * ss(H.mouth - .15 * R, H.chin, V[:, 1]) * np.exp(-((V[:, 0] - cx) / (.75 * R)) ** 4); return H.turn(V + np.c_[j * 0, j], "face", p["ParamAngleX"], p["ParamAngleY"])
-            if (ch := chin_shadow(cast)) is not None: add("ChinShadow", ch, (0, 0, 4.0), turn("face", face_rect, (18, 18), "TurnFace"), .10 * R, dict(ParamMouthOpenY=(0, 1)), lambda p, V: V + [0, p["ParamMouthOpenY"] * .05 * (H.chin - H.eye)], clip=["Body", "Neck"])      # under the jaw, on the skin, and it goes where the jaw goes
+            if (w_ := float(o.get("chin_shadow", 1.0 if far else 0.0))) > 0: _neck_shadow(H, m, w_)      # (an upper body's neck has the painted one)
             add("Head", a, box, "Skull", .05 * R, dict(**XY, ParamMouthOpenY=(0, 1)), fn, behind=H.face)
             if o.get("hair_shadow", .5) and "hair_front" in cast.parts: _shadow(cast, f, H, m, add, turn, o.get("hair_shadow", .5))
             if (cast.run / "tint.png").exists() and f.get("tint"):
@@ -220,7 +258,9 @@ def build(cast, f, out, atlas=4096):
         if k == cast.order[max(cast.order.index(x) for x in FEATURES if x in cast.order)] and f.get("mouth"): _mouth(f, H, m, Mouth(f, o.get("mouth", "plain")), turn("face", face_rect, (18, 18), "TurnFace"), cast.run)
     extra = [_physics(*x) for x in phys] + [dict(name="meta.setStandardGroups", args=dict(eyeBlink=["@param:ParamEyeLOpen", "@param:ParamEyeROpen"], lipSync=["@param:ParamMouthOpenY"]))] + EXPRESSIONS
     owner = {"HairBack": "hair_back", "Body": "body", "Neck": "body", "Head": "head", "HairFront": "hair_front", **{"".join(w.title() for w in k.split("_")): k for k in cast.order}}; owner |= {n + c: k for k, n in NAMES.items() for c in "LR"}
-    (m.out / "parts.json").write_text(json.dumps(dict(cels={i: owner[i] for i in m.meshes if i in owner}, meshes=m.meshes))); log = m.write(cast.t.get("name", cast.name), extra, atlas=o.get("atlas", atlas)); return m, log
+    if far: owner = {i: q for i, q in owner.items() if i not in ("Body", "Neck")}
+    mine = {"Body": "body", "Neck": "body", **{"".join(w.title() for w in q.split("_")): q for q in far if q != "body"}} if far else {}
+    (m.out / "parts.json").write_text(json.dumps(dict(cels={i: owner[i] for i in m.meshes if i in owner}, sheets={i: [far[q][0].sheet, q] for i, q in mine.items() if i in m.meshes}, at=m.at.tolist(), size=[m.W, m.H], meshes=m.meshes))); log = m.write(cast.t.get("name", cast.name), extra, atlas=o.get("atlas", atlas)); return m, log
 
 
 HAIR = [("ParamAngleX", 60, "X"), ("ParamAngleZ", 60, "Angle"), ("ParamBodyAngleX", 40, "X"), ("ParamBodyAngleZ", 40, "Angle")]
@@ -271,6 +311,15 @@ def _shadow(cast, f, H, m, add, turn, strength):
     a, box = load(cast, "hair_front"); R = H.R; s = .25; x0, x1, y0, y1 = int(H.cx - 1.3 * R), int(H.cx + 1.3 * R), int(H.crown), int(H.chin + .1 * R); al = cv2.resize(a[max(y0, 0):y1, max(x0, 0):x1, 3], None, fx=s, fy=s, interpolation=cv2.INTER_AREA).astype(np.float32) / 255
     skin = np.array(f["mouth"]["skin"] if f.get("mouth") else [240, 205, 185]); ink = (skin * [.80, .62, .60]).clip(0, 255); t = flat(al, ink); t[t[..., 3] < 8] = 0; hang = _hang(H, *load(cast, "hair_front")); off = np.array([.010 * R, .050 * R]); r = _rect(a, box, .12)
     add("HairShadow", t, (max(x0, 0), max(y0, 0), 1 / s), turn("hair", r, (18, 16), "TurnHair", hang.sag), 60, dict(ParamHairFront=(-1, 0, 1), ParamHairSide=(-1, 0, 1), ParamHairSideTip=(-1, 0, 1)), lambda p, V: (hang(V, p["ParamHairFront"], p["ParamHairSide"], p["ParamHairSideTip"]) + off, strength), clip=["Head"])
+
+
+def _neck_shadow(H, m, strength):
+    """the head's shadow on the neck: a layer of its own that only darkens what it falls on, skin, choker or collar. Its upper edge is the jaw and goes with it; the lower edge lies on the neck and follows half the way, so it grows shorter when she looks down and slides along when she turns. A shadow glued to the chin, or one painted on the neck, gives the drawing away in the first movement"""
+    R = H.R; X = np.linspace(-.95, .95, 27) * R; ys = np.arange(H.crown, H.chin + 1); w = H.half(ys); jaw = np.array([ys[np.flatnonzero(w >= abs(x))[-1]] if (w >= abs(x)).any() else ys[0] for x in X]); low = nd.gaussian_filter1d(jaw + R * (.10 + .17 * np.exp(-(X / (.36 * R)) ** 2)), 1.6, mode="nearest"); rows = np.array([-.18, 0, .25, .5, .75, 1.0]); n = len(X)
+    J = np.tile(np.c_[H.cx + X, jaw], (len(rows), 1)); v = np.repeat(rows, n); lo = np.tile(low, len(rows)); V = J + np.c_[0 * v, np.where(v < 0, v * R, (lo - J[:, 1]) * v)]; follow = 1 - .5 * np.clip(v, 0, 1); k = 256; g = np.mgrid[:k, :k][0] / (k - 1); cov = np.clip((1 - g) / .03, 0, 1) * strength; x0, y0 = m.texture("NeckShadow", flat(cov, (204, 172, 176)))
+    def fn(p):
+        Q = H.turn(J, "face", p["ParamAngleX"], p["ParamAngleY"]); a = np.radians(ROLL * p["ParamAngleZ"] / 30); D = Q - H.pivot; Q = H.pivot + np.c_[D[:, 0] * np.cos(a) - D[:, 1] * np.sin(a), D[:, 0] * np.sin(a) + D[:, 1] * np.cos(a)]; return V + (Q - J) * follow[:, None]
+    m.mesh("NeckShadow", "Breath", "NeckShadow", V, np.c_[np.tile(np.linspace(0, k - 1, n), len(rows)), np.repeat((rows + .18) / 1.18 * (k - 1), n)] - [x0, y0], strip(n - 1, len(rows) - 1), dict(ParamAngleX=X5, ParamAngleY=Y5, ParamAngleZ=(-30, 0, 30)), fn, clip=["Body", "Neck"], blend="multiplicative")
 
 
 def _cheeks(f, H, m, parent):

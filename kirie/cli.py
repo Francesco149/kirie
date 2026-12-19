@@ -7,6 +7,7 @@ def main():
     ap = argparse.ArgumentParser(prog="kirie", description=__doc__); s = ap.add_subparsers(dest="cmd", required=True)
     p = s.add_parser("new", help="a run from one picture: draws the master candidates"); p.add_argument("name"); p.add_argument("ref"); p.add_argument("--takes", type=int, default=2); p.add_argument("--notes", default=""); p.add_argument("--painter")
     p = s.add_parser("master", help="pick master candidate N (or a file of your own)"); p.add_argument("name"); p.add_argument("pick")
+    p = s.add_parser("whole", help="finish the figure down to the feet: candidates to look at"); p.add_argument("name"); p.add_argument("--takes", type=int, default=2); p.add_argument("--pick", type=int); p.add_argument("--view", choices=("body", "legs")); p.add_argument("--mend", default=""); p.add_argument("--take", type=int, default=0); p.add_argument("--notes", default=""); p.add_argument("--painter")
     p = s.add_parser("paint", help="paint the cels"); p.add_argument("name"); p.add_argument("parts", nargs="*"); p.add_argument("--take", type=int); p.add_argument("--painter"); p.add_argument("--ticket", default="")
     p = s.add_parser("rig", help="measure the face, build the model, export it"); p.add_argument("name")
     p = s.add_parser("check", help="every gate, on the cels and on the exported model"); p.add_argument("name"); p.add_argument("--cels", action="store_true")
@@ -18,19 +19,30 @@ def main():
     s.add_parser("setup", help="fetch and build the rig backend (once)")
     p = s.add_parser("psd", help="the cels as a layered Photoshop file"); p.add_argument("name")
     p = s.add_parser("best", help="try every picture of a part that was already painted, keep the best"); p.add_argument("name"); p.add_argument("parts", nargs="+")
+    for n in ("paint", "fix", "check", "best"): s.choices[n].add_argument("--sheet", choices=("body", "legs"), help="the parts of one sheet of the whole figure")
     a = ap.parse_args()
     if a.cmd == "new":
         from . import master
         master.draw(Cast(a.name), a.ref, a.takes, a.notes, a.painter)
     elif a.cmd == "master":
         c = Cast(a.name); f = pathlib.Path(a.pick); shutil.copy(f if f.exists() else c.run / f"master_{a.pick}.png", c.master)
+    elif a.cmd == "whole":
+        from . import whole
+        c = Cast(a.name)
+        if a.view and a.mend: whole.mend(c, a.view, a.mend, a.painter, a.take)
+        elif a.view: whole.view(c, a.view, a.painter, a.take, a.notes)
+        elif a.pick is None: whole.draw(c, a.takes, a.notes, a.painter)
+        else:
+            from concurrent.futures import ThreadPoolExecutor
+            whole.pick(c, a.pick)
+            with ThreadPoolExecutor(2) as ex: list(ex.map(lambda s: whole.view(c, s, a.painter), ("body", "legs")))
     elif a.cmd == "paint":
         from . import cels
-        c = Cast(a.name); k = a.parts or list(c.parts)
+        c = Cast(a.name, a.sheet); k = a.parts or list(c.parts)
         cels.paint(c, k, tickets={x: a.ticket for x in k} if a.ticket else None, takes={x: a.take for x in k} if a.take is not None else None, painter=a.painter)
     elif a.cmd == "fix":
         from . import fix
-        fix.run(Cast(a.name), a.rounds, a.painter)
+        fix.run(Cast(a.name, a.sheet), a.rounds, a.painter)
     elif a.cmd == "view":
         from . import view
         view.serve(Cast(a.name), a.port, not a.no_open)
@@ -51,7 +63,7 @@ def main():
         psd.export(Cast(a.name))
     elif a.cmd == "best":
         from . import best
-        c = Cast(a.name)
+        c = Cast(a.name, a.sheet)
         for k in a.parts: print(k); best.pick(c, k)
     elif a.cmd == "rig":
         from . import face, gates, rig
@@ -60,8 +72,8 @@ def main():
     elif a.cmd == "check":
         import json
         from . import face, gates, gates_model
-        c = Cast(a.name); gates.solve_order(c); f = face.measure(c); R = gates.Report(); C = gates.check_cels(c, R, f)
-        if not a.cels and (c.run / "model/export").exists(): gates_model.check_model(c, f, R, C)
+        c = Cast(a.name, a.sheet); gates.solve_order(c); f = None if a.sheet else face.measure(c); R = gates.Report(); C = gates.check_cels(c, R, f)
+        if not a.cels and not a.sheet and (c.run / "model/export").exists(): gates_model.check_model(c, f, R, C)
         gates.show(R); (c.run / "report.json").write_text(json.dumps(R.rows, indent=1)); sys.exit(1 if R.bad() else 0)
 
 

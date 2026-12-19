@@ -45,7 +45,7 @@ def open_shut(): rig.Eye.shut = lambda s, x, m: s.C(x); l = rig.Eye.low; rig.Eye
 def stiff(): rig.HAIR[:] = [("ParamBreath", 1, "X")]
 def torn():
     h = rig._hang
-    def bad(*a): g = h(*a); return lambda V, f, s, t: g(V, f, s, t) + np.c_[np.where((V[:, 1] // 130) % 2 == 0, 1, -1) * 60 * abs(s), 0 * V[:, 0]]
+    def bad(*a): g = h(*a); w = lambda V, f, s, t: g(V, f, s, t) + np.c_[np.where((V[:, 1] // 130) % 2 == 0, 1, -1) * 60 * abs(s), 0 * V[:, 0]]; w.sag = g.sag; return w
     rig._hang = bad
 
 

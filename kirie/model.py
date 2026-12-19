@@ -16,8 +16,9 @@ def mochi(*a, **k):
 
 
 class Model:
-    def __init__(self, out, size):
-        self.out = pathlib.Path(out); self.W, self.H = size; self.cmds, self.params, self.def_, self.tex, self.meshes = [], {}, {}, [], {}; self.order = 0
+    def __init__(self, out, size, at=(0, 0)):
+        """at: where the canvas' corner lies in master pixels (a whole figure is wider and taller than the master)"""
+        self.out = pathlib.Path(out); self.W, self.H = size; self.at = np.array(at, float); self.cmds, self.params, self.def_, self.tex, self.meshes = [], {}, {}, [], {}; self.order = 0
         shutil.rmtree(self.out, ignore_errors=True); (self.out / "tex").mkdir(parents=True)
 
     def cmd(self, name, /, **args): self.cmds.append(dict(name=name, args=args))
@@ -28,7 +29,7 @@ class Model:
     # -- spaces: a deformer's inner space <- master pixels -----------------------------------------------------------
     def local(self, parent, P):
         P = np.asarray(P, float)
-        if parent is None: return P
+        if parent is None: return P - self.at
         d = self.def_[parent]; return (P - d["at"]) / d["size"]
 
     def _keyforms(self, ref, axes, fn):
@@ -66,7 +67,7 @@ class Model:
         ys, xs = np.nonzero(a[..., 3]); x0, y0, x1, y1 = (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1) if len(xs) else (0, 0, 1, 1)
         Image.fromarray(a[y0:y1, x0:x1], "RGBA").save(self.out / "tex" / f"{name}.png"); self.tex.append((name, int(x1 - x0), int(y1 - y0))); return int(x0), int(y0)
 
-    def mesh(self, id, parent, tex, V, uv, tri, axes, fn, clip=None, opacity=None):
+    def mesh(self, id, parent, tex, V, uv, tri, axes, fn, clip=None, opacity=None, blend=None):
         """V: rest points (master px); uv: the same points in the texture's own pixels; fn(params) -> points or (points, opacity)"""
         self.order += 1; tri = np.asarray(tri)
         args = dict(exportId=id, name=id, part="@part:PartModel", layer=f"@layer~\"{tex}\"", uv=[[round(float(x), 2), round(float(y), 2)] for x, y in uv], positions=self._r(self.local(parent, V), parent), triangles=tri.tolist(), drawOrder=300 + self.order)
@@ -75,6 +76,7 @@ class Model:
         def form(p):
             q = fn(p); q, o = q if isinstance(q, tuple) else (q, 1.0); return dict(positions=self._r(self.local(parent, q), parent), opacity=round(float(o), 4), drawOrder=300 + self.order)
         self._keyforms(f"@mesh:{id}", axes, form); self.meshes[id] = dict(tex=tex, clip=clip, verts=len(V))
+        if blend: self.cmd("mesh.update", target=f"@mesh:{id}", legacyBlend=blend)
         if clip: self.cmd("mesh.setClip", target=f"@mesh:{id}", masks=[f"@mesh:{c}" for c in clip])
 
     def write(self, name, extra=(), atlas=4096, version="4"):

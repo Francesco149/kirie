@@ -7,14 +7,20 @@ FEATURES = ["eye_white", "iris", "lash_low", "crease", "lash_up", "lash_shut", "
 ORDER = ["hair_back", "hair_long", "body", "head", *FEATURES, "hair_front"]                       # back to front; extras say where they go
 
 
+SHEETS = dict(body=["arm_r", "arm_l", "body"], legs=["legs"])                                # the rest of the figure (whole.py): back to front, again only a first guess
+
+
 class Cast:
-    def __init__(self, run):
+    """a character, or one sheet of it: `sheet` is None for the head and the upper body, else a window on the whole figure with parts and a master of its own"""
+    def __init__(self, run, sheet=None):
         self.run = pathlib.Path(run) if "/" in str(run) else ROOT / "runs" / run
-        self.name = self.run.name
+        self.name = self.run.name; self.sheet = sheet
         f = self.run / "cast.toml"
         self.t = tomllib.loads(f.read_text()) if f.exists() else {}
         base = tomllib.loads((ROOT / "prompts/parts.toml").read_text())
         mine = self.t.get("parts", {})
+        if sheet:
+            base = {k: v for k, v in tomllib.loads((ROOT / "prompts/figure.toml").read_text())[sheet].items() if k != "view"}; mine = {k: v for k, v in self.t.get(sheet, {}).items() if isinstance(v, dict)}; self.run = self.run / sheet; self.name += f"/{sheet}"
         self.parts = {}
         for k in [*base, *[k for k in mine if k not in base]]:
             p = {**base.get(k, {}), **mine.get(k, {})}
@@ -25,21 +31,27 @@ class Cast:
                 p.setdefault(x, "")
             if not p.get("off"):
                 self.parts[k] = p
-        if any("earring" in (k + p["part"]).lower() for k, p in self.parts.items() if k not in base) and "head" in self.parts:      # earrings that hang by themselves are not on the head as well
+        if any(not sheet and "earring" in (k + p["part"]).lower() for k, p in self.parts.items() if k not in base) and "head" in self.parts:      # earrings that hang by themselves are not on the head as well
             h = self.parts["head"]; h["part"] = h["part"].replace(" (with their earrings)", " (bare ears)"); h["without"] += "" if "earring" in h["without"] else ", no earrings"
-        order = [k for k in ORDER if k in self.parts]
+        order = [k for k in (SHEETS[sheet] if sheet else ORDER) if k in self.parts]
         for k, p in self.parts.items():
             if k not in order:
                 a = p.get("over") or p.get("under") or order[-1]
                 order.insert(order.index(a) + (1 if "under" not in p else 0), k)
+        self.said = bool(sheet and (said := self.t.get(sheet, {}).get("order")))                 # an order written in the character file is not solved, it is taken
+        if self.said: order = [k for k in said if k in self.parts] + [k for k in order if k not in said]
         self.first = list(order)                                                         # as the cast file has it, before the pictures were asked
         f = self.run / "order.json"                                                      # solved from the cels (gates.solve_order); a part added since keeps its place from the cast file
-        if f.exists():
+        if f.exists() and not self.said:
             o = json.loads(f.read_text())
             for k in o:
                 if k.endswith("_over") and (self.cels / f"{k}.png").exists(): self.parts[k] = dict(derived=k[:-5], part="", hidden="", without="", **({"tile": "face"} if k[:-5] in FEATURES else {}))
             if set(o) == set(self.parts): order = o
         self.order = order
+
+    def sheets(self): return [Cast(self.run, s) for s in SHEETS if (self.run / s / "cels").exists()] if not self.sheet else []
+
+    def sheet_size(self): return json.loads((self.run / "sheet.json").read_text())["size"]
 
     @property
     def master(self): return self.run / "master.png"

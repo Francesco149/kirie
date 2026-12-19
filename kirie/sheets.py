@@ -20,12 +20,12 @@ def film_frames(n=60, secs=14):
     for i in range(n * secs):
         t = i / n; e = lambda a, b: float(np.clip((t - a) / .6, 0, 1) * np.clip((b - t) / .6, 0, 1)); talk = e(1.5, 5) + e(10.6, 13.4); lau = e(7.2, 9.0); shake = e(5.2, 7.0); o = min([1.0] + [abs(t - b) / .09 for b in blinks if abs(t - b) < .09])
         x = 24 * np.sin(2 * np.pi * .16 * t) * (1 - shake) + shake * 27 * np.sin(2 * np.pi * 1.5 * t); y = S(t, .23, 13, 1) + 8 * lau; z = S(t, .13, 13, .5) + 8 * lau; m = talk * (.5 + .5 * np.sin(2 * np.pi * 3.1 * t) * np.sin(2 * np.pi * 1.27 * t + 1)) * .95 + lau * (.75 + .2 * np.sin(2 * np.pi * 5 * t))
-        F.append({A + "X": x, A + "Y": y, A + "Z": z, B + "X": x * .3, B + "Z": z * .32, B + "Y": y * .25, "ParamBreath": .5 + .5 * np.sin(2 * np.pi * .27 * t), **both(ParamEye_Open=max(0., o - .9 * lau), ParamEye_Smile=float(max(lau, .0))), "ParamEyeBallX": float(np.clip(x / 26 + S(t, .4, .2), -1, 1)), "ParamEyeBallY": float(np.clip(y / 22, -1, 1)), "ParamMouthOpenY": float(np.clip(m, 0, 1)), "ParamMouthForm": float(np.clip(.2 + lau + S(t, .3, .25), -1, 1)), **both(ParamBrow_Y=.35 * lau + S(t, .21, .25)), "ParamCheek": lau})
+        F.append({A + "X": x, A + "Y": y, A + "Z": z, B + "X": x * .3, B + "Z": z * .32, B + "Y": y * .25, "ParamBreath": .5 + .5 * np.sin(2 * np.pi * .27 * t), **both(ParamEye_Open=max(0., o - .9 * lau), ParamEye_Smile=float(max(lau, .0))), "ParamEyeBallX": float(np.clip(x / 26 + S(t, .4, .2), -1, 1)), "ParamEyeBallY": float(np.clip(y / 22, -1, 1)), "ParamMouthOpenY": float(np.clip(m, 0, 1)), "ParamMouthForm": float(np.clip(.2 + lau + S(t, .3, .25), -1, 1)), **both(ParamBrow_Y=.35 * lau + S(t, .21, .25)), "ParamCheek": lau, **{f"ParamArm{c}A": float(np.clip(2 + 5 * np.sin(2 * np.pi * .19 * t + q) + 12 * lau, -30, 30)) for c, q in (("L", 0), ("R", 1.1))}, **{f"ParamArm{c}B": float(np.clip(3 + 6 * np.sin(2 * np.pi * .23 * t + q) + 16 * lau, -30, 30)) for c, q in (("L", .6), ("R", 2.0))}, **{f"ParamHand{c}": 4 * float(np.sin(2 * np.pi * .31 * t + q)) for c, q in (("L", 0), ("R", 2.4))}})
     return [{k: float(v) for k, v in f.items()} for f in F]
 
 
 def film(m3, out, box=None, h=800, fps=30, bg=(203, 197, 188)):
-    F = film_frames(60); S = Shot(m3, dict(clip=dict(fps=60, frames=F))); box = box or (0, 0, S.W, S.H); w = int(h * (box[2] - box[0]) / (box[3] - box[1])) // 2 * 2; p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", str(fps), "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-movflags", "+faststart", str(out)], stdin=subprocess.PIPE)
+    F = film_frames(60); known = {p["id"] for p in Shot(m3, [{}]).j["params"]}; F = [{k: v for k, v in x.items() if k in known} for x in F]; S = Shot(m3, dict(clip=dict(fps=60, frames=F))); box = box or (0, 0, S.W, S.H); w = int(h * (box[2] - box[0]) / (box[3] - box[1])) // 2 * 2; p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", str(fps), "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-movflags", "+faststart", str(out)], stdin=subprocess.PIPE)
     from concurrent.futures import ThreadPoolExecutor
     idx = list(range(0, S.n, 60 // fps))
     with ThreadPoolExecutor(4) as ex:
@@ -46,5 +46,8 @@ def make(cast, with_film=True):
     X = []
     for q in sorted((ex / "expressions").glob("*.json")): X.append((q.name.split(".")[0], {p["Id"]: p["Value"] + next((z["def"] for z in s.j["params"] if z["id"] == p["Id"]), 0) for p in json.loads(q.read_text())["Parameters"]}))
     s2 = Shot(m3, [p for _, p in X]); sheet([s2.draw(i, head, 460, smooth=2) for i in range(s2.n)], 4, d / "expressions.jpg", labels=[n for n, _ in X])
+    if s.full[3] > 1.2 * H:                                                               # a whole figure: how it stands, leans, turns, and what its arms and clothes do
+        P_ = {p["id"] for p in s.j["params"]}; sw = {p: 1 for p in P_ if p.startswith("ParamSwing") and not p.startswith("ParamSwingTail")}; S([{}, {B + "X": 10, A + "X": 30}, {B + "X": -10, A + "X": -30}, {B + "Z": 10, A + "Z": 12}, {B + "Z": -10, A + "Z": -12}, {B + "Y": -10, A + "Y": -20}, {"ParamArmLA": 30, "ParamArmRA": 30}, {"ParamArmLA": 12, "ParamArmRA": 20, "ParamArmLB": 30, "ParamArmRB": 15, "ParamHandL": 10}, sw, {k: -v for k, v in sw.items()}], s.full, 420, 5, "figure")
+        if with_film: film(m3, d / "figure.mp4", (s.full[0] - .12 * W, s.full[1], s.full[2] + .12 * W, s.full[3]), 1000)
     if with_film: film(m3, d / "film.mp4")
     print(f"  {d}")

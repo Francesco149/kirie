@@ -23,21 +23,26 @@ def badness(R, k):
 
 def look(cast):
     R = gates.Report(); gates.solve_order(cast)
-    try: f = face.measure(cast)
+    try: f = None if cast.sheet else face.measure(cast)
     except (SystemExit, Exception) as e: f = None; print(f"  face: {str(e)[:120]}")       # noqa: BLE001  (a cel can be so wrong that there is no face to measure)
     gates.check_cels(cast, R, f); return R
 
 
 def _alone(job):
     """how bad part k is with its new picture and every other cel as it was"""
-    run, k, n = job; run = pathlib.Path(run)
+    run, k, n, sheet = job; run = pathlib.Path(run)
     with tempfile.TemporaryDirectory() as t:
         d = pathlib.Path(t) / run.name; d.mkdir()
+        if sheet:                                                                          # a sheet lies in its character's folder, beside the neighbours it shows
+            d = pathlib.Path(t) / run.parent.name; d.mkdir()
+            for f in run.parent.iterdir():
+                if f.name != sheet: (d / f.name).symlink_to(f)
+            d = d / sheet; d.mkdir()
         for f in run.iterdir():
             if f.is_file() and f.suffix in (".toml", ".json", ".png"): shutil.copy(f, d / f.name)
         shutil.copytree(run / "cels", d / "cels", ignore=shutil.ignore_patterns(".final"))
         for x in ("png", "json"): shutil.copy(run / "tries" / f"{k}.{n}.new.{x}", d / "cels" / f"{k}.{x}")
-        with contextlib.redirect_stdout(io.StringIO()): return badness(look(Cast(d)), k)
+        with contextlib.redirect_stdout(io.StringIO()): return badness(look(Cast(d) if not sheet else Cast(d.parent, sheet)), k)
 
 
 def _code(cast, k, R, tries, log):
@@ -88,7 +93,7 @@ def run(cast, rounds=3, painter=None):
         cels.paint(cast, list(T), tickets={k: " ".join(dict.fromkeys(t)) for k, t in T.items()}, takes=take, painter=painter)
         for k in T:                                                                        # every new picture is judged alone, among the old others: a head that went wrong must not cost the hair its place
             for x in ("png", "json"): shutil.copy(cast.cels / f"{k}.{x}", tries / f"{k}.{n}.new.{x}"); shutil.copy(tries / f"{k}.{n}.{x}", cast.cels / f"{k}.{x}")
-        with ProcessPoolExecutor(min(3, len(T))) as ex: now_ = dict(zip(T, ex.map(_alone, [(str(cast.run), k, n) for k in T])))
+        with ProcessPoolExecutor(min(3, len(T))) as ex: now_ = dict(zip(T, ex.map(_alone, [(str(cast.run), k, n, cast.sheet) for k in T])))
         for k in T:
             now = now_[k]; better = now < was[k]; done |= {k} if now > was[k] - .15 and now else set(); log.append(dict(round=n, part=k, gates=[r["gate"] for r in R.bad() if r["part"] == k], before=round(was[k], 2), after=round(now, 2), kept="new" if better else "old")); print(f"  {k}: {was[k]:.2f} -> {now:.2f}{'' if better else ' (kept the old one)'}{'; no third picture' if k in done else ''}", flush=True)
             if better:

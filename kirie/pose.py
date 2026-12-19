@@ -96,12 +96,12 @@ class Head:
 
 
 class Body:
-    def __init__(self, f, body_alpha, opts):
-        self.W, self.H = f["size"]; h = f["head"]; self.cx = opts.get("body_cx", h["cx"]); self.chin = h["chin"]; self.R = h["R"]
-        al = body_alpha > 128; w = al.sum(1).astype(float); top = int(np.flatnonzero(w)[0]); self.top = top
-        n = float(np.median(w[top:top + int(.12 * self.R)])); j = top                        # the neck: rows as wide as its top; the shoulders begin where it spreads
-        while j < self.H - 1 and w[j] < 1.7 * n: j += 1
-        self.neck, self.base = n / 2, float(min(j, self.chin + 1.4 * self.R)); self.foot = float(self.H); self.nape = max(self.base, self.chin + .25 * self.R)      # nape: below it the neck stands still. A hood may reach far above `base`
+    def __init__(self, f, body_alpha, opts, box=(0, 0, 1.0)):
+        self.W, self.H = f["size"]; h = f["head"]; self.cx = opts.get("body_cx", h["cx"]); self.chin = h["chin"]; self.R = h["R"]; q = box[2]; y = lambda i: i * q + box[1]
+        al = body_alpha > 128; w = al.sum(1).astype(float) * q; top = int(np.flatnonzero(w)[0]); self.top = y(top)
+        n = float(np.median(w[top:top + int(.12 * self.R / q)])); j = top                    # the neck: rows as wide as its top; the shoulders begin where it spreads
+        while j < len(w) - 1 and w[j] < 1.7 * n: j += 1
+        self.neck, self.base = n / 2, float(min(y(j), self.chin + 1.4 * self.R)); self.foot = float(self.H); self.nape = max(self.base, self.chin + .25 * self.R)      # nape: below it the neck stands still. A hood may reach far above `base`
 
     def up(self, y):
         """0 at the bottom edge of the picture, 1 from the shoulders up"""
@@ -129,3 +129,56 @@ class Body:
         a = np.radians(ROLL * az / 30) * k; px, py = head.pivot; X, Y = x - px, y - py
         lift = np.sin(PITCH * ay / 30) * self.R * (.22 if ay > 0 else .12) * k; side = np.sin(YAW * ax / 30) * self.R * .30 * k
         return np.stack([px + X * np.cos(a) - Y * np.sin(a) + side, py + X * np.sin(a) + Y * np.cos(a) - lift], 1)
+
+
+class Figure(Body):
+    """the whole figure. It stands on its soles, leans from the hips, and turns as one solid, the chest all the way, the hips half, the feet not at all: torso, skirt and legs are one function of the place, so nothing slips at a waist or a hem"""
+    def __init__(self, f, body_alpha, opts, box, outline, crotch, floor, bust=None):
+        """outline: (heights, half widths) of torso and legs without the arms, in master pixels"""
+        super().__init__(f, body_alpha, opts, box); self.floor = float(floor); self.hip = float(crotch - .10 * (floor - crotch)); self.foot = self.floor; self.ys, self.ws = outline; self.bust = bust or []; self.chest = self.base + .22 * (self.hip - self.base)
+
+    def half(self, y): return np.interp(np.asarray(y, float), self.ys, self.ws)
+
+    def twist(self, y):
+        """how much of the turn a height takes part in"""
+        return .45 * ss(self.floor, self.hip, y) + .55 * ss(self.hip, self.chest, y)
+
+    def turn(self, P, bx):
+        P = np.asarray(P, float); x, y = P[:, 0], P[:, 1]; a = np.sin(np.radians(21) * bx / 10); c = 1 - np.cos(np.radians(21) * bx / 10); k = self.twist(y); X = x - self.cx; w = self.half(y); u = np.clip(X / w, -1.15, 1.15); on = ss(self.chin, self.base + .25 * self.R, y)
+        z = .60 * np.minimum(w, 2.0 * self.R) * np.clip(1 - np.abs(u) ** 2.3, 0, 1) * on + .10 * self.R * (1 - on)
+        for bx_, by_, rx, ry in self.bust: z = z + .38 * rx * np.exp(-((x - bx_) / (.85 * rx)) ** 2 - ((y - by_) / (.95 * ry)) ** 2)
+        dx = z * a - np.clip(X, -w, w) * c * on - .10 * a * np.abs(u) * np.minimum(np.abs(X), w) * on      # the near side opens a little, the far one closes
+        return np.stack([x + dx * k, y - .03 * a * X * k * on * ss(self.hip, self.chest, y)], 1)
+
+    def lean(self, y):
+        """-> how far over a height is when she leans (the length of the bent spine below it), and how much of the angle it has"""
+        D = self.hip - self.chest; s = np.clip(self.hip - np.asarray(y, float), 0, None); u = np.clip(s / D, 0, 1); return D * (u ** 3 - u ** 4 / 2) + np.clip(s - D, 0, None), ss(0, D, s)
+
+    def sway(self, P, bx, by, bz):
+        P = self.turn(P, bx); x, y = P[:, 0], P[:, 1]; legs = ss(self.floor, self.hip, y); up = ss(self.hip, self.chest, y); s, k = self.lean(y); t = np.radians(7.0) * bz / 10; b = by / 10
+        dx = np.sin(t) * s - .055 * self.R * bz / 10 * legs + self.R * bx / 10 * (.04 * legs + .07 * up)      # the hips go the other way and carry her
+        dy = (x - self.cx) * np.sin(t * k) - b * (.085 if b > 0 else .115) * self.R * (.55 * legs + .45 * up); return np.stack([x + dx, y + dy], 1)
+
+    def breath(self, P, t):
+        P = np.asarray(P, float); x, y = P[:, 0], P[:, 1]; k = ss(self.hip, self.chest, y); c = np.exp(-((y - self.chest) / (.5 * self.R)) ** 2); return np.stack([x + t * .010 * (x - self.cx) * c, y - t * .034 * self.R * k], 1)
+
+
+class Arm:
+    """an arm that hangs from its shoulder. The joints are measured on its cel: the round cap at the top, the elbow, the wrist where the sleeve or the skin narrows to the hand"""
+    def __init__(self, alpha, box, side, cx, spec=None):
+        q = box[2]; al = alpha > 128; rows = np.flatnonzero(al.sum(1) > 4); i0, i1 = rows[0], rows[-1]; n = i1 - i0; self.side = side; E = np.full(al.shape[0], np.nan); Wd = E.copy()      # side: -1 on the picture's left, 1 on its right
+        for i in rows:                                                                    # the outer edge, and the run of paint that begins there: an open jacket's front hangs further in
+            c = np.flatnonzero(al[i]); c = c if side < 0 else c[::-1]; g = np.flatnonzero(np.abs(np.diff(c)) > 1); r = c[: g[0] + 1] if len(g) and g[0] > 12 else c; E[i] = r[0]; Wd[i] = abs(r[-1] - r[0]) + 1
+        cuff = float(np.nanpercentile(Wd[i0 + int(.60 * n):i0 + int(.80 * n)], 60)); r = np.minimum(Wd / 2, .75 * cuff); C = nd.gaussian_filter1d(np.interp(np.arange(al.shape[0]), rows, (E - side * r)[rows]), .03 * n); at = lambda t: np.array([C[int(i0 + t * n)] * q + box[0], (i0 + t * n) * q + box[1]])
+        top = float(np.nanmedian(r[i0 + int(.05 * n):i0 + int(.15 * n)])) / n; self.r = cuff / 2 * q; s = spec or {}; self.S = np.array(s.get("shoulder", at(max(top, .06))), float); self.E = np.array(s.get("elbow", at(.47)), float); self.Wr = np.array(s.get("wrist", at(.80)), float); self.tip = at(.99)
+
+    def bend(self, P, elbow, wrist):
+        """degrees, + is outwards and up"""
+        P = np.asarray(P, float)
+        for J, from_, ang, soft in ((self.Wr, self.E, wrist, .45), (self.E, self.S, elbow, .8)):
+            d = J - from_; d = d / np.hypot(*d); e = (P - J) @ d; n = (P - J) @ [-d[1], d[0]]; inner = np.abs(n) * (np.sign(n) == np.sign(np.array([-self.side, 0]) @ [-d[1], d[0]])); a = np.radians(-self.side * ang) * ss(-soft * self.r, soft * self.r, e) * (1 - ss(1.5 * self.r, 2.3 * self.r, inner)); X, Y = (P - J).T; P = J + np.stack([X * np.cos(a) - Y * np.sin(a), X * np.sin(a) + Y * np.cos(a)], 1)
+        return P
+
+    def carry(self, P, B, bx, by, bz, t):
+        """the arm as a whole goes where its shoulder goes; what hangs does not lean as far as the chest does"""
+        J = B.sway(B.breath(self.S[None], t), bx, by, bz)[0]; a = np.radians(7.0) * bz / 10 * .45; near = 1 - .035 * self.side * np.sin(np.radians(21) * bx / 10); X, Y = ((np.asarray(P, float) - self.S) * near).T; return J + np.stack([X * np.cos(a) - Y * np.sin(a), X * np.sin(a) + Y * np.cos(a)], 1)

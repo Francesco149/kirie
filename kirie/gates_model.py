@@ -12,6 +12,19 @@ from .look import Shot, _tri, sheet
 A = "ParamAngle"; B = "ParamBodyAngle"
 
 
+class Window:
+    """a Shot seen through the window of one sheet of a whole figure: its pixels, its size"""
+    def __init__(self, S, at, px, size): self.S, self.at_, self.px = S, np.array(at, float), px; self.W, self.H = size; self.ids, self.T, self.n, self.j = S.ids, S.T, S.n, S.j
+    def points(self, k, id): return (self.S.points(k, id) - self.at_) / self.px
+    def layers(self, k, box=None, width=700, **o): return self.S.layers(k, (self.at_[0], self.at_[1], self.at_[0] + self.W * self.px, self.at_[1] + self.H * self.px), width, **o)
+
+
+def body_poses(params):
+    """what breaks a body: leans, turns, arms, cloth"""
+    arm = lambda a, b, h: {f"ParamArm{c}A": a for c in "LR"} | {f"ParamArm{c}B": b for c in "LR"} | {f"ParamHand{c}": h for c in "LR"}; sw = [p for p in params if p.startswith(("ParamSwing", "ParamBust"))]
+    P = [{}, {B + "X": 10}, {B + "X": -10}, {B + "Z": 10}, {B + "Z": -10}, {B + "Y": 10, "ParamBreath": 1}, {B + "Y": -10}, arm(30, 0, 0), arm(-30, -30, 0), arm(15, 30, 10), arm(0, 30, -10), {p: 1 for p in sw}, {p: -1 for p in sw}, {**{p: 1 for p in sw}, **arm(20, 10, 0), B + "X": 10, B + "Z": -10}]; return [{k: v for k, v in p.items() if k in params} for p in P]
+
+
 def poses(params):
     P = [{}]
     P += [{A + "X": x, A + "Y": y} for x, y in itertools.product((-30, 0, 30), repeat=2) if x or y] + [{A + "Z": z, A + "X": x} for z, x in ((-30, 0), (30, 0), (30, 30), (-30, -30), (30, -30), (-30, 30))]
@@ -45,13 +58,24 @@ def track(S, k, part, pts):
 
 
 def check_model(cast, f, R, C=None, width=640):
-    m3 = next((cast.run / "model/export").glob("*.model3.json")); parts = json.loads((cast.run / "model/parts.json").read_text())["cels"]; S = Shot(m3, [{}]); ids = S.ids; PS = poses([p["id"] for p in S.j["params"]]); S = Shot(m3, PS); C = C or Cels(cast); W, H = S.W, S.H; fr = width / W; h = int(round(H * fr)); mil = 1000 / width; bare, folds, st = {}, {}, {}
+    m3 = next((cast.run / "model/export").glob("*.model3.json")); info = json.loads((cast.run / "model/parts.json").read_text()); parts = info["cels"]; S = Shot(m3, [{}]); params = [p["id"] for p in S.j["params"]]; PS = poses(params); S = Shot(m3, PS); C = C or Cels(cast); W, H = S.W, S.H; inner = next((i for i in S.ids if parts.get(i) == "hair_back"), None) if "hair_long" in cast.parts else None
+    _motion(cast, S, PS, C, parts, R, width, inner)
+    if info.get("sheets"):                                                                 # the rest of a whole figure, sheet by sheet, in poses of its own
+        Q = body_poses(params); F = Shot(m3, Q)
+        for c in cast.sheets(): s = json.loads((c.run / "sheet.json").read_text()); _motion(c, Window(F, s["at"], s["px"], s["size"]), Q, Cels(c), {i: q for i, (sh, q) in info["sheets"].items() if sh == c.sheet}, R, width, only=True)
+    _rest(cast, S, f, R); _turn(S, PS, f, R, W and width / W); _travel(cast, S, PS, f, R, parts); _eyes(m3, f, R); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
+    n = sum(S.j["verts"]); lim = (LIM["verts"], LIM["moc_mb"]) if not info.get("sheets") else (1.4 * LIM["verts"], 2 * LIM["moc_mb"]); R.add("size", "moc3", [n, round(st_, 1)], list(lim), n <= lim[0] and st_ <= lim[1]); return S
+
+
+def _motion(cast, S, PS, C, parts, R, width, inner=None, only=False):
+    """edges that come into view, triangles turned over or torn, two meshes of one drawing that come apart: through all poses, in the window of the cels they are compared with"""
+    ids = S.ids; W, H = S.W, S.H; fr = width / W; h = int(round(H * fr)); mil = 1000 / width; bare, folds, st = {}, {}, {}
     # edges a cel has only because something covered it: no ink, hidden at rest
     raw = {}
     for k in C.order:
         if k in ("eye_white", "iris", "lash_low", "crease", "lash_up", "brow", "glasses") or cast.parts[k].get("derived"): continue
         e, ink = C.outline(k); z = e & ~ink & nd.binary_erosion(C.above(k), iterations=2); lab, n = nd.label(z, np.ones((3, 3))); z &= np.isin(lab, 1 + np.flatnonzero(nd.sum(z, lab, range(1, n + 1)) > .008 * C.W)) if n else z; raw[k] = np.repeat(nd.binary_dilation(z).astype(np.float32)[..., None], 4, 2)
-    ghost = (0.0, 0, (0, 0, 0, 0)); inner = next((i for i in ids if parts.get(i) == "hair_back"), None) if "hair_long" in cast.parts else None
+    ghost = (0.0, 0, (0, 0, 0, 0))
     for k in range(S.n):
         L = S.layers(k, None, width); over = np.ones((h, width), np.float32)
         if inner:                                                                          # ghost: with long hair the inside never has an outline of its own
@@ -68,7 +92,7 @@ def check_model(cast, f, R, C=None, width=640):
                 if n:
                     s = nd.sum(z, lab, range(1, n + 1)); i = int(np.argmax(s)); v = float(s[i]) * mil / 2.4                  # the marks are about two pixels wide
                     if v > bare.get(q, (0,))[0]: o = nd.find_objects(lab)[i]; bare[q] = (v, k, (o[1].start, o[0].start, o[1].stop, o[0].stop))
-            if k and see.max() > .05 and not id.startswith(("Mouth", "Line", "Lip", "Teeth", "Tongue", "HairShadow", "ChinShadow", "Cheek")):
+            if k and see.max() > .05 and (not only or q) and not id.startswith(("Mouth", "Line", "Lip", "Teeth", "Tongue", "HairShadow", "NeckShadow", "Cheek")):
                 s1, s2, ok = strain(S.points(0, id), S.points(k, id), S.T[d]); ix = np.full((h, width), -1, np.int64); _index(ix, S.points(k, id) * fr, S.T[d], width, h); z = (ix >= 0) & (see > .3); t = ix[z]
                 if len(t):
                     fl = np.zeros((h, width), bool); fl[z] = s2[t] < 0; v = 1e4 * fl.sum() / (width * h)
@@ -90,8 +114,6 @@ def check_model(cast, f, R, C=None, width=640):
     if inner: R.add("ghost", "hair_back", round(ghost[0], 1), LIM["ghost"], ghost[0] <= LIM["ghost"], [pct(ghost[2], (width, h))] if ghost[0] > LIM["ghost"] else [], note=f"the inner hair looks out behind the long hair at {pv(ghost[1])}" if ghost[0] > LIM["ghost"] else "")
     for id, (v, k) in seam.items(): R.add("seam", id, round(v, 2), LIM["seam_px"], v <= LIM["seam_px"], note=f"two meshes of one drawing come apart at {pv(k)}" if v > LIM["seam_px"] else "")
     for id, (w, k, hi, lo) in st.items(): R.add("stretch", id, [hi, lo], [LIM["stretch"], LIM["squash"]], w <= 1, note=f"at {pv(k)}" if w > 1 else "")
-    _rest(cast, S, f, R); _turn(S, PS, f, R, fr); _travel(cast, S, PS, f, R, parts); _eyes(m3, f, R); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
-    R.add("size", "moc3", [sum(S.j["verts"]), round(st_, 1)], [LIM["verts"], LIM["moc_mb"]], sum(S.j["verts"]) <= LIM["verts"] and st_ <= LIM["moc_mb"]); return S
 
 
 def _b(z): ys, xs = np.nonzero(z); return (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1) if len(xs) else (0, 0, 0, 0)
@@ -99,7 +121,8 @@ def _b(z): ys, xs = np.nonzero(z); return (xs.min(), ys.min(), xs.max() + 1, ys.
 
 def _rest(cast, S, f, R):
     """the finished model at rest is the master: all of it, and by itself the mouth, which no cel gate sees (code draws it)"""
-    M = np.asarray(Image.open(cast.master).convert("RGB")); w = S.W // 3; m = cv2.resize(M, (w, S.H // 3), interpolation=cv2.INTER_AREA).astype(int); a = cv2.resize(S.draw(0, None, w, bg=tuple(int(v) for v in np.median(m[:20].reshape(-1, 3), 0))), (w, S.H // 3)).astype(int); D = np.abs(a - m).max(-1); z = nd.binary_opening(nd.uniform_filter(D.astype(np.float32), 3) > 58, iterations=1); v = 1e4 * z.sum() / z.size; R.add("rest", "model", round(v, 1), LIM["rest_total"], v <= LIM["rest_total"], [pct(_b(z), (z.shape[1], z.shape[0]))] if v > LIM["rest_total"] else [], note="the model at rest against the master, hundredths of a percent of the canvas")
+    M = np.asarray(Image.open(cast.master).convert("RGB")); w = S.W // 3; m = cv2.resize(M, (w, S.H // 3), interpolation=cv2.INTER_AREA).astype(int); a = cv2.resize(S.draw(0, None, w, bg=tuple(int(v) for v in np.median(m[:20].reshape(-1, 3), 0))), (w, S.H // 3)).astype(int); D = np.abs(a - m).max(-1); z = nd.binary_opening(nd.uniform_filter(D.astype(np.float32), 3) > 58, iterations=1); h = f["head"]; yy, xx = np.mgrid[:m.shape[0], :w] * 3; z &= ~((np.abs(xx - h["cx"]) < .9 * h["R"]) & (yy > h["chin"] - .5 * h["R"]) & (yy < h["chin"] + .45 * h["R"]) & (m.mean(-1) < a.mean(-1) - 20))      # the master's own shadow under the chin is not wanted: the rig throws one that moves
+    v = 1e4 * z.sum() / z.size; R.add("rest", "model", round(v, 1), LIM["rest_total"], v <= LIM["rest_total"], [pct(_b(z), (z.shape[1], z.shape[0]))] if v > LIM["rest_total"] else [], note="the model at rest against the master, hundredths of a percent of the canvas")
     if f.get("mouth"):
         L = np.array(f["mouth"]["line"]) / 3; hw = np.ptp(L[:, 0]) / 2; y0, y1, x0, x1 = int(L[:, 1].min() - .55 * hw), int(L[:, 1].max() + .6 * hw), int(L[:, 0].min() - .15 * hw), int(L[:, 0].max() + .15 * hw); d = nd.uniform_filter(D[y0:y1, x0:x1].astype(np.float32), 3); v = float((d > 40).mean()); R.add("rest", "mouth", round(v, 3), LIM["rest_mouth"], v <= LIM["rest_mouth"], [pct((x0, y0, x1, y1), (w, S.H // 3))] if v > LIM["rest_mouth"] else [], note="the closed mouth does not look like the master's" if v > LIM["rest_mouth"] else "")
 
