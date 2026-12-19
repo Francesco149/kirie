@@ -90,7 +90,7 @@ class Body:
         al = body_alpha > 128; w = al.sum(1).astype(float); top = int(np.flatnonzero(w)[0]); self.top = top
         n = float(np.median(w[top:top + int(.12 * self.R)])); j = top                        # the neck: rows as wide as its top; the shoulders begin where it spreads
         while j < self.H - 1 and w[j] < 1.7 * n: j += 1
-        self.neck, self.base = n / 2, float(min(j, self.chin + 1.4 * self.R)); self.foot = float(self.H)
+        self.neck, self.base = n / 2, float(min(j, self.chin + 1.4 * self.R)); self.foot = float(self.H); self.nape = max(self.base, self.chin + .25 * self.R)      # nape: below it the neck stands still. A hood may reach far above `base`
 
     def up(self, y):
         """0 at the bottom edge of the picture, 1 from the shoulders up"""
@@ -114,7 +114,7 @@ class Body:
 
     def neck_follow(self, P, head, ax, ay, az):
         """the neck's top goes with the skull (it must never show its end under a lifted chin), its foot stays with the shoulders"""
-        P = np.asarray(P, float); x, y = P[:, 0], P[:, 1]; k = (1 - ss(head.chin - .70 * self.R, max(self.base, self.chin + .25 * self.R), y)) * (1 - ss(1.15 * self.neck, 1.9 * self.neck, np.abs(x - self.cx)))
+        P = np.asarray(P, float); x, y = P[:, 0], P[:, 1]; k = (1 - ss(head.chin - .70 * self.R, self.nape, y)) * (1 - ss(1.15 * self.neck, 1.9 * self.neck, np.abs(x - self.cx)))
         a = np.radians(ROLL * az / 30) * k; px, py = head.pivot; X, Y = x - px, y - py
         lift = np.sin(PITCH * ay / 30) * self.R * (.22 if ay > 0 else .12) * k; side = np.sin(YAW * ax / 30) * self.R * .30 * k
         return np.stack([px + X * np.cos(a) - Y * np.sin(a) + side, py + X * np.sin(a) + Y * np.cos(a) - lift], 1)

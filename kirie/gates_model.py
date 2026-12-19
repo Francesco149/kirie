@@ -5,6 +5,7 @@ import numpy as np
 from numba import njit
 from PIL import Image
 from scipy import ndimage as nd
+from scipy.spatial import cKDTree
 from .gates import LIM, Cels, name, pct, say
 from .look import Shot, _tri, sheet
 
@@ -68,11 +69,17 @@ def check_model(cast, f, R, C=None, width=640):
                         hi, lo = float(np.percentile(s1[t], 99)), float(np.percentile(np.abs(s2[t]), 1)); w = max(hi / LIM["stretch"], LIM["squash"] / max(lo, 1e-3))
                         if w > st.get(id, (0,))[0]: st[id] = (w, k, round(hi, 2), round(lo, 2))
             over *= 1 - a[..., 3]
+    seam = {}                                                                              # two meshes over one drawing: where they share a point at rest they share it in every pose
+    for q in {v for v in parts.values()}:
+        for i, j in itertools.combinations([i for i in ids if parts.get(i) == q], 2):
+            d, n = cKDTree(S.points(0, i)).query(S.points(0, j)); s = np.flatnonzero(d < .05)
+            if len(s): v = [float(np.hypot(*(S.points(k, i)[n[s]] - S.points(k, j)[s]).T).max()) for k in range(S.n)]; k = int(np.argmax(v)); seam[f"{i}+{j}"] = (v[k], k)
     pv = lambda k: json.dumps({a.replace("Param", ""): b for a, b in PS[k].items()}).replace('"', "") if len(PS[k]) < 5 else f"pose {k}"
     for q in raw:
         v, k, b = bare.get(q, (0, 0, (0, 0, 0, 0))); ok = v <= LIM["bare_run"] or getattr(R, "ink", 1) < .5
         R.add("bare", q, round(v, 1), LIM["bare_run"], ok, [] if ok else [pct(b, (width, h))], note="" if ok else f"an unfinished edge comes into view at {pv(k)}", ticket=f"{name(cast, q).capitalize()} has to go on further underneath what covers it: its edge there is not a drawn end. It continues by another 10% of the canvas and closes with its own ink outline.")
     for id, (v, k, b) in folds.items(): R.add("fold", id, round(v, 2), LIM["fold"], v <= LIM["fold"], [pct(b, (width, h))] if v > LIM["fold"] else [], note=f"turned over at {pv(k)}" if v > LIM["fold"] else "")
+    for id, (v, k) in seam.items(): R.add("seam", id, round(v, 2), LIM["seam_px"], v <= LIM["seam_px"], note=f"two meshes of one drawing come apart at {pv(k)}" if v > LIM["seam_px"] else "")
     for id, (w, k, hi, lo) in st.items(): R.add("stretch", id, [hi, lo], [LIM["stretch"], LIM["squash"]], w <= 1, note=f"at {pv(k)}" if w > 1 else "")
     _rest(cast, S, f, R); _turn(S, PS, f, R, fr); _eyes(m3, f, R); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
     R.add("size", "moc3", [sum(S.j["verts"]), round(st_, 1)], [LIM["verts"], LIM["moc_mb"]], sum(S.j["verts"]) <= LIM["verts"] and st_ <= LIM["moc_mb"]); return S

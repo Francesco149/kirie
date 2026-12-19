@@ -13,6 +13,7 @@
  "bare_run": 6,
  "gap_area": 0.35,
  "fold": 0.4,
+ "seam_px": 0.5,
  "stretch": 2.2,
  "squash": 0.3,
  "shut_white": 0.02,

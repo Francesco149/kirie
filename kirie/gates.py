@@ -116,18 +116,18 @@ def interleave(cast, order):
     into a cel of their own (<part>_over) that lies on top and moves with the part it came from."""
     for k in [k for k in order if k.endswith("_over")]: order.remove(k); (cast.cels / f"{k}.png").unlink(missing_ok=True); cast.parts.pop(k, None)
     cast.order = order; C = Cels(cast); out = list(order); d = {k: np.abs(C.a[k][..., :3].astype(int) - C.M).max(-1) for k in C.order}
-    for q in [q for q in C.order if q in ("hair_front", "body", "hair_long")]:
+    for q in [q for q in C.order if q in ("hair_back", "hair_front", "body", "hair_long")]:
         lift = np.zeros((C.H, C.W), bool); top = None; tops = []
         for k in C.order[C.order.index(q) + 1:]:
-            if k in FEATURES or k in STANDARD or cast.parts[k].get("tile") or cast.parts[k].get("derived"): continue
+            if k in FEATURES or (k in STANDARD if q != "hair_back" else k != "body") or cast.parts[k].get("tile") or cast.parts[k].get("derived"): continue      # tips of the back hair may hang in front of a hood or a collar
             clear = ~C.above(k); both = (C.a[k][..., 3] > 128) & (C.a[q][..., 3] > 200) & clear; e = {i: nd.uniform_filter(np.minimum(d[i], 90).astype(np.float32) * both, 7) / np.maximum(nd.uniform_filter(both.astype(np.float32), 7), .05) for i in (q, k)}; z = both & ((e[q] + 7 < e[k]) & (e[q] < 30) | (e[q] + 22 < e[k]) & (e[q] < 60))      # which of the two looks like the master round here
             z = nd.binary_closing(nd.binary_opening(z, iterations=2), iterations=4) & (C.a[q][..., 3] > 128) & ~(both & (e[k] + 7 < e[q])); lab, n = nd.label(z)
             if n: z &= np.isin(lab, 1 + np.flatnonzero(1e4 * nd.sum(z, lab, range(1, n + 1)) / z.size > .6))
             allb = (C.a[k][..., 3] > 128) & (C.a[q][..., 3] > 128); dark = allb & ~clear                                   # where both are hidden at rest nobody can compare: they lie there as they do at the nearest place that shows
-            if z.any() and dark.any(): w = clear & allb; i = nd.distance_transform_edt(~w, return_distances=False, return_indices=True); z |= dark & z[i[0], i[1]]
+            if z.any() and dark.any() and q != "hair_back": w = clear & allb; i = nd.distance_transform_edt(~w, return_distances=False, return_indices=True); z |= dark & z[i[0], i[1]]
             mid = [C.a[x][..., 3] > 60 for x in C.order[C.order.index(q) + 1:C.order.index(k)] if x not in FEATURES and not x.endswith("_over")]      # what lies between the two stays in front of the lower one
             if mid: z &= ~np.any(mid, 0)
-            if z.any(): w_ = np.ptp(np.flatnonzero((C.a["head"][..., 3] > 128).any(0))) / 2 if "head" in C.a else 160; lift |= (nd.distance_transform_edt(~z) < .15 * w_) & ~((C.a[k][..., 3] > 128) & (d[k] < 30) & ~z) & (C.a[q][..., 3] > 0) & (~np.any(mid, 0) if mid else True); top = k; tops.append(k)
+            if z.any(): w_ = np.ptp(np.flatnonzero((C.a["head"][..., 3] > 128).any(0))) / 2 if "head" in C.a else 160; lift |= (nd.distance_transform_edt(~z) < .15 * w_) & ~((C.a[k][..., 3] > 128) & (d[k] < 30) & ~z) & (C.a[q][..., 3] > 0) & (~np.any(mid, 0) if mid else True) & (clear if q == "hair_back" else True); top = k; tops.append(k)
         if top is None: continue
         a = cel(cast, q).copy(); m = cv2.resize(nd.gaussian_filter(lift.astype(np.float32), .8), (a.shape[1], a.shape[0]), interpolation=cv2.INTER_CUBIC); a[..., 3] = (a[..., 3] * np.clip((m - .5) * 6 + .5, 0, 1)).astype(np.uint8); a[a[..., 3] == 0] = 0; id = f"{q}_over"
         (cast.cels / f"{id}.json").write_text(json.dumps(dict(in_front_of=tops))); Image.fromarray(a, "RGBA").save(cast.cels / f"{id}.png"); cast.parts[id] = dict(derived=q, part=f"{q} in front of {top}", hidden="", without="")
