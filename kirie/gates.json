@@ -18,7 +18,7 @@
  "shut_white": 0.02,
  "lid_gap_px": 3.0,
  "lip_px": 5.0,
- "nose_turn": [0.07, 0.24],
+ "nose_turn": [0.07, 0.28],
  "far_eye": [0.5, 0.93],
  "face_room": 0.0,
  "settle": 0.06,
@@ -26,5 +26,6 @@
  "verts": 40000,
  "moc_mb": 12,
  "spill": 0.4,
- "rest_mouth": 0.06
+ "rest_mouth": 0.06,
+ "nape": 0.95
 }

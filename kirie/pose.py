@@ -8,8 +8,9 @@ import numpy as np
 from scipy import ndimage as nd
 
 ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((np.asarray(x, float) - a) / (b - a), 0, 1))
-YAW, PITCH, ROLL = np.radians(22.5), np.radians(16.0), 19.0                            # what ParamAngleX / Y / Z = 30 look like
+YAW, PITCH, ROLL = np.radians(19.0), np.radians(14.5), 19.0                            # what ParamAngleX / Y / Z = 30 look like
 
+AXIS = .48                                                                              # the head turns about the neck, which stands behind its middle: all of it travels, the face most
 EAR = .08                                                                              # an ear's depth on the near side; on the far side it slips back behind the cheek (turn)
 
 
@@ -52,8 +53,9 @@ class Head:
 
     def hair(self, x, y, lift=.1):
         """front hair: a shell over the skull; what hangs below the jaw keeps the depth of the temple it hangs from"""
-        e = self.chin - self.eye; R = 1.12 * self.R; u = np.clip(np.abs(np.asarray(x, float) - self.cx) / R, 0, 1.25); y = np.minimum(y, self.mouth)
+        e = self.chin - self.eye; R = 1.12 * self.R; u = np.clip(np.abs(np.asarray(x, float) - self.cx) / R, 0, 1.25); y0 = y; y = np.minimum(y, self.mouth)
         m = np.interp(y, [self.crown - .12 * self.H, self.crown + .04 * self.H, self.crown + .22 * self.H, self.eye - .4 * e, self.mouth], [-.06, .10, .78, 1.0, 1.0]); r = np.interp(y, [self.crown, self.eye, self.mouth], [.0, .30, .34])
+        f = ss(self.mouth, self.chin + .3 * self.R, y0); m = m + (r + .08 - m) * f            # what hangs free below the jaw is a curtain, not a dome
         return r + (m - r) * (1 - np.clip(u, 0, 1) ** 2.4) - .5 * np.clip(u - 1, 0, .25) + lift * ss(self.crown, self.crown + .25 * self.H, y)
 
     def back(self, x, y):
@@ -70,10 +72,13 @@ class Head:
         """points P (n, 2) of a part with that kind of depth, at ParamAngleX = ax, ParamAngleY = ay (+ : to the picture's right, up)"""
         P = np.asarray(P, float); x, y = P[:, 0], P[:, 1]; a, b = np.sin(YAW * ax / 30), np.sin(PITCH * ay / 30); ca, cb = 1 - np.cos(YAW * ax / 30), 1 - np.cos(PITCH * ay / 30)
         z = self.depth(kind, x, y) * self.R; X, Y = x - self.cx, y - self.axis
-        if kind == "face" and self.ears and slip: z = z - .34 * self.R * ss(0, 1, (self._outside(x, y)[2] / self.R - .02) / .24) * ss(0, .5, np.sign(X) * a) * (1 - ss(self.ear, self.ear + .3 * self.R, y) * .0)
-        elif kind == EAR: z = z - .34 * self.R * ss(0, .5, np.sign(X) * a)                  # hangs from the ear, under the cheek
+        if kind == "face" and self.ears and slip: z = z - .16 * self.R * ss(0, 1, (self._outside(x, y)[2] / self.R - .02) / .24) * ss(0, .34, np.sign(X) * a)
+        elif kind == EAR: z = z - .16 * self.R * ss(0, .34, np.sign(X) * a)                  # hangs from the ear, under the cheek
         u = np.clip(np.abs(X) / (1.15 * self.R), 0, 1); v = np.clip(np.abs(Y) / (.62 * self.H), 0, 1)
         dx = z * a - X * ca * (1 - u ** 4); dy = -z * b - Y * cb * (1 - v ** 4)              # the outline of a solid does not shrink when it turns: other parts of it come round
+        if isinstance(kind, float) and kind != EAR:                                         # stiff things at the sides (horns, animal ears): the far one tucks in behind the head and narrows, the near one opens
+            far = ss(0, .30, np.sign(X) * a) * ss(.35, 1.0, np.abs(X) / self.R); near = ss(0, .30, -np.sign(X) * a) * ss(.35, 1.0, np.abs(X) / self.R); dx = dx - X * .055 * far + X * .03 * near
+        dx = dx + AXIS * self.R * a; e = ss(self.eye, self.crown - .1 * self.H, y); dy = dy + b * e * .13 * self.R      # looking up the crown sinks back, looking down it comes over
         dy = dy + .10 * a * b * X * 1.0                                                      # a turned and lifted head leans its eye line a little
         k = 1 + .05 * (-X / self.R * a) * np.clip(z / self.R, 0, 1)                          # near side a touch larger, far side smaller
         return np.stack([x + dx + X * (k - 1), y + dy + Y * (k - 1)], 1)
@@ -94,11 +99,12 @@ class Body:
     def sway(self, P, bx, by, bz):
         """ParamBodyAngleX / Y / Z (+-10)"""
         P = np.asarray(P, float); x, y = P[:, 0], P[:, 1]; k = self.up(y); bx, by, bz = bx / 10, by / 10, bz / 10
-        half = .42 * self.W; u = np.clip((x - self.cx) / half, -1.2, 1.2); below = ss(self.chin, self.base + .05 * self.H, y)
-        z = (.10 + .10 * (1 - np.clip(u, -1, 1) ** 2) * below) * self.W                       # the chest travels further than the shoulders' ends
-        dx = np.sin(np.radians(11)) * bx * z * k; dx = dx - bx * .05 * (x - self.cx) * np.sign(x - self.cx) * np.sign(bx + 1e-9) * k * below * np.sign(bx + 1e-9) * (1 if bx else 0) * .6
-        t = np.radians(4.2) * bz * ss(self.foot, self.base, y); dy0 = self.foot - y; X = x - self.cx
-        dx = dx + np.sin(t) * dy0 * .72 ; dy = X * np.sin(t) * 1.0                            # a lean bends the spine: more the higher up
+        half = .40 * self.W; u = (x - self.cx) / half; c = np.clip(u, -1.25, 1.25); below = ss(self.chin, self.base + .05 * self.H, y); an = np.radians(15) * bx
+        z = (.17 + .20 * (1 - np.minimum(np.abs(c), 1) ** 2) * below) * self.W                # the chest stands before the spine and travels most, the shoulders' ends least
+        dx = np.sin(an) * z * .62 * k; dx = dx - (x - self.cx) * (1 - np.cos(an)) * 1.2 * k - np.sign(an) * np.abs(np.sin(an)) * .16 * (x - self.cx) * c * np.sign(c) * below * k * np.sign(c) * 1.0      # the far shoulder comes in, the near one goes out
+        dy1 = -np.sin(an) * .10 * (x - self.cx) * below * k * .5
+        t = np.radians(5.0) * bz * ss(self.foot, self.base, y); dy0 = self.foot - y; X = x - self.cx
+        dx = dx + np.sin(t) * dy0 * .72 ; dy = X * np.sin(t) * 1.35 + dy1                            # a lean bends the spine: more the higher up
         dy = dy - by * (.012 if by > 0 else .016) * self.H * k
         return np.stack([x + dx, y + dy], 1)
 
@@ -110,5 +116,5 @@ class Body:
         """the neck's top goes with the skull (it must never show its end under a lifted chin), its foot stays with the shoulders"""
         P = np.asarray(P, float); x, y = P[:, 0], P[:, 1]; k = (1 - ss(head.chin - .70 * self.R, max(self.base, self.chin + .25 * self.R), y)) * (1 - ss(1.15 * self.neck, 1.9 * self.neck, np.abs(x - self.cx)))
         a = np.radians(ROLL * az / 30) * k; px, py = head.pivot; X, Y = x - px, y - py
-        lift = np.sin(PITCH * ay / 30) * self.R * (.22 if ay > 0 else .12) * k; side = np.sin(YAW * ax / 30) * self.R * .08 * k
+        lift = np.sin(PITCH * ay / 30) * self.R * (.22 if ay > 0 else .12) * k; side = np.sin(YAW * ax / 30) * self.R * .30 * k
         return np.stack([px + X * np.cos(a) - Y * np.sin(a) + side, py + X * np.sin(a) + Y * np.cos(a) - lift], 1)

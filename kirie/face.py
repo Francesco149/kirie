@@ -66,18 +66,25 @@ def mouth_line(cast, f):
     t = np.asarray(Image.open(cast.run / "tile_face.png").convert("RGB")).astype(int)
     crop = lambda p: np.asarray(Image.open(cast.cels / f"{p}.png").convert("RGBA").crop(b).resize((n, n), Image.LANCZOS))
     hd = crop("head"); D = np.abs(t - hd[..., :3]).max(-1) * (hd[..., 3] > 250)
-    for p in ("hair_front", *[q for q in cast.order if cast.order.index(q) > cast.order.index("hair_front")]):
+    for p in ("hair_front", *[q for q in cast.order if cast.order.index(q) > cast.order.index("hair_front") and not cast.parts[q].get("derived")]):
         if not cast.parts[p].get("tile"): D[nd.binary_dilation(crop(p)[..., 3] > 20, iterations=8)] = 0
-    for p in [q for q in cast.order if cast.parts[q].get("tile") and q not in ("eye_white", "iris")]:         # glasses, lower lashes: not a mouth either
+    for p in [q for q in cast.order if cast.parts[q].get("tile") and q not in ("eye_white", "iris") and not cast.parts[q].get("derived")]:         # glasses, lower lashes: not a mouth either
         D[nd.binary_dilation(cv2.resize(rgba(cast.cels / f"{p}.png")[..., 3], (n, n)) > 20, iterations=10)] = 0
     eyes = max(e["bot"][1] for e in f["eyes"].values()); y0, y1 = int((eyes + .18 * (f["head"]["chin"] - eyes) - b[1]) / k), int((f["head"]["chin"] - .1 * (f["head"]["chin"] - eyes) - b[1]) / k)
     cx = (f["head"]["cx"] - b[0]) / k; hw = .55 * f["head"]["R"] / k; D[:y0] = 0; D[y1:] = 0; D[:, :int(cx - hw)] = 0; D[:, int(cx + hw):] = 0
     lum = t.mean(-1); skin = np.median(t[(hd[..., 3] > 250) & (D < 12) & (np.arange(n)[:, None] > y0) & (np.arange(n)[:, None] < y1)].reshape(-1, 3), 0)
-    ink = (D > 45) & (lum < skin.mean() - 35); ink = nd.binary_closing(ink, np.ones((3, 9))); c = [(s, m, np.ptp(np.flatnonzero(m.any(0)))) for s, m in blobs(ink, 30)]
+    R_ = f["head"]["R"] / k; D = D * nd.binary_erosion(hd[..., 3] > 250, iterations=int(.055 * R_))      # the jaw's own line is not a mouth
+    def lines(d, l):                                                                       # strokes that lie across the middle of the face, wider than high
+        c = []
+        for s_, m_ in blobs(nd.binary_closing((D > d) & (lum < skin.mean() - l), np.ones((3, 9))), 30):
+            x_ = np.flatnonzero(m_.any(0)); y_ = np.flatnonzero(m_.any(1)); w_ = np.ptp(x_) + 1
+            if w_ > .10 * R_ and w_ > 1.3 * np.ptp(y_) and abs(x_.mean() - cx) < .30 * R_: c.append((s_, m_, w_))
+        return c
+    c = lines(45, 35) or lines(22, 8)                                                      # dark ink first; a mouth drawn in pink or brown next
     if not c: return None
     s, m, wd = max(c, key=lambda q: q[2])
     for s2, m2, w2 in c:                                                                  # a line drawn in two strokes
-        if m2 is not m and abs(nd.center_of_mass(m2)[0] - nd.center_of_mass(m)[0]) < .25 * wd and w2 > .12 * wd: m = m | m2
+        if m2 is not m and abs(nd.center_of_mass(m2)[0] - nd.center_of_mass(m)[0]) < .25 * max(wd, .3 * R_) and w2 > .12 * wd: m = m | m2
     xs = np.flatnonzero(m.any(0)); painted = np.percentile(m.sum(0)[xs], 75) > .13 * wd
     if painted:                                                                           # painted lips: the mouth is as wide as they are, the line is somewhere in them
         al = nd.binary_fill_holes(nd.binary_closing((D > 22) & nd.binary_dilation(m, iterations=int(.10 * wd)), iterations=3)); lb, nn = nd.label(al); al = lb == 1 + np.argmax(nd.sum(al, lb, range(1, nn + 1))); xs = np.flatnonzero(al.any(0))
@@ -100,6 +107,20 @@ def mouth_line(cast, f):
     g = np.linspace(-1, 1, 49); return dict(line=[[round(float((x0 + x1) / 2 + q * wd / 2) * k + b[0], 2), round(float(np.interp((x0 + x1) / 2 + q * wd / 2, xs, yy)) * k + b[1], 2)] for q in g], width=round(thick * k, 2), color=[int(v) for v in col], skin=[int(v) for v in skin], strips=dict(up=round(up * k, 2), low=round(dn * k, 2), line=round(half * k, 2), u=1.06), tint=round(float((out["low"][..., 3] > 60).mean() + (out["up"][..., 3] > 60).mean()), 3))
 
 
+def tint(cast, f):
+    """The soft colour an artist lays on the skin and no cel carries: lid shading, the shade beside the nose, a blush. It is what the master still has over the stacked cels in the open middle of the face, where nothing but skin lies. -> tint.png, in the tile"""
+    b = json.loads((cast.run / "face_box.json").read_text()); n = 1024; k = (b[2] - b[0]) / n; R = f["head"]["R"] / k; out = cast.run / "tint.png"; out.unlink(missing_ok=True); t = np.asarray(Image.open(cast.run / "tile_face.png").convert("RGB").resize((n, n), Image.LANCZOS)).astype(np.float32); crop = lambda p: np.asarray(Image.open(cast.cels / f"{p}.png").convert("RGBA").crop(b).resize((n, n), Image.LANCZOS)); til = lambda p: np.asarray(Image.open(cast.cels / f"{p}.png").convert("RGBA").resize((n, n), Image.LANCZOS))
+    hd = crop("head"); c = hd[..., :3].astype(np.float32); ok = nd.binary_erosion(hd[..., 3] > 250, iterations=int(.03 * R)); skin = np.median(hd[ok][:, :3], 0)
+    for p in cast.order:
+        if cast.parts[p].get("new") or cast.parts[p].get("derived") or not (cast.cels / f"{p}.png").exists(): continue
+        if cast.parts[p].get("tile"): a = til(p)[..., 3] > 12; ok &= ~nd.binary_dilation(a, iterations=max(2, int(.008 * R)))
+        elif p not in ("head", "body", "hair_back"): ok &= ~nd.binary_dilation(crop(p)[..., 3] > 12, iterations=int(.05 * R))
+    if f.get("mouth"): L = (np.array(f["mouth"]["line"]) - [b[0], b[1]]) / k; y, x = np.mgrid[:n, :n]; ok &= ~((x > L[:, 0].min() - .1 * R) & (x < L[:, 0].max() + .1 * R) & (y > L[:, 1].min() - .2 * R) & (y < L[:, 1].max() + .25 * R))
+    d = cv2.GaussianBlur(t - c, (0, 0), 1.0); D = np.abs(d).max(-1); z = ok & (D > 8) & (D < 90) & (d.mean(-1) < 6); lab, m = nd.label(nd.binary_opening(z, iterations=1)); sz = nd.sum(z, lab, range(1, m + 1)) if m else []; z = np.isin(lab, 1 + np.flatnonzero(np.asarray(sz) > .0012 * R * R))
+    if z.sum() < .002 * R * R: return
+    al = np.clip((D - 5) / 12, 0, 1) * nd.gaussian_filter(nd.binary_dilation(z, iterations=2).astype(np.float32), 1.6) * nd.gaussian_filter(ok.astype(np.float32), 1.2); Image.fromarray(np.dstack([t, al * 255]).clip(0, 255).astype(np.uint8), "RGBA").save(out); f["tint"] = round(float(z.sum() / (R * R)), 4)
+
+
 def measure(cast):
     hd, _ = load(cast, "head"); f = dict(size=[hd.shape[1], hd.shape[0]], head=head_shape(hd), eyes={}); cx = f["head"]["cx"]; P = {k: load(cast, k) for k in ("eye_white", "iris", "lash_up", "lash_low", "crease", "brow") if k in cast.parts}
     S = {k: sides(a, b, cx) for k, (a, b) in P.items()}
@@ -115,7 +136,7 @@ def measure(cast):
     g = hd[..., :3].astype(int).mean(-1); z = np.abs(g - nd.median_filter(g[::4, ::4], 41).repeat(4, 0).repeat(4, 1)[:g.shape[0], :g.shape[1]]) if g.shape[0] % 4 == 0 and g.shape[1] % 4 == 0 else np.abs(g - np.median(g))
     yy, xx = np.mgrid[:g.shape[0], :g.shape[1]]; z = (z > 14) & (np.abs(xx - cx) < .22 * R) & (yy > f["eyes"]["L"]["top"]) & (yy < my - .06 * R); q = blobs(z, 12)
     f["nose"] = [round(float(v), 1) for v in (lambda c: (c[1], c[0]))(nd.center_of_mass(max(q, key=lambda t: t[0])[1]))] if q else [cx, (eb + 2 * my) / 3]
-    (cast.run / "face.json").write_text(json.dumps(f)); return f
+    tint(cast, f); (cast.run / "face.json").write_text(json.dumps(f)); return f
 
 
 def picture(cast, f, out):

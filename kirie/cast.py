@@ -34,7 +34,7 @@ class Cast:
         if f.exists():
             o = json.loads(f.read_text())
             for k in o:
-                if k.endswith("_over") and (self.cels / f"{k}.png").exists(): self.parts[k] = dict(derived=k[:-5], part="", hidden="", without="")
+                if k.endswith("_over") and (self.cels / f"{k}.png").exists(): self.parts[k] = dict(derived=k[:-5], part="", hidden="", without="", **({"tile": "face"} if k[:-5] in FEATURES else {}))
             if set(o) == set(self.parts): order = o
         self.order = order
 

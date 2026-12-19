@@ -120,15 +120,25 @@ def interleave(cast, order):
         lift = np.zeros((C.H, C.W), bool); top = None
         for k in C.order[C.order.index(q) + 1:]:
             if k in FEATURES or k in STANDARD or cast.parts[k].get("tile") or cast.parts[k].get("derived"): continue
-            clear = ~C.above(k); both = (C.a[k][..., 3] > 128) & (C.a[q][..., 3] > 200) & clear; e = {i: nd.uniform_filter(np.minimum(d[i], 90).astype(np.float32) * both, 7) / np.maximum(nd.uniform_filter(both.astype(np.float32), 7), .05) for i in (q, k)}; z = both & (e[q] + 7 < e[k]) & (e[q] < 30)      # which of the two looks like the master round here
+            clear = ~C.above(k); both = (C.a[k][..., 3] > 128) & (C.a[q][..., 3] > 200) & clear; e = {i: nd.uniform_filter(np.minimum(d[i], 90).astype(np.float32) * both, 7) / np.maximum(nd.uniform_filter(both.astype(np.float32), 7), .05) for i in (q, k)}; z = both & ((e[q] + 7 < e[k]) & (e[q] < 30) | (e[q] + 22 < e[k]) & (e[q] < 60))      # which of the two looks like the master round here
             z = nd.binary_closing(nd.binary_opening(z, iterations=2), iterations=4) & (C.a[q][..., 3] > 128) & ~(both & (e[k] + 7 < e[q])); lab, n = nd.label(z)
             if n: z &= np.isin(lab, 1 + np.flatnonzero(1e4 * nd.sum(z, lab, range(1, n + 1)) / z.size > .6))
+            allb = (C.a[k][..., 3] > 128) & (C.a[q][..., 3] > 128); dark = allb & ~clear                                   # where both are hidden at rest nobody can compare: they lie there as they do at the nearest place that shows
+            if z.any() and dark.any(): w = clear & allb; i = nd.distance_transform_edt(~w, return_distances=False, return_indices=True); z |= dark & z[i[0], i[1]]
             if z.any(): lift |= nd.binary_dilation(z, iterations=5) & ~((C.a[k][..., 3] > 128) & (d[k] < 30) & ~z) & (C.a[q][..., 3] > 0); top = k
         if top is None: continue
         a = rgba(cast.cels / f"{q}.png").copy(); m = cv2.resize(nd.gaussian_filter(lift.astype(np.float32), .8), (a.shape[1], a.shape[0]), interpolation=cv2.INTER_CUBIC); a[..., 3] = (a[..., 3] * np.clip((m - .5) * 6 + .5, 0, 1)).astype(np.uint8); a[a[..., 3] == 0] = 0; id = f"{q}_over"
         Image.fromarray(a, "RGBA").save(cast.cels / f"{id}.png"); cast.parts[id] = dict(derived=q, part=f"{q} in front of {top}", hidden="", without="")
         if id in out: out.remove(id)
         out.insert(out.index(top) + 1, id); print(f"  {q} comes out in front of {top} in places: {id}")
+    if "hair_front" in C.a:                                                                # lashes and brows that the artist drew over the hair
+        b = json.loads((cast.run / "face_box.json").read_text()) if (cast.run / "face_box.json").exists() else None; hf = C.a["hair_front"][..., 3] > 200
+        for q in [q for q in ("lash_up", "brow") if q in C.a and b]:
+            on = [C.a[k][..., 3] > 60 for k in C.order[C.order.index("hair_front") + 1:] if k not in FEATURES and not k.endswith("_over") and not cast.parts[k].get("tile")]; both = (C.a[q][..., 3] > 110) & hf & ~np.any(on or [np.zeros_like(hf)], 0); z = both & (d[q] + 25 < d["hair_front"]); lab, n = nd.label(nd.binary_dilation(z))
+            if n: z &= np.isin(lab, 1 + np.flatnonzero(nd.sum(z, lab, range(1, n + 1)) > 14))
+            if 1e4 * z.sum() / z.size < .15: continue
+            g = nd.binary_dilation(z, iterations=2) & hf & ~(both & ~z & (d["hair_front"] + 25 < d[q])); a = rgba(cast.cels / f"{q}.png").copy(); n_ = a.shape[0]; x0, y0, x1, y1 = [v // C.f for v in b]; m = cv2.resize(nd.gaussian_filter(np.pad(g, 400)[y0 + 400:y1 + 400, x0 + 400:x1 + 400].astype(np.float32), .7), (n_, n_), interpolation=cv2.INTER_CUBIC); a[..., 3] = (a[..., 3] * np.clip((m - .5) * 4 + .5, 0, 1)).astype(np.uint8); a[a[..., 3] == 0] = 0; id = f"{q}_over"
+            Image.fromarray(a, "RGBA").save(cast.cels / f"{id}.png"); cast.parts[id] = dict(derived=q, tile="face", part=f"{q} drawn over the hair", hidden="", without=""); last = max(out.index(x) for x in ("hair_front", "hair_front_over") if x in out); out.insert(last + 1, id); print(f"  {q} is drawn over the hair in places: {id}")
     return out
 
 def premul_resize(a, size):
@@ -180,12 +190,15 @@ def check_cels(cast, R, f=None):
             z = line & (C.a[q][..., 3] > 250) & (nd.distance_transform_edt(C.a[q][..., 3] > 128) < .030 * W); n = int(z.sum())      # only what a movement can bring into view
             if n < 400: continue
             eq = z & (np.abs(a[..., :3].astype(int) - C.a[q][..., :3]).max(-1) < 26) & (grad(lum(C.a[q])) > 55); same = float(eq.sum() / n)
-            if same > LIM["double"]:
+            if same > (.6 if cast.parts[k].get("code") else LIM["double"]):
                 sp = runs(nd.binary_opening(nd.uniform_filter(eq.astype(np.float32), 9) > .15), 8)[:2]; w = [pct(x[1], (W, H)) for x in sp] or [pct(_box(eq), (W, H))]
                 R.add("double", k, round(same, 2), LIM["double"], False, w, ticket=f"The cel still holds a copy of {name(cast, q)}, which is another cel: the strands {' and '.join(say(x) for x in w)}. Take those strands away completely; underneath lies only {nm}, in its own quieter tone.")
         # hole: a gap in this cel exactly where something lay on it
         if vis > 0:                                                                  # spill: paint where the master shows empty background
             z = nd.binary_opening((al > 128) & C.empty & ~C.above(k, 60), iterations=2); v = area(z.sum()); R.add("spill", k, round(v, 2), LIM["spill"], v <= LIM["spill"], [pct(_box(z), (W, H))] if v > LIM["spill"] else [], ticket=f"{nm.capitalize()} reaches out where the master shows only empty background, " + (say(pct(_box(z), (W, H))) if z.any() else "") + ". It is smaller than that: it stays inside the outline the character has in the master.")
+        if k == "hair_back" and cast.parts[k].get("code") and f:                           # nape: the inner mass is short. A long one swings out over the shoulders as a dark wedge
+            lo = np.flatnonzero((al > 128).sum(1) > 3)[-1] * C.f; far = (lo - f["head"]["chin"]) / f["head"]["R"]; seen_low = np.flatnonzero((shown & (nd.uniform_filter(shown.astype(np.float32), 5) > .9)).any(1)); far = min(far, .8) if len(seen_low) and seen_low[-1] * C.f > lo - .2 * f["head"]["R"] else far
+            R.add("nape", k, round(float(far), 2), LIM["nape"], far <= LIM["nape"], ticket=f"The mass is far too long. It is only the hair at the back of the skull: it ends at the nape, a little below the chin, no lower than {100 * (f['head']['chin'] + .55 * f['head']['R']) / (C.H * C.f):.0f}% of the height, in pointed outlined tips. Nothing hangs over the shoulders or the chest.")
         if not cast.parts[k].get("solid"): continue
         en = nd.binary_fill_holes(al > 128) & ~(al > 128) & C.above(k); lab, n = nd.label(en); big = [(area(s), o) for s, o in zip(nd.sum(en, lab, range(1, n + 1)), nd.find_objects(lab))] if n else []; big = [b for b in big if b[0] > LIM["hole"]]
         R.add("hole", k, round(max([b[0] for b in big], default=0), 2), LIM["hole"], not big, [pct((o[1].start, o[0].start, o[1].stop, o[0].stop), (W, H)) for _, o in big[:4]], ticket=f"{nm.capitalize()} has a hole " + (say(pct((big[0][1][1].start, big[0][1][0].start, big[0][1][1].stop, big[0][1][0].stop), (W, H))) if big else "") + " where something lay on it. It is one closed surface: the hole is filled with its own material.")

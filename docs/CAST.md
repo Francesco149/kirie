@@ -1,0 +1,52 @@
+# The character file (`runs/NAME/cast.toml`)
+
+The only thing written by hand. Standard parts need nothing: `hair_back` (the inner side of the hair), `body`, `head`, `hair_front`,
+the eyes and brows. You only say what is different about this character.
+
+```toml
+name = "Kiriko"
+mouth = "plain"                                   # plain, small, wide, cat
+bust = {at = [[0.405, 0.63], [0.60, 0.63]], r = [0.105, 0.075], give = 1.0}      # optional: centres, half sizes, how freely
+
+[parts.hair_front]
+part = "+, together with the silver scissors hair clip"     # "+ ..." adds to the standard wording, anything else replaces it
+without = "+, no ponytail, no red and white cord"
+
+[parts.tail]                                       # a part of her own
+from = "nobody"                                    # painted from the view without her body: it lies behind the shoulders
+over = "hair_back"                                 # where it starts in the stack; the final order is solved from the pictures
+part = "the PONYTAIL: the big messy side ponytail, ash blonde outside and burnt orange inside, from the tie to all of its tips"
+hidden = "It is complete from its root to its tips, also behind the cord and the front hair."
+without = "no head, no fringe, no front locks, no cord, no body"
+rides = "hair_back"                                # turns with the head at the depth of the back hair
+swing = {root = [0.60, 0.16], amount = 7}          # hangs from here (fractions of the picture), swings 7 degrees
+```
+
+All places are fractions of the master (0..1, from the top left).
+
+| Key | Meaning |
+|---|---|
+| `part`, `hidden`, `without` | what is on the cel; how it goes on where something covers it; what must be gone. Name colours and things as a stranger would see them |
+| `note` | one more sentence for the painter |
+| `from = "nobody"` | paint it from the view with the body taken off: for everything that hangs behind shoulders or collar |
+| `tile = "face"` | paint it from the magnified face: glasses, face paint |
+| `over`, `under` | a first guess of its place in the stack. `kirie` then tries every place and keeps the one that gives the master back; things that lie *between* locks (horns, ears) are interleaved by themselves |
+| `rides` | `hair_front`, `hair_back`, `head` or `ear`: it has the depth of that when she turns. Use it for what sits on something |
+| `depth` | a number instead: 0 is beside the axis of the head, 1 the tip of the nose, below 0 behind the ears. One number keeps a stiff thing stiff |
+| `on = "body"` | it belongs to the body, not to the head (a braid over the shoulder, headphones round the neck) |
+| `swing` | `root` (or `roots`, one a side), `amount` in degrees, `length` (longer is slower), `pin` (how much of it stays still at the root), `rigid = true` (an earring turns as a whole) |
+| `off = true` | a standard part this character does not have |
+
+Top level: `hair_shadow` (0 to 1, the fringe's shadow on the skin; .5), `texture_scale` (.75), `atlas` (4096), `face_box`.
+
+## How to find the parts
+
+Go from back to front. A thing is a part when one of these is true:
+
+- it **hangs** and should swing by itself: ponytail, braid, ribbon ends, earrings, tassels;
+- it **crosses** another part: a strap over a braid, a staff over hair. In one cel the two would move as one;
+- it is **stiff** where its surroundings bend: horns, hats, masks, big clips;
+- it goes with **something else** than what it lies on: headphones round the neck under the hair.
+
+A small clip that sits flat on the hair is not a part: name it in `hair_front`. Fewer parts make a better model; every part is one more
+picture that has to be right.

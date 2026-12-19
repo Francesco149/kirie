@@ -15,6 +15,8 @@ def main():
     p = s.add_parser("sabotage", help="break a good character on purpose and see whether the gates notice"); p.add_argument("name"); p.add_argument("--workers", type=int, default=5)
     p = s.add_parser("sheet", help="pictures and a film of the exported model, to look at"); p.add_argument("name"); p.add_argument("--no-film", action="store_true")
     p = s.add_parser("review", help="a blind review of the sheets by a fresh pair of eyes"); p.add_argument("name")
+    s.add_parser("setup", help="fetch and build the rig backend (once)")
+    p = s.add_parser("psd", help="the cels as a layered Photoshop file"); p.add_argument("name")
     a = ap.parse_args()
     if a.cmd == "new":
         from . import master
@@ -40,6 +42,12 @@ def main():
     elif a.cmd == "review":
         from . import review
         review.run(Cast(a.name))
+    elif a.cmd == "setup":
+        from . import setup
+        setup.run()
+    elif a.cmd == "psd":
+        from . import psd
+        psd.export(Cast(a.name))
     elif a.cmd == "rig":
         from . import face, gates, rig
         c = Cast(a.name); gates.solve_order(c); f = face.measure(c); face.picture(c, f, c.run / "face.jpg"); m, log = rig.build(c, f, c.run / "model")

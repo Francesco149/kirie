@@ -1,0 +1,44 @@
+# kirie: for the agent that runs it
+
+One picture of a character in, a rigged Live2D-compatible upper body out (`.moc3`, an editable Mochi Maker project, a page to try
+it in). You are the director: the painter (an image model) paints, the code measures, assembles and rigs, the gates say what is
+wrong and where. You look at two things with your own eyes, the master and the final sheets, and you write one file.
+
+Read [docs/METHOD.md](docs/METHOD.md) once for why each step is the way it is.
+
+## The run
+
+```sh
+uv venv && uv pip install -e .          # once
+kirie setup                             # once: fetches and builds the pinned rig backend (Node 20+)
+kirie new NAME picture.png              # two master candidates and what is wrong with them  -> LOOK
+kirie master NAME 0                     # your pick
+$EDITOR runs/NAME/cast.toml             # the character file (docs/CAST.md), from what you see in the master
+kirie paint NAME                        # every cel
+kirie fix NAME                          # gates -> tickets -> repaint, until nothing fails (--rounds 3)
+kirie rig NAME                          # landmarks, rig, export -> runs/NAME/model/export
+kirie check NAME                        # all gates, the exported model included
+kirie sheet NAME                        # pictures and a film  -> LOOK
+kirie review NAME                       # a fresh reviewer, if one is configured
+kirie view NAME                         # the model in the browser: pointer, camera, microphone
+```
+
+Everything is cached by what was asked: running a step again costs nothing unless its prompt or its reference changed.
+
+## Where you are needed
+
+1. **The master.** Compare it with the reference: is it the same person, with the same attitude? Same marks, on the same side? Say what is
+   wrong in `kirie new NAME picture.png --notes "..."` and draw again. Two more candidates cost less than one wrong character.
+2. **The character file.** Go over the master from back to front and ask of each thing: *does it move on its own, or lie between two
+   other things?* Then it is a part. What hangs (a braid, an earring, a tassel) gets `swing`. docs/CAST.md has a worked example.
+3. **What the loop could not settle.** `kirie check` prints every failure with a place. First ask whether the part is defined right:
+   two failed rounds on one part nearly always mean the character file asks for the wrong thing, not that the painter is bad.
+4. **The sheets.** Look at all of them, full size, before you call it done.
+
+## Rules
+
+- Never paste pixels of the master or of one cel into another, and never retouch a cel by hand. If a cel is wrong, the request was: change
+  the request (`note`, `part`, `without`) or the view it is painted from.
+- A ticket names a place (percent of the picture) and an amount. "Make it better" buys another random picture.
+- Never loosen a limit in `kirie/gates.json` to get a pass. If a gate is wrong, fix the gate and run `kirie sabotage` on a good character.
+- `runs/` and `private/` never go into git. A character belongs to whoever made it: use art you made, commissioned or may use.

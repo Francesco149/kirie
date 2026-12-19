@@ -49,6 +49,11 @@ def clean(a, speck=48):
     return a
 
 
+def main_pieces(a, part=.04):
+    """only the strokes that matter: flecks beside a lash are noise"""
+    lab, n = nd.label(a[..., 3] > 60, np.ones((3, 3))); sz = np.bincount(lab.ravel(), minlength=n + 1); sz[0] = 0; keep = nd.binary_dilation(np.isin(lab, np.flatnonzero(sz >= part * sz.max())), iterations=4); a = a.copy(); a[~keep] = 0; return a
+
+
 def bleed(a, r=12):
     """the colour of the edge runs on a little into the empty pixels round it, so no sampler ever mixes black or white into an outline"""
     al = a[..., 3]
@@ -141,7 +146,7 @@ def hair_inside(cast, k):
     """the inner back hair drawn in code: the silhouette of the hair that lies in front of it, a little smaller, closed behind the neck, in the hair's own shadow tone with quiet strands and an ink line. Plainer than a painted one, and never wrong; nobody sees it at rest."""
     h, f = rgba(cast.cels / "hair_front.png"), rgba(cast.cels / "head.png"); H, W = h.shape[:2]; q = 4; S = lambda a: cv2.resize(a, (W // q, H // q), interpolation=cv2.INTER_AREA); hs, fs = S(h), S(f); al = hs[..., 3] > 128; hd = fs[..., 3] > 128
     ys, xs = np.flatnonzero(hd.any(1)), np.flatnonzero(hd.any(0)); chin, w = ys[-1], np.ptp(xs); z = nd.binary_fill_holes((cv2.morphologyEx(np.pad(al | hd, 60).astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (81, 81))) > 0)[60:-60, 60:-60] | al | hd); yy, xx = np.mgrid[:z.shape[0], :z.shape[1]]
-    cx = xs.mean(); low = chin + .10 * w + .035 * w * np.abs((xx / (w / 9)) % 2 - 1) - .10 * w * ((xx - cx) / (.6 * w)) ** 2; z &= yy < low; z = nd.binary_erosion(z, iterations=max(2, int(.018 * w))); soft = nd.gaussian_filter(z.astype(np.float32), 2.0); z = soft > .5
+    cx = xs.mean(); n = 9; f = (xx - cx) / w * n + .5; i = np.floor(f).astype(int); ln = np.array([.07, .13, .09, .15, .10, .14, .08, .12])[i % 8]; low = chin + w * (ln * (1 - np.abs(2 * (f - i) - 1 + .25 * np.sign(xx - cx)).clip(0, 1) ** 1.6) + .02) - .10 * w * ((xx - cx) / (.6 * w)) ** 2; z &= yy < low; z = nd.binary_erosion(z, iterations=max(2, int(.018 * w))); soft = nd.gaussian_filter(z.astype(np.float32), 2.0); z = soft > .5
     px = hs[al][:, :3].astype(float); lum = px.mean(1); ink = np.percentile(px, 2, 0); base = np.median(px[(lum > np.percentile(lum, 15)) & (lum < np.percentile(lum, 50))], 0) * .70; rng = np.random.default_rng(3); r = (xx - cx) / np.maximum(40, .35 * w + .25 * (yy - ys[0])); s = nd.gaussian_filter1d(rng.normal(size=400), 2.2); t = np.interp(r * 60 + 200, np.arange(400), s); t = t / (np.abs(s).max() + 1e-6)
     c = base * (1 + .05 * t[..., None] - .12 * np.clip((yy - ys[0]) / (chin - ys[0]), 0, 1)[..., None]); c = np.where((np.abs(t) < .03)[..., None] & (yy > ys[0] + .4 * (chin - ys[0]))[..., None], c * .78, c); e = nd.distance_transform_edt(z) <= max(1.5, .0045 * w); c = np.where(e[..., None], ink, c)
     i = nd.distance_transform_edt(~z, return_distances=False, return_indices=True); c = c[i[0], i[1]]; a = np.clip((cv2.resize(soft, (W, H), interpolation=cv2.INTER_CUBIC) - .5) * 5 + .5, 0, 1); o = np.dstack([cv2.resize(c.astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR), a * 255]).round().clip(0, 255).astype(np.uint8); o[o[..., 3] == 0] = 0; return o
@@ -200,7 +205,7 @@ def paint(cast, keys=None, tickets=None, takes=None, painter=None, sizes=("4k", 
         f = P.paint(prompt(cast, k, tickets.get(k, "")), [src], size=sizes[1] if t else cast.parts[k].get("size", sizes[0]), aspect="1:1" if t else ar, transparent=True, take=takes.get(k, 0), label=k)
         a = rgba(f); M = np.asarray(Image.open(src if t else cast.master).convert("RGB"))
         if a.shape[:2] != M.shape[:2]: a = cv2.resize(a, (M.shape[1], M.shape[0]), interpolation=cv2.INTER_AREA)
-        a = clean(a); a, info = (a, dict(new=True)) if cast.parts[k].get("new") else place(a, M); a = clean(a); Image.fromarray(a, "RGBA").save(cast.cels / f"{k}.png")
+        a = clean(a); a = main_pieces(a) if k == "lash_shut" else a; a, info = (a, dict(new=True)) if cast.parts[k].get("new") else place(a, M); a = clean(a); Image.fromarray(a, "RGBA").save(cast.cels / f"{k}.png")
         (cast.cels / f"{k}.json").write_text(json.dumps(dict(source=f.name, take=takes.get(k, 0), ticket=tickets.get(k, ""), place=info, view=own_view(cast, k))))
         print(f"  {k}: {info}", flush=True)
 

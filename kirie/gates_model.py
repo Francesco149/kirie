@@ -55,7 +55,7 @@ def check_model(cast, f, R, C=None, width=640):
         for id, a in reversed(L):
             see = a[..., 3] * over; d = ids.index(id); q = parts.get(id)
             if q in raw and raw[q].any() and k:
-                b, c = np.zeros((h, width, 4), np.float32), np.zeros((h, width), np.uint8); _tri(b, c, S.points(k, id) * fr, S.points(0, id) / [W, H] * [C.W, C.H], S.T[d], raw[q], width, h); z = (b[..., 0] * over * (a[..., 3] > .2) > .45); lab, n = nd.label(z, np.ones((3, 3)))
+                b, c = np.zeros((h, width, 4), np.float32), np.zeros((h, width), np.uint8); _tri(b, c, S.points(k, id) * fr, S.points(0, id) / [W, H] * [C.W, C.H], S.T[d], raw[q], width, h); z = (b[..., 0] * 255 * over * (a[..., 3] > .2) > .45); lab, n = nd.label(z, np.ones((3, 3)))
                 if n:
                     s = nd.sum(z, lab, range(1, n + 1)); i = int(np.argmax(s)); v = float(s[i]) * mil / 2.4                  # the marks are about two pixels wide
                     if v > bare.get(q, (0,))[0]: o = nd.find_objects(lab)[i]; bare[q] = (v, k, (o[1].start, o[0].start, o[1].stop, o[0].stop))

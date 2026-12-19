@@ -41,9 +41,9 @@ class Eye:
         return np.where((x < self.x0) | (x > self.x1), np.interp(x, *self._l), self.T(x))
     def follow(self, a, box):
         """learn the lash's own middle line outside the white"""
-        al = a[..., 3] > 100; xs = np.flatnonzero(al.any(0)); X = xs * box[2] + box[0]; y = np.array([np.flatnonzero(al[:, i]).mean() for i in xs]) * box[2] + box[1]; y = nd.gaussian_filter1d(y, 4)
+        al = a[..., 3] > 100; xs = np.flatnonzero(al.any(0)); X = xs * box[2] + box[0]; y = np.array([np.flatnonzero(al[:, i]).mean() for i in xs]) * box[2] + box[1]; y = nd.gaussian_filter1d(y, 6)
         for e, s in ((self.x0, X < self.x0), (self.x1, X > self.x1)):
-            k = np.exp(-np.abs(X - e) / (.06 * self.w)); y = np.where(s, y + k * (self.T(e) - np.interp(e, X, y)), y)
+            k = np.exp(-np.abs(X - e) / (.12 * self.w)); y = np.where(s, y + k * (self.T(e) - np.interp(e, X, y)), y)
         self._l = (X, y)
     def S(self, x): x = np.asarray(x, float); u = (x - self.x0) / self.w; a, b = self._c(self.x0), self._c(self.x1); v = np.clip(2 * u - 1, -1.35, 1.35); return a + (b - a) * np.clip(u, -.2, 1.2) + .10 * self.h - .52 * self.h * (1 - v ** 2)
     def shut(self, x, s): return self.C(x) + (self.S(x) - self.C(x)) * s
@@ -57,9 +57,9 @@ class Eye:
     def low(self, x, o, s): return self.B(x) + self.rise(x, o, s)
 
 
-def paint_stroke(n=512, m=48, taper=.16, gap=0.0):
+def paint_stroke(n=512, m=48, taper=.07, gap=0.0):
     """a pen stroke lying flat, as a coverage picture: thin at both ends, full in the middle"""
-    S = 4; u = np.linspace(0, 1, n * S); half = .5 * np.clip(np.minimum(u, 1 - u) / taper, 0, 1) ** .55 * .62 + .02; v = (np.arange(m * S) + .5) / (m * S) - .5
+    S = 4; u = np.linspace(0, 1, n * S); half = .5 * np.clip(np.minimum(u, 1 - u) / taper, 0, 1) ** .5 * .50 + .12; v = (np.arange(m * S) + .5) / (m * S) - .5
     a = np.abs(v)[:, None] < half[None]
     if gap: a &= np.abs(u - .5)[None] > gap / 2
     return cv2.resize(a.astype(np.float32), (n, m), interpolation=cv2.INTER_AREA)
@@ -146,6 +146,7 @@ def build(cast, f, out, atlas=4096):
     for k in cast.order:
         pt = cast.parts[k]
         if pt.get("derived"):                                                         # a piece of another cel that lies further forward: the same mesh function, the same warp
+            if pt["derived"] in FEATURES: _feature(cast, f, H, m, pt["derived"], turn("brow" if pt["derived"] == "brow" else "lash", face_rect, (18, 18), "TurnBrow" if pt["derived"] == "brow" else "TurnLash"), over=k); continue
             id, T_, step, ax, fn = made[pt["derived"]]; a, box = tex(k, S); add(id + "Over", a, box, T_, step, ax, fn); continue
         if k == "body":
             a, box = tex(k, S); x0, y0 = m.texture("Body", a); V, Q, T = grid(a, 56 / box[2], box)
@@ -169,6 +170,8 @@ def build(cast, f, out, atlas=4096):
                 j = p["ParamMouthOpenY"] * .05 * (H.chin - H.eye) * ss(H.mouth - .15 * R, H.chin, V[:, 1]) * np.exp(-((V[:, 0] - cx) / (.75 * R)) ** 4); return H.turn(V + np.c_[j * 0, j], "face", p["ParamAngleX"], p["ParamAngleY"])
             add("Head", a, box, "Skull", .05 * R, dict(**XY, ParamMouthOpenY=(0, 1)), fn, behind=H.face)
             if o.get("hair_shadow", .5) and "hair_front" in cast.parts: _shadow(cast, f, H, m, add, turn, o.get("hair_shadow", .5))
+            if (cast.run / "tint.png").exists() and f.get("tint"):
+                b = json.loads((cast.run / "face_box.json").read_text()); ta = np.asarray(Image.open(cast.run / "tint.png")).copy(); ta[ta[..., 3] < 4] = 0; add("SkinTint", ta, (b[0], b[1], (b[2] - b[0]) / ta.shape[1]), turn("face", face_rect, (18, 18), "TurnFace"), .10 * R, {}, lambda p, V: V, clip=["Head"])
             _cheeks(f, H, m, turn("face", face_rect, (18, 18), "TurnFace"))
         elif k in FEATURES:
             _feature(cast, f, H, m, k, turn("brow" if k == "brow" else "lash" if k in ("lash_up", "lash_low", "crease", "lash_shut") else "face", face_rect, (18, 18), {"brow": "TurnBrow", "lash_up": "TurnLash", "lash_low": "TurnLash", "crease": "TurnLash", "lash_shut": "TurnLash"}.get(k, "TurnFace")))
@@ -182,8 +185,7 @@ def build(cast, f, out, atlas=4096):
                 depth = _root_depth(H, a, box)
             if depth == EAR and (pt.get("swing") or {}).get("roots"):                        # hangs from the ear lobes: goes exactly where its lobe goes. In front of the hair it stays outside the cheek on the far side
                 rt = np.array(pt["swing"]["roots"], float) * [W_, H_]; T_ = f"Turn{id}"
-                def hook(p, g, rt=rt):
-                    near = H.turn(rt, "face", p["ParamAngleX"], p["ParamAngleY"], False) - rt; e, H.ears = H.ears, False; far = H.turn(rt, "face", p["ParamAngleX"], p["ParamAngleY"]) - rt; H.ears = e; f = ss(0, 12, np.sign(rt[:, 0] - cx) * p["ParamAngleX"])[:, None]; d = near * (1 - f) + far * f; return g + d[np.argmin([np.abs(g[:, 0] - r[0]) for r in rt], 0)]
+                def hook(p, g, rt=rt): d = H.turn(rt, "face", p["ParamAngleX"], p["ParamAngleY"]) - rt; return g + d[np.argmin([np.abs(g[:, 0] - r[0]) for r in rt], 0)]
                 m.warp(T_, "Skull", _rect(a, box, .3), 8, 15, XY, hook)
             else: T_ = top if pt.get("on") == "body" else turn(depth, _rect(a, box, .15), (12, 12), f"Turn{id}")
             if (sp := pt.get("swing")):
@@ -247,16 +249,22 @@ def _cheeks(f, H, m, parent):
             c = np.array([(e["x"][0] + e["x"][1]) / 2 + (-1 if s == "L" else 1) * .05 * H.R, e["bot"][1] + .30 * (H.mouth - e["bot"][1])]); V = c + g * [.27 * H.R, .15 * H.R]; m.mesh(f"Cheek{SIDE[s]}", parent, "Cheek", V, (g + 1) / 2 * (n - 1) - [x0, y0], strip(6, 6), dict(ParamCheek=(0, 1)), lambda p, V=V: (V, p["ParamCheek"]))
 
 
-def _feature(cast, f, H, m, k, parent):
+def _feature(cast, f, H, m, k, parent, over=None):
     from .face import sides
     a, box = load(cast, k); S = sides(a, box, H.cx); R = H.R
     for s, mask in S.items():
         if not mask.any(): continue
         E = Eye(f["eyes"][s], s); c = SIDE[s]; b = a.copy(); b[~nd.binary_dilation(mask, iterations=3)] = 0; nm = NAMES[k] + c
-        x0, y0 = m.texture(nm, b); q = box[2]; ys, xs = np.nonzero(b[..., 3]); bx = (xs.min() * q + box[0] - 2, ys.min() * q + box[1] - 2, xs.max() * q + box[0] + 3, ys.max() * q + box[1] + 3); O, Sm = f"ParamEye{c}Open", f"ParamEye{c}Smile"
+        if k == "eye_white" and "lash_up" in cast.parts:                                  # no skin between the white and the lash: the white runs on under the lash wherever the lash lies over it
+            la = load(cast, "lash_up")[0][..., 3] > 170; z = b[..., 3] > 128; r_ = int(.16 * E.h / box[2]); g = cv2.dilate(z.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r_ + 1, 2 * r_ + 1))) > 0; g &= la | z; i_ = nd.distance_transform_edt(~nd.binary_erosion(z, iterations=3), return_distances=False, return_indices=True); w_ = g & ~nd.binary_erosion(z, iterations=2); b[w_, :3] = b[i_[0][w_], i_[1][w_], :3]; b[g, 3] = 255
+        x0, y0 = m.texture(nm, b) if not over else (0, 0); q = box[2]; ys, xs = np.nonzero(b[..., 3]); bx = (xs.min() * q + box[0] - 2, ys.min() * q + box[1] - 2, xs.max() * q + box[0] + 3, ys.max() * q + box[1] + 3); O, Sm = f"ParamEye{c}Open", f"ParamEye{c}Smile"
+        if over:                                                                          # the same mesh, showing only the pieces that lie over the hair
+            o_ = load(cast, over)[0].copy(); o_[~nd.binary_dilation(mask, iterations=3)] = 0
+            if (o_[..., 3] > 60).sum() < 20: continue
+            nm += "Over"; x0, y0 = m.texture(nm, o_)
         uv = lambda V: (V - [box[0], box[1]]) / q - [x0, y0]
         if k == "eye_white":
-            nc, r = 30, np.array([-.10, 0, .2, .4, .6, .8, 1, 1.08]); x = np.linspace(bx[0], bx[2], nc + 1); X = np.tile(x, len(r)); r_ = np.repeat(r, nc + 1); t, w = E.T(X), E.B(X) - E.T(X); w = np.maximum(w, 1.0); V = np.c_[X, t + r_ * w]
+            nc, r = 30, np.array([-.22, 0, .2, .4, .6, .8, 1, 1.08]); x = np.linspace(bx[0], bx[2], nc + 1); X = np.tile(x, len(r)); r_ = np.repeat(r, nc + 1); t, w = E.T(X), E.B(X) - E.T(X); w = np.maximum(w, 1.0); V = np.c_[X, t + r_ * w]
             def fn(p, X=X, r_=r_, w=w):
                 T_, B_ = E.top(X, p[O], p[Sm]), E.low(X, p[O], p[Sm]); over = np.where(r_ < 0, r_, np.where(r_ > 1, r_ - 1, 0)) * w * p[O]; return np.c_[X, T_ + np.clip(r_, 0, 1) * np.maximum(B_ - T_, 0) + over], float(p[O] > .07)
             m.mesh(nm, parent, nm, V, uv(V), strip(nc, len(r) - 1), {O: (0, .06, .09, 1), Sm: (0, 1)}, fn)
@@ -272,7 +280,7 @@ def _feature(cast, f, H, m, k, parent):
                 return W + np.c_[0 * t, -p[f"ParamBrow{c}Y"] * .10 * R - p[f"ParamBrow{c}Form"] * .05 * R * (1 - t * t)]
             m.mesh(nm, parent, nm, V, uv(V), strip(nc, 3), {f"ParamBrow{c}Y": (-1, 0, 1), f"ParamBrow{c}Angle": (-1, 0, 1), f"ParamBrow{c}Form": (-1, 0, 1)}, fn)
         else:
-            step = max(5.0, (bx[2] - bx[0]) / 44); nc, nr = int((bx[2] - bx[0]) / step), max(3, int((bx[3] - bx[1]) / step)); V = np.stack(np.meshgrid(np.linspace(bx[0], bx[2], nc + 1), np.linspace(bx[1], bx[3], nr + 1)), -1).reshape(-1, 2); x, y = V[:, 0], V[:, 1]
+            step = max(4.0, (bx[2] - bx[0]) / 60); nc, nr = int((bx[2] - bx[0]) / step), max(3, int((bx[3] - bx[1]) / step)); V = np.stack(np.meshgrid(np.linspace(bx[0], bx[2], nc + 1), np.linspace(bx[1], bx[3], nr + 1)), -1).reshape(-1, 2); x, y = V[:, 0], V[:, 1]
             if k == "lash_up":
                 E.follow(b, box); d = y - E.lid(x); al = b[..., 3] > 128; cols = np.linspace(E.x0 + .15 * E.w, E.x1 - .15 * E.w, 24); run = []      # the solid band of the lid line: how far up it is ink without a gap
                 for u in cols:
@@ -292,16 +300,16 @@ def _feature(cast, f, H, m, k, parent):
 
 def _mouth(f, H, m, M, parent, run):
     O, F = "ParamMouthOpenY", "ParamMouthForm"; axes = {O: (0, .5, 1), F: (-1, 0, 1)}; n = 28; t = np.sin(np.linspace(-np.pi / 2, np.pi / 2, n + 1)); warm = M.ink * .25 + np.array([150, 38, 48]) * .75
-    g = np.linspace(0, 1, 64)[:, None, None]; hole = np.dstack([np.broadcast_to((warm * .78 + (warm * 1.05 - warm * .78) * g), (64, 64, 3)), np.full((64, 64, 1), 255)]).clip(0, 255).astype(np.uint8); m.texture("MouthIn", hole); rows = np.linspace(0, 1, 6); Tt, Rr = np.tile(t, 6), np.repeat(rows, n + 1); uv = np.c_[(Tt + 1) / 2 * 59 + 2, Rr * 59 + 2]
+    sk = M.skin / 255.; g = np.linspace(0, 1, 64)[:, None, None]; hole = np.dstack([np.broadcast_to(warm * .70 + (warm * 1.12 - warm * .70) * g ** .8, (64, 64, 3)), np.full((64, 64, 1), 255)]).clip(0, 255).astype(np.uint8); m.texture("MouthIn", hole); rows = np.linspace(0, 1, 6); Tt, Rr = np.tile(t, 6), np.repeat(rows, n + 1); uv = np.c_[(Tt + 1) / 2 * 59 + 2, Rr * 59 + 2]
     def cav(p): x, u, d = M.curves(Tt, p[O], p[F]); return np.c_[x, u + (d - u) * Rr], float(p[O] > .01)
     m.mesh("MouthIn", parent, "MouthIn", cav({O: 0, F: 0})[0], uv, strip(n, 5), {O: (0, .06, .5, 1), F: (-1, 0, 1)}, cav)
-    N = 128; yy, xx = np.mgrid[:N, :N] / (N - 1) * 2 - 1; disc = np.clip((1 - np.hypot(xx, yy)) * N / 3, 0, 1); ton = flat(disc, np.clip(np.array([226, 112, 116]) * .85 + M.skin * .15, 0, 255)); ton[..., :3][(np.abs(xx) < .03) & (yy < .1) & (yy > -.6)] = np.clip(np.array([196, 84, 92]), 0, 255); m.texture("Tongue", ton); u9 = np.linspace(-1, 1, 9); G = np.stack(np.meshgrid(u9, u9), -1).reshape(-1, 2)
+    N = 128; yy, xx = np.mgrid[:N, :N] / (N - 1) * 2 - 1; r_ = np.hypot(xx, yy); disc = np.clip((1 - r_) / .16, 0, 1); ton = (np.array([222, 108, 112]) * .8 + M.skin * .2)[None, None] * (1.04 - .20 * np.clip(yy + .2, 0, 1) - .12 * np.exp(-(xx / .10) ** 2) * (yy < .5))[..., None]; ton = np.dstack([ton.clip(0, 255), disc * 255]).astype(np.uint8); ton[ton[..., 3] == 0] = 0; tx, ty = m.texture("Tongue", ton); u9 = np.linspace(-1, 1, 9); G = np.stack(np.meshgrid(u9, u9), -1).reshape(-1, 2)
     def tongue(p):
-        a = M.curves(np.array([-1., 0, 1]), p[O], p[F]); hw = (a[0][2] - a[0][0]) / 2; h = max(a[2][1] - a[1][1], 0); x = a[0][1] + G[:, 0] * .60 * hw; return np.c_[x, a[2][1] - .10 * h + G[:, 1] * .36 * h], float(p[O] > .01)
-    V = np.array([M.mx, M.my]) + G * [.55 * M.a, .3 * M.a]; m.mesh("Tongue", parent, "Tongue", V, (G + 1) / 2 * (N - 1), strip(8, 8), axes, tongue, clip=["MouthIn"])
-    tee = np.zeros((32, 256, 4), np.uint8); tee[..., :3] = (252, 248, 243); tee[..., 3] = 255; m.texture("Teeth", tee); tr = np.repeat([0, 1], n + 1); Td = np.tile(t, 2)
-    def teeth(p): x, u, d = M.curves(Td, p[O], p[F]); h = (d - u); k = np.minimum(.30 * h.max(), .26 * M.a) * (1 - .35 * Td ** 2); return np.c_[x, u - 2 + tr * (k + 2)], float(ss(.05, .2, p[O]))
-    m.mesh("Teeth", parent, "Teeth", teeth({O: 1, F: 0})[0], np.c_[(Td + 1) / 2 * 251 + 2, tr * 27 + 2], strip(n, 1), {O: (0, .1, .25, .5, 1), F: (-1, 0, 1)}, teeth, clip=["MouthIn"])
+        a = M.curves(np.array([-1., 0, 1]), p[O], p[F]); hw = (a[0][2] - a[0][0]) / 2; h = max(a[2][1] - a[1][1], 0); x = a[0][1] + G[:, 0] * .66 * hw; return np.c_[x, a[2][1] - .06 * h + G[:, 1] * .40 * h], float(p[O] > .01)
+    V = np.array([M.mx, M.my]) + G * [.55 * M.a, .3 * M.a]; m.mesh("Tongue", parent, "Tongue", V, (G + 1) / 2 * (N - 1) - [tx, ty], strip(8, 8), axes, tongue, clip=["MouthIn"])
+    ivory = np.clip(np.array([252, 246, 240]) * (.82 + .18 * sk), 0, 255); v_, h_ = np.mgrid[:48, :256]; c_ = (h_ / 255 * 2 - 1); edge = np.clip((1 - np.abs(c_)) / .10, 0, 1) * np.clip((1 - v_ / 47.) / .16, 0, 1); lit = (.80 + .20 * np.clip(v_ / 47. / .45, 0, 1))[..., None]; tee = np.dstack([np.broadcast_to(ivory, (48, 256, 3)) * lit, edge * 255]).clip(0, 255).astype(np.uint8); tee[tee[..., 3] == 0] = 0; ex, ey = m.texture("Teeth", tee); tr = np.repeat([0, 1], n + 1); Td = np.tile(t, 2)
+    def teeth(p): x, u, d = M.curves(Td * .86, p[O], p[F]); h = (d - u); k = np.minimum(.27 * h.max(), .24 * M.a) * (1 - .45 * Td ** 2); return np.c_[x, u - 2 + tr * (k + 2)], float(ss(.10, .32, p[O]))
+    m.mesh("Teeth", parent, "Teeth", teeth({O: 1, F: 0})[0], np.c_[(Td + 1) / 2 * 255, tr * 47] - [ex, ey], strip(n, 1), {O: (0, .1, .25, .5, 1), F: (-1, 0, 1)}, teeth, clip=["MouthIn"])
     q = M.strips; um = q["u"]; ts = um * np.sin(np.linspace(-np.pi / 2, np.pi / 2, n + 1))
     def band(nm, pic, off, low, rows, opa):
         """a straightened strip of the artist's own paint, bent back along the upper or the lower line"""
