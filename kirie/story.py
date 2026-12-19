@@ -1,6 +1,6 @@
 """kirie story NAME: how this one character was made, as a page. Nothing in it is staged: a run keeps every picture the painter ever returned,
 with the request it answered and the minute it came (cache/, spend.jsonl), and the page only lays them out. -> runs/NAME/story.html, one file"""
-import base64, collections, html, io, json, re, subprocess, tempfile
+import base64, collections, hashlib, html, io, json, re, subprocess, tempfile
 from pathlib import Path
 import cv2
 import numpy as np
@@ -12,7 +12,7 @@ from .pose import YAW
 
 NICE = dict(hair_back="inner hair", hair_long="back hair", hair_front="front hair", body="body", head="head", arm_l="left arm", arm_r="right arm", eye_white="eye whites", lash_up="upper lashes", lash_low="lower lashes", lash_shut="closed lashes", iris="irises", crease="lid lines", brow="brows",
             master="master", master_sharp="master, drawn again sharp", whole="whole figure", sheet_body="sheet: body", sheet_legs="sheet: legs", view_nobody="view: without the body", view_behind="view: hair from behind")
-PAINTER = dict(nano_banana_3="Nano Banana 3", gpt_image_2_6="GPT Image 2.6", seedream_5_5="Seedream 5.5")
+PAINTER = {"nano_banana_3": "Nano Banana 3", "google/gemini-nano-banana-3": "Nano Banana 3", "gemini-nano-banana-3": "Nano Banana 3", "gpt_image_2_6": "GPT Image 2.6", "openai/gpt-image-2.6-sunburst": "GPT Image 2.6", "gpt-image-2.6-sunburst": "GPT Image 2.6", "seedream_5_5": "Seedream 5.5"}
 GATES = dict(place="Is every part where it belongs?", veil="Is the paint solid?", cut="Was a part sliced off where something covered it?", hole="Is there a hole where something lay on it?", double="Is anything drawn twice?", spill="Did a part grow past its outline?", nape="Does the inner hair hang too low?", pair="Are both eyes there?",
              restack="Do all parts together give the master back?", finish="Did our own code damage good paint?", rest="Does the finished model look like the master?", bare="Does an unfinished edge come into view?", fold="Does anything turn inside out?", stretch="Does anything stretch like rubber?", seam="Do joined pieces stay joined?",
              ghost="Does the inner hair look out behind?", travel="Does back hair stay behind the head?", gap="Is there a hole under the chin?", bend="Do strands curve evenly?", seat="Does what she wears sit on her head?", stand="Do the feet stay put, do arms keep their length?", turn="Does the face turn like a solid?", gaze="Do both pupils stay visible?",
@@ -21,7 +21,12 @@ nice = lambda k: NICE.get(k) or (f"view repaired for the {NICE.get(k.split('@')[
 esc = html.escape
 
 
-def uri(b, t): return f"data:{t};base64," + base64.b64encode(b).decode()
+BESIDE = None                                                                             # a folder: pictures and films are files in it, for a page on the web. None: inside the page, so it is one file
+
+
+def uri(b, t):
+    if BESIDE is None: return f"data:{t};base64," + base64.b64encode(b).decode()
+    f = BESIDE / f"{hashlib.sha256(b).hexdigest()[:12]}.{t.split('/')[1]}"; f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(b); return f"{BESIDE.name}/{f.name}"
 
 
 def pic(im, h=None, w=None, q=80):
@@ -36,12 +41,14 @@ def clip(src, h, crf=25):
 class Run:
     """what a run has kept: every paid picture in order, its request, and which of them are in the model"""
     def __init__(self, cast):
-        self.c = cast; self.all = []; self.cost = 0.0; conf = ROOT / "private/kirie.local.toml"; import tomllib; P = tomllib.loads(conf.read_text()).get("painter", {}) if conf.exists() else {}
+        self.c = cast; self.all = []; self.cost = 0.0; self.unit = "credits"; from .painter import config; P = config().get("painter", {})
         for sheet, d in [("", cast.run)] + [(s.sheet, s.run) for s in cast.sheets()]:
             if not (d / "spend.jsonl").exists(): continue
             src = {json.loads(f.read_text()).get("source") for f in (d / "cels").glob("*.json") if not f.name.startswith(".")}
             for l in (d / "spend.jsonl").read_text().splitlines():
-                j = json.loads(l); f = d / "cache" / f"{j['label'].replace('/', '_')}-{j['key']}.png"; t = f.with_suffix(".txt"); self.cost += j.get("cost", 0)
+                j = json.loads(l)
+                if j.get("adjust"): self.cost += j["cost"]; continue                      # what the provider really charged, against the estimate
+                f = d / "cache" / f"{j['label'].replace('/', '_')}-{j['key']}.png"; t = f.with_suffix(".txt"); self.cost += j.get("cost", 0); self.unit = P.get(j["painter"], {}).get("unit", self.unit)
                 if not f.exists(): continue
                 req = t.read_text() if t.exists() else ""; m = re.search(r"THE LAST TRY WAS REJECTED\. (.*)", req, re.S); self.all.append(dict(t=j["t"], sheet=sheet, label=j["label"], file=f, by=PAINTER.get(P.get(j["painter"], {}).get("model"), j["painter"]), req=req, ticket=m.group(1).strip() if m else "", kept=f.name in src))
         self.all.sort(key=lambda p: p["t"]); self._last = {}
@@ -112,7 +119,9 @@ def grown(c, k):
     o = b.copy(); o[new, :3] = (.35 * o[new, :3] + .65 * np.array([226, 52, 38])).astype(np.uint8); return Image.fromarray(o), float(new.sum() / max((a[..., 3] > 128).sum(), 1))
 
 
-def make(cast):
+def make(cast, web=None):
+    """web: a folder for a page on the web (site/build.py): its pictures go into assets/ there"""
+    global BESIDE; BESIDE = Path(web) / "assets" if web else None
     r = Run(cast); c = cast; name = c.t.get("name", c.name); B = []; BOX = []                # BOX: the pictures of the lightbox
     def add(p, cls=""):                                                                    # one paid picture, whole; a click shows it large, with its request
         BOX.append(dict(src=pic(Image.open(p["file"]), 1000, q=76), t=nice(p["label"]), m=f"{p['t'][11:16]}, {p['by']}" + (", used" if p["kept"] else ", not used"), r=p["req"])); p["i"] = len(BOX) - 1
@@ -122,7 +131,7 @@ def make(cast):
     far = c.sheets(); made = {(p["sheet"], p["label"]) for p in r.all}; n = 0; sh = c.run / "sheets"; own = [k for k in c.order if k in c.parts and not c.parts[k].get("derived")]
 
     M = r.of("master"); sharp = r.of("master_sharp")
-    n += 1; ch(n, "She is drawn once more, from the front", f"The picture may have any pose and any background. Everything later is measured against this one drawing, so this is where somebody looks hard. {len(M)} candidates were drawn; the one that was still her was picked." + (" Then it was drawn again, line for line, at full size." if sharp else ""), f'<div class="row"><figure style="flex-grow:1.12"><img alt="the reference" src="{pic(Image.open(c.run / "ref.png").convert("RGB"), 900)}"><figcaption>what went in</figcaption></figure>' + "".join(shot(p, f'{p["by"]}<em>{"picked" if p["kept"] else "passed over"}</em>') for p in M) + "</div>" + _slide(c, sharp))
+    n += 1; ch(n, "She is drawn once more, from the front", f"The picture may have any pose and any background. Everything later is measured against this one drawing, so this is where somebody looks hard. " + (f"{len(M)} candidates were drawn; the one that was still her was picked." if len(M) > 1 else "One was drawn, and it was still her.") + (" Then it was drawn again, line for line, at full size." if sharp else ""), f'<div class="row"><figure style="flex-grow:1.12"><img alt="the reference" src="{pic(Image.open(c.run / "ref.png").convert("RGB"), 900)}"><figcaption>what went in</figcaption></figure>' + "".join(shot(p, f'{p["by"]}<em>{"picked" if p["kept"] else "passed over"}</em>') for p in M) + "</div>" + _slide(c, sharp))
     toml = (c.run / "cast.toml").read_text(); extra = [k for k in own if k not in gates.STANDARD]; parts = own + [f"{s.sheet}: {k}" for s in far for k in s.parts if not s.parts[k].get("derived")]
     n += 1; ch(n, "Somebody says what she is made of", f"The only file written by hand. It names what moves by itself ({', '.join(nice(k) for k in extra) or 'nothing special here'}), what hangs, and what she wears below the picture's edge. {len(parts)} parts in all.", f'<pre>{esc(_excerpt(toml))}</pre><details><summary>The whole file, {len(toml.splitlines())} lines</summary><pre>{esc(toml)}</pre></details>')
     V = [p for p in r.all if p["label"].startswith("view_")]
@@ -159,10 +168,11 @@ def make(cast):
     turn = Shot(m3, [{"ParamAngleX": x, "ParamEyeBallX": x / 45} for x in (-30, -15, 0, 15, 30)]); strip = np.hstack([np.pad(turn.draw(i, box, 460, bg=(226, 218, 206), smooth=2), ((0, 0), (0, 12 * (i < 4)), (0, 0)), constant_values=22) for i in range(5)]); n += 1
     ch(n, "She moves", "Face tracking, a pointer or physics drive it. Nothing here is drawn frame by frame: it is the exported model file, played back.", '<div class="films">' + "".join(f'<video autoplay loop muted playsinline controls src="{clip(sh / v, h)}"></video>' for v, h in (("film.mp4", 720), ("figure.mp4", 900)) if (sh / v).exists()) + f'</div><img class="strip" alt="the head turning" src="{pic(strip, w=2000)}">' + (f'<img class="strip" alt="expressions" src="{pic(Image.open(sh / "expressions.jpg"), w=1600)}">' if (sh / "expressions.jpg").exists() else ""))
     n += 1; ch(n, "The whole run, minute by minute", f"All {len(r.all)} pictures in the order they came, {r.all[0]['t'][11:16]} to {r.all[-1]['t'][11:16]}. Bright ones are in the model or led to it. Click one to read its request.", '<div class="line">' + "".join(shot(p, f'<em>{p["t"][11:16]}</em>{nice(p["label"])}') for p in r.all) + "</div>")
-    facts = [(str(len(r.all)), "pictures painted"), (f"{r.minutes()} min", "from the first to the last"), (f"{r.cost:.0f}", "credits"), (str(len(L)), "layers"), (f"{sum(S.j['verts']):,}", "points that move")]
+    facts = [(str(len(r.all)), "pictures painted"), (f"{r.minutes()} min", "from the first to the last"), (f"${r.cost:.2f}" if r.unit == "$" else f"{r.cost:.0f}", "for the pictures" if r.unit == "$" else r.unit), (str(len(L)), "layers"), (f"{sum(S.j['verts']):,}", "points that move")]
     page = (ROOT / "web/story.html").read_text(); hero = f'<figure><img alt="the picture" src="{pic(Image.open(c.run / "ref.png").convert("RGB"), 900)}"><figcaption>in</figcaption></figure><figure><video autoplay loop muted playsinline src="{clip(sh / ("figure.mp4" if (sh / "figure.mp4").exists() else "film.mp4"), 900)}"></video><figcaption>out</figcaption></figure>'
     for k, v in dict(NAME=esc(name), HERO=hero, FACTS="".join(f"<div><b>{a}</b>{b}</div>" for a, b in facts), BODY="\n".join(B), PICS=json.dumps(BOX).replace("</", "<\\/")).items(): page = page.replace(f"<!--{k}-->", v)
-    o = c.run / "story.html"; o.write_text(page); print(f"  {o}  {len(page) / 1e6:.1f} MB, {len(r.all)} pictures"); return o
+    if web: page = page.replace("<!--HEAD-->", '<link rel="stylesheet" href="fonts.css"><meta name="description" content="Every step and every picture of the run that made ' + esc(name) + ' out of one drawing">').replace("<!--NAV-->", '<nav><a href="./">kirie</a><a href="./#yours">Make your own</a><a href="https://github.com/Francesco149/kirie">GitHub</a></nav>').replace("<img ", '<img loading="lazy" ')
+    o = Path(web) / f"{c.name}.html" if web else c.run / "story.html"; BESIDE = None; o.write_text(page); print(f"  {o}  {len(page) / 1e6:.1f} MB, {len(r.all)} pictures"); return o
 
 
 def _bbox(im): b = im.getchannel("A").point(lambda v: 255 * (v > 40)).getbbox(); return b[0] / im.width, b[1] / im.height, b[2] / im.width, b[3] / im.height

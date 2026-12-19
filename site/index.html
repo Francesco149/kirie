@@ -1,0 +1,58 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>kirie: one picture of a character becomes a figure that moves</title>
+<meta name="description" content="Open source. One picture of a character in, a clean rigged Live2D-compatible model out, run by your own coding agent with the image model of your choice.">
+<meta property="og:title" content="kirie"><meta property="og:description" content="One picture of a character becomes a figure that moves. Open source, run by your own agent."><meta property="og:image" content="https://francesco149.github.io/kirie/og.jpg"><meta property="og:type" content="website"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.png"><link rel="preload" href="fonts/DelaGothicOne-Regular.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="site.css">
+<body data-who="suzu">
+<div class="hero">
+  <nav><a class="mark" href="./">kirie</a><a href="#how">How it works</a><a href="#yours">Make your own</a><a href="https://github.com/Francesco149/kirie">GitHub</a></nav>
+  <div class="say">
+    <h1>One picture of a character becomes a figure that moves</h1>
+    <p>Your coding agent runs it, an image model of your choice paints, and code does the rest. The result opens in VTube Studio and other Live2D programs. Free and open source.</p>
+    <p class="go"><a class="button" href="#yours">Give it to your agent</a><a href="https://github.com/Francesco149/kirie/releases/latest">Download Suzu and Beni</a></p>
+    <figure class="from"><img id="ref" alt="" src="<!--REF_suzu-->"><figcaption>This picture went in</figcaption></figure>
+  </div>
+  <div class="stage" id="stage"><!--CUT--><div class="figure" id="figure"></div>
+    <div class="panel"><div class="who" role="tablist" aria-label="Character"><button role="tab" data-c="suzu" aria-selected="true">Suzu</button><button role="tab" data-c="beni" aria-selected="false">Beni</button></div>
+    <div class="faces" id="faces" aria-label="Expressions"></div><button id="cam">Move her with your camera</button><p id="note" role="status"></p></div>
+  </div>
+</div>
+<main id="how">
+<section class="lead"><h2>How Beni was made</h2><p>The usual way cuts a finished drawing into pieces and patches the holes. Here every part is painted complete, hidden side included, then measured against the drawing. What is off goes back to the painter with its exact place. These are the real files of her run.</p></section>
+<!--STEPS-->
+<section class="more"><h2>Nothing left out</h2><div class="runs"><a href="beni.html"><img loading="lazy" alt="" src="<!--CARD_beni-->"><b>Beni, all <!--N_beni--> pictures</b><span>every request, every rejected try, minute by minute</span></a><a href="suzu.html"><img loading="lazy" alt="" src="<!--CARD_suzu-->"><b>Suzu, all <!--N_suzu--> pictures</b><span>twin tails, bows, a skirt and a hand before her face</span></a></div></section>
+</main>
+<div class="yours" id="yours"><div class="in">
+<h2>Make your own</h2>
+<p class="big">Give this to your coding agent, together with a picture:</p>
+<div class="prompt"><p id="ask">Clone https://github.com/Francesco149/kirie, read AGENTS.md, and make a VTuber model of the character in this picture. Tell me first what you need from me and what it will cost.</p><button id="copy">Copy</button></div>
+<div class="cols">
+  <div><h3>What it does with that</h3><p>It checks your machine, tells you what is missing and how to get it, and asks what it cannot see in the picture: the shoes, the skirt, how tall she is. Then it runs for one to two hours. You look twice, at the first drawing and at the result.</p></div>
+  <div><h3>What you bring</h3><p>A picture that is yours, commissioned or free to use. An agent that can see pictures. And an account with an image model: a character took us 19 to 64 pictures, 3 to 8 dollars at today's prices, mistakes included.</p></div>
+  <div><h3>Try it for nothing</h3><p>Suzu's finished parts are a free download. Rig her and move her in your browser before you pay anybody:</p><pre>git clone https://github.com/Francesco149/kirie
+cd kirie
+uv venv &amp;&amp; uv pip install -e .
+.venv/bin/kirie setup
+.venv/bin/kirie demo
+.venv/bin/kirie rig demo
+.venv/bin/kirie view demo</pre></div>
+</div>
+<h3>Models we recommend</h3>
+<div class="scroll"><table><thead><tr><th>Job</th><th>Our pick</th><th>Why</th><th>Instead</th></tr></thead><tbody>
+<tr><td>Paints every part</td><td><b>Nano Banana 3</b></td><td>Leaves every line in its place, returns real transparency, draws what is hidden.</td><td>Any model that edits a picture without moving it. One command measures whether yours does.</td></tr>
+<tr><td>Draws her once from the front</td><td><b>GPT Image 2.6</b></td><td>Keeps the artist's ink, palette and attitude, where others make her smoother and sweeter.</td><td>The painter above, or your own drawing.</td></tr>
+<tr><td>Runs the whole thing</td><td><b>Claude Opus 5.5</b> in Claude Code</td><td>It wrote this and directed every character here.</td><td>Any agent with a shell and eyes for pictures. The checks, not the agent, decide what is wrong.</td></tr>
+<tr><td>A second pair of eyes, optional</td><td><b>GPT-6.3 Astra</b></td><td>It did not do the work, so it sees what is still wrong.</td><td>Another model, or you.</td></tr>
+</tbody></table></div>
+<p>The simplest way to both image models is one <a href="https://openrouter.ai/keys">OpenRouter</a> key. An account with Google, OpenAI or Higgsfield can be used instead, or a local model, or just a chat window. Your agent finds what you have. <a href="https://github.com/Francesco149/kirie/blob/main/docs/ADAPT.md">How to bring your own</a></p>
+<p class="fine">These are recommendations from use. None of these companies is connected with this project, and nobody paid for a mention. Names and prices are of December 2026.</p>
+</div></div>
+<main class="end">
+<section><h2>What it cannot do yet</h2><ul>
+<li>Hands keep the pose they are drawn in. Arms move beside the body, not across it.</li>
+<li>The head turns about 20 degrees to each side. It is a drawing that turns, not a 3D model.</li>
+<li>It likes ink outlines and flat colours. Soft painting without lines confuses its checks.</li>
+<li>Two runs give two models. A new kind of hairstyle or coat may need a hint from you.</li></ul></section>
+</main>
+<footer><p>MIT licence, Suzu and Beni included. The rig is written by <a href="https://github.com/waifucave/Mochi-Maker">Mochi Maker</a> and shown by Mochi2D, both MIT. The camera uses MediaPipe, inside your browser: no picture leaves it. Type: Dela Gothic One and Zen Kaku Gothic New, both under the Open Font License. Live2D and Cubism are trademarks of Live2D Inc.; this project has no connection with them.</p></footer>
+<script>window.KIRIE = <!--INFO-->;</script><script type="module" src="live.js"></script></body></html>

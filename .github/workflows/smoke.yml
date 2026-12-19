@@ -1,0 +1,22 @@
+# What a newcomer does first, on a clean machine: install, build the rig backend, fetch the demo character, rig her, look at her. No painter, no keys.
+name: smoke
+on:
+  push: { branches: [main], paths-ignore: ["docs/**", "examples/**", "site/**", "*.md"] }
+  workflow_dispatch:
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: astral-sh/setup-uv@v5
+      - run: uv venv --python 3.12 && uv pip install -e .
+      - run: .venv/bin/kirie setup
+      - run: .venv/bin/kirie doctor || true      # without a painter it says so, and what to do
+      - run: .venv/bin/kirie demo
+      - run: .venv/bin/kirie rig demo
+      - run: .venv/bin/kirie sheet demo --no-film
+      - uses: actions/upload-artifact@v4
+        with: { name: sheets, path: runs/demo/sheets }

@@ -1,0 +1,4 @@
+@font-face{font-family:"Dela Gothic One";src:url(fonts/DelaGothicOne-Regular.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"Zen Kaku Gothic New";src:url(fonts/ZenKakuGothicNew-Medium.woff2) format("woff2");font-weight:500;font-display:swap}
+@font-face{font-family:"Zen Kaku Gothic New";src:url(fonts/ZenKakuGothicNew-Black.woff2) format("woff2");font-weight:900;font-display:swap}
+:root{--display:"Dela Gothic One",Impact,sans-serif;--text:"Zen Kaku Gothic New",ui-sans-serif,system-ui,sans-serif;--heavy:400}
