@@ -1,0 +1,87 @@
+name = "Beni"
+mouth = "plain"
+bust = {at = [[0.375, 0.735], [0.625, 0.735]], r = [0.13, 0.10], give = 1.0}
+
+[parts.head]
+part = "the bare HEAD: the face skin and the human ears, bald, with no facial features at all"
+hidden = "The skull is a smooth bald dome of skin from ear to ear, rounded at the top. The face is blank, even skin: no eyes, no lashes, no eyelid lines, no eyebrows, no mouth, no lipstick; only the small line and shade of the nose and the beauty mark below the mouth stay. Both ears are complete, also where hair covers them. The jaw and chin outline is one clean continuous line from ear to ear."
+
+[parts.hair_back]
+off = true      # the hair that hangs behind her is one closed mass: there is nothing more to see behind it
+
+[parts.hair_long]
+off = false
+from = "behind"
+part = "the LONG BACK HAIR: the big mass of loose wine-black curls that hangs down behind the ears, the neck and the shoulders, with every curl that stands out to the sides below the ears, all of what is in the picture"
+without = "+, no bun on top of the head, no white streak, no red hairpin, no tassel, no earring"
+
+[parts.hair_front]
+part = "the FRONT HAIR: the big loose knot of curls on top of the head, the parted hair over the skull with the broad white streak that falls over the forehead, the thin locks beside the eyes, and on each side only the one long lock that falls in front of the shoulder down over the chest"
+without = "+, none of the curls that hang behind the neck and shoulders, no red hairpin, no tassel, no earring"
+
+[parts.pin]
+over = "hair_front"
+part = "the red lacquer HAIRPIN: the stick with its big round red bead"
+hidden = "The stick goes on a little further into the hair."
+without = "no tassel, no small beads, no hair, no head, no ears"
+rides = "hair_front"
+
+[parts.tassel]
+over = "pin"
+part = "the hanging red TASSEL of the hairpin with its two small beads"
+hidden = "It is complete, also where a curl crosses it."
+without = "no stick, no big bead, no hair, no head, no ears"
+rides = "hair_front"
+swing = {root = [0.748, 0.195], amount = 13, length = 7}
+
+[parts.earring]
+under = "head"
+part = "the big flat golden disc EARRING on the RIGHT side of the picture, with its small round stud"
+hidden = "It is complete, also where a lock of hair covers it."
+without = "no ear, no head, no skin, no hair, no body"
+rides = "ear"
+swing = {root = [0.643, 0.378], amount = 13, rigid = true, length = 6}
+
+[parts.body]
+part = "the BODY: neck, shoulders, chest, torso, the black ribbed off-shoulder dress, and the leopard fur coat on both arms"
+
+[whole]
+heads = 6.6
+hands = 0.537
+legs_from = 0.25
+ref = true
+build = "a 38 year old tall mature woman, soft and heavy-curved: very broad round hips, thick thighs, full calves"
+wear = "The tight black ribbed knit dress goes on over broad hips and ends in a ribbed hem at mid-thigh. Sheer black stockings, glossy dark red high-heeled pumps with a pointed toe. The open leopard fur coat hangs from her elbows: its fur sleeves end at the wrists, and its lower part hangs down behind her hips to the knees. Long nails painted dark red, one thin gold ring."
+
+[body]
+order = ["arm_r", "arm_l", "body"]
+keep = ", the black ribbed dress down to its hem, the stockings below it, and the open leopard fur coat on both arms and behind her hips"
+
+[body.body]
+part = "the TORSO IN THE DRESS: the neck, the bare shoulders, the chest, and the whole tight black ribbed dress from its off-shoulder collar down over waist and hips to its hem at the thighs, with the two short black ribbed cuffs of the collar that go round her upper arms, and with the FUR COAT, the arms and the hands TAKEN OFF"
+hidden = "Where an arm or the coat lay over it, the dress goes on: its sides run down from the armpit over the waist and the broad hips to the hem in one unbroken inked outline. The two ribbed cuffs on the upper arms are complete and closed at their lower edge: no arm comes out of them."
+without = "no fur, no coat, no sleeves below the cuffs, no forearms, no hands, no legs below the hem, no hair, no head"
+
+[body.arm_r]
+part = "HER RIGHT ARM IN THE COAT'S FUR SLEEVE, the one on the LEFT side of the picture: the whole leopard fur sleeve and the hand with every finger"
+hidden = "At the top the fur goes on a little way underneath the black ribbed cuff on her upper arm and ends there in one smooth round cap, below the bare shoulder. The inner side of the sleeve is complete, with its own tufts of fur and its ink outline."
+without = "no other arm, no black ribbed cuff, no dress, no bare shoulder, no part of the coat behind her hips, no legs, no hair"
+
+[body.arm_l]
+part = "HER LEFT ARM IN THE COAT'S FUR SLEEVE, the one on the RIGHT side of the picture: the whole leopard fur sleeve and the hand with every finger and the thin gold ring"
+hidden = "At the top the fur goes on a little way underneath the black ribbed cuff on her upper arm and ends there in one smooth round cap, below the bare shoulder. The inner side of the sleeve is complete, with its own tufts of fur and its ink outline."
+without = "no other arm, no black ribbed cuff, no dress, no bare shoulder, no part of the coat behind her hips, no legs, no hair"
+
+[legs]
+keep = ", with the back of the open leopard fur coat that hangs behind her hips and legs down to the knees, its black inside complete and closed behind her body up to just below her shoulder blades, where the coat's collar hangs in a wide curve from one side to the other. The dress is gone: instead she wears plain tight black shorts over the sheer stockings"
+
+[legs.coat]
+solid = true
+under = "legs"
+part = "the BACK OF THE LEOPARD FUR COAT that hangs down behind her hips and legs, with its black inside"
+hidden = "It is one complete closed piece, as wide as it is in the picture: behind her body the black lining goes on from the left side to the right side, from the hanging collar below her shoulder blades down to the fur hem at the knees. At its top it ends in the wide soft curve of the fur collar. The fur borders at both sides and the hem are complete."
+without = "no sleeves, no hands, no dress, no legs, no shoes, no skin"
+swing = {root = "waist", amount = 3, length = 14}
+
+[legs.legs]
+part = "BOTH LEGS with the hips: plain tight black shorts, the legs in sheer black stockings, and the glossy dark red high-heeled pumps"

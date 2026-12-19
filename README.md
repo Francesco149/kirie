@@ -65,30 +65,30 @@ come from: [docs/DEFECTS.md](docs/DEFECTS.md).
 
 ## Proof
 
-Seven characters were made for this repository, each one to break the tool in a new way. The pictures above show, from left to right, what went in, the redrawn
-master, and two moments of the finished model.
+Eight characters were made for this repository, each one to break the tool in a new way. The pictures above show, from left to right, what went in, the redrawn
+master, two moments of the finished model, and the whole figure where there is one.
 
-| Character | What makes it hard | Gates passed | Pictures painted | Blind reviewer |
-|---|---|---|---|---|
-| Kasumi | seen from behind over the shoulder, a bowl before her mouth, fox ears, very long hair | 95 of 99 | 21 | would stream with it, 0 severe |
-| Suzu | winking, tongue out, hand before her face, twin tails, bows | 92 of 98 | 45 | would stream with it, 0 severe |
-| Marisol | wild curls, headscarf, hoops, head resting on her hand | 104 of 109 | 44 | would stream with it, 0 severe |
-| Ren | a hood standing behind the neck, shadows under the eyes | 75 of 77 | 19 | would stream with it, 0 severe |
-| Kiriko | side ponytail, scissors clip, hoops over hair | 96 of 99 | 72 | would stream with it, 0 severe |
-| Toba | turtleneck, braid over the shoulder | 80 of 83 | 64 | would stream with it, 0 severe |
-| Momo | horns and ears between curls, glasses | 80 of 84 | 52 | would stream with it, 0 severe |
+| Character | | What makes it hard | Gates passed | Pictures painted | Blind reviewer |
+|---|---|---|---|---|---|
+| Beni | whole figure | hair put up and falling at once, a tassel, an open fur coat, a hand at her cheek | 142 of 155 | 58 | would stream with it; 1 severe: "the master's black shadow under the chin has become a light one", which is meant |
+| Kiriko | whole figure | a mane in two colours, a cord with loops, an open jacket, hoops over hair | 172 of 186 | 55 | would stream with it framed to the bust, 0 severe |
+| Suzu | whole figure | winking, tongue out, a hand before her face, twin tails, bows, a skirt | 144 of 156 | 42 | would stream with it, 0 severe |
+| Marisol | upper body | wild curls, headscarf, hoops, head resting on her hand | 108 of 114 | 44 | passed on an older build |
+| Kasumi | upper body | seen from behind over the shoulder, fox ears, very long hair | 100 of 105 | 21 | passed on an older build |
+| Toba | upper body | turtleneck, braid over the shoulder | 83 of 87 | 64 | passed on an older build |
+| Momo | upper body | horns and ears between curls, glasses | 82 of 87 | 52 | passed on an older build |
+| Ren | upper body | a hood standing behind the neck, shadows under the eyes | 78 of 81 | 19 | passed on an older build |
 
-The reviewer is a vision model that gets only the sheets, the film and [docs/REVIEW.md](docs/REVIEW.md), in a new session each time. It still lists 14 to 18
-smaller things per model, mostly the same ones: the far cheek narrows on large turns, the torso leans more than it turns.
+The reviewer is a vision model that gets only the sheets, the films and [docs/REVIEW.md](docs/REVIEW.md), in a new session each time. It always lists two dozen smaller things; "severe" is what it expects a viewer to
+notice at once. The brief became much stricter for the three whole figures: it now asks layer by layer which way things move. The five older characters have not been looked at again since.
 
-**What a run costs.** Kasumi was the last one, started from her picture with nobody stepping in: 21 pictures, 33 credits on Higgsfield, under 13 minutes to the finished
-sheets. **What that run does not prove:** her first model had one severe fault (a square edge of inner hair behind the neck), and the second a lock cut off by the picture's
-edge. Both were faults in this code, both are repaired, and the figures above are from after that. The numbers for the older characters include every experiment while the code was written.
-So expect a new kind of hairstyle or collar to find something new. The gates will say where.
+**What a run costs.** A whole figure took 42 to 58 pictures, 72 to 111 credits on Higgsfield, all mistakes included. An upper body takes about 20 pictures if nothing goes wrong.
 
-**Other checks.** All exports were loaded in Live2D's own Cubism Core 5.1: consistent, every point within 0.0002 px of ours. `kirie sabotage` broke two finished characters in 16 ways
-each, and the gate meant for it caught every one.
-The viewer's face tracking was driven with a test video in place of a webcam: head, mouth and gaze follow. Not tested by us: VTube Studio itself with a live face.
+**What these runs do not prove.** Beni was started cold, and she did not go through untouched: several faults in this code came to light and were repaired on the way, and three of her parts (the coat, the dress, the back hair) needed tickets written by hand.
+So expect a new kind of hairstyle or coat to find something new. The gates will say where.
+
+**Other checks.** All exports were loaded in Live2D's own Cubism Core 5.1: consistent, every point within 0.0005 px of ours. `kirie sabotage` broke a whole figure in 19 ways and an upper body in 17, and the gate meant for it caught every one.
+The viewer's face tracking was driven with a test video in place of a webcam: head, mouth and gaze follow. Not tested by us: VTube Studio itself with a live face, and hand tracking.
 
 ## Limits
 

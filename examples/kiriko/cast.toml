@@ -1,27 +1,34 @@
 face_box = [1120, 1030, 2370, 2280]
 name = "Kiriko"
 mouth = "plain"
-bust = {at = [[0.405, 0.63], [0.60, 0.63]], r = [0.105, 0.075], give = 1.0}
+bust = {at = [[0.40, 0.725], [0.60, 0.725]], r = [0.13, 0.095], give = 1.0}
 [parts.hair_back]
-without = " (the ponytail, the cord, the scissors clip)"
-note = "Her hair is tied up in a ponytail, so this inner mass is short: it ends at the nape, level with the chin."
+off = true      # the hair that hangs behind her is one closed mass: there is nothing more to see behind it
+
 [parts.tail]
 from = "nobody"
 over = "hair_back"
-part = "the PONYTAIL: the big messy side ponytail, ash blonde outside and burnt orange inside, from the place where it is tied at the top of the head down to all of its tips, with the loose hair that hangs behind the ear and neck on that side"
-hidden = "It is complete from its root to its tips, also behind the cord, the front hair, the ear and the earring."
-without = "no head, no face, no ears, no fringe, no hair of the skull in front of the tie, no thin long lock in front of the ear, no red and white cord, no scissors clip, no earrings, no body"
+part = "the MANE: the big messy ponytail, ash blonde outside and burnt orange inside, from the place where it is tied at the top of the head over both sides down to all of its tips, with all the loose hair that hangs behind the ears, the neck and the shoulders on both sides"
+hidden = "It is complete from its root to its tips, also behind the cord, the front hair, the ears and the earrings. Behind the head and the neck it is one continuous surface of burnt orange and black shade."
+without = "no head, no face, no ears, no fringe, no hair of the skull in front of the tie, no thin long locks in front of the ears, no red and white cord, no tassel, no scissors clip, no earrings, no body"
 rides = "hair_back"
-swing = {root = [0.60, 0.16], amount = 7, length = 13}
+swing = {roots = [[0.30, 0.27], [0.72, 0.27]], amount = 5, length = 13}
 [parts.hair_front]
 part = "+, together with the silver scissors hair clip"
-without = "+, no ponytail, no orange hair, no red and white cord"
+without = "+, no mane behind the ears and shoulders, no orange hair, no red and white cord, no tassel"
 [parts.cord]
 over = "hair_front"
-part = "the HAIR CORD: the twisted red and white paper cord with its loops and its red tassel"
-without = "no hair, no head, no face, no ears, no body, no scissors clip"
+part = "the HAIR CORD: the twisted red and white paper cord with its loops and its knot"
+without = "no hanging end below the knot, no red tassel, no hair, no head, no face, no ears, no body, no scissors clip"
 rides = "hair_front"
-swing = {root = [0.555, 0.135], amount = 10}
+
+[parts.tassel]
+under = "cord"
+part = "the hanging end of the hair cord below the knot: the short twisted red and white piece with the big red TASSEL"
+hidden = "At its top it goes on a little way underneath the knot."
+without = "no loops, no knot, no other part of the cord, no hair, no head, no ears, no body, no scissors clip, no small choker tassel"
+rides = "hair_front"
+swing = {root = [0.702, 0.212], amount = 12, length = 7}
 
 [parts.head]
 part = "the bare HEAD: the face skin and both human ears with the small studs and rings in the ear rims, bald, with no facial features at all"
@@ -32,4 +39,70 @@ part = "the two big silver HOOP EARRINGS, one under each ear lobe"
 hidden = "Each hoop is a complete closed ring, also where hair or the cheek covers it."
 without = "no ears, no small studs, no head, no skin, no hair, no body"
 rides = "ear"
-swing = {roots = [[0.392, 0.388], [0.611, 0.388]], amount = 14, rigid = true, length = 5}
+swing = {roots = [[0.353, 0.394], [0.634, 0.388]], amount = 14, rigid = true, length = 5}
+
+[whole]
+heads = 6.9
+hands = 0.488
+ref = true
+build = "a 23 year old adult woman, tall, long-legged, strong curvy hips and thighs"
+wear = "Below the black belt: dark charcoal cargo trousers, tight at the hips and wide and loose from the thighs down, with big flap pockets, gathered over heavy black platform boots with red laces. A small red paper crane hangs from a belt loop at her left hip on a short cord. The open black satin bomber jacket hangs from her elbows and ends at the hips with its striped ribbed hem; its sleeves end in striped ribbed cuffs at the wrists. Long nails painted dark red."
+
+[body]
+order = ["lining", "body", "arm_r", "arm_l", "front_r", "front_l", "charm"]
+keep = ", the black choker with its red tassel, the white ribbed tank top, the belt, the trousers, and the open black bomber jacket that hangs from her elbows"
+
+[body.body]
+part = "the TORSO: the neck with its black choker and red tassel, the bare shoulders and bare upper arms as far as they show, the chest, the white ribbed tank top with its straps down to its hem, and right below it the black belt with its silver buckle and the loops that hold it, with the JACKET, its sleeves, the forearms and the hands TAKEN OFF"
+hidden = "Where the open jacket lay over it, the torso is complete: the tank top runs round the side of the chest and down the waist in one unbroken inked outline, the belt goes all the way round to both hips. The lower edge of the belt is the lower end of the picture's content. Each bare shoulder goes on into the round top of the bare upper arm and ends there, a little below where the jacket's collar crossed it, in a smooth outlined edge."
+without = "no jacket, no sleeves, no forearms, no hands, no trousers, no hips below the belt, no hanging paper crane, no hair, no head"
+
+[body.arm_r]
+reach = 0.4
+part = "HER RIGHT ARM IN THE JACKET'S SLEEVE, the one on the LEFT side of the picture: the whole black satin sleeve with its striped ribbed cuff, the hand with every finger, and at its top the half of the striped collar that lies round her upper arm"
+hidden = "The sleeve is complete on its inner side as well, from the armhole down to the cuff, where the front panel touched it: closed with its own ink outline."
+without = "NO FRONT PANEL of the jacket beside the sleeve, not even a strip of it, no striped hem of the jacket, no zipper, no pocket, no torso, no tank top, no bare shoulder, no neck, no belt, no trousers, no hair"
+note = "WHERE SLEEVE AND FRONT PANEL MEET: their seam is not drawn, it lies inside the black shade. It runs from 25% of the picture's width at 24% of its height down to 21% of the width at 62% of the height. Everything to the RIGHT of that line belongs to the front panel and is gone: the folds between 22% and 33% of the width, and the short piece of striped hem between 21% and 28% of the width and 61% and 69% of the height. Along that line the sleeve closes with its own ink outline."
+
+[body.arm_l]
+reach = 0.4
+part = "HER LEFT ARM IN THE JACKET'S SLEEVE, the one on the RIGHT side of the picture: the whole black satin sleeve with its striped ribbed cuff, the hand with every finger, and at its top the half of the striped collar that lies round her upper arm, with the red paper-cut crane that is sewn on the jacket there"
+hidden = "The sleeve is complete on its inner side as well, from the armhole down to the cuff, where the front panel touched it: closed with its own ink outline. The red crane is complete."
+without = "no front panel, no zipper, no pocket, no striped hem of the jacket, no torso, no tank top, no bare shoulder, no neck, no belt, no trousers, no hair, no hanging paper crane"
+note = "WHERE SLEEVE AND FRONT PANEL MEET: their seam is not drawn, it lies inside the black shade. It runs from 74% of the picture's width at 24% of its height down to 79% of the width at 62% of the height. Everything to the LEFT of that line belongs to the front panel and is gone, only the red crane stays whole: the folds between 64% and 77% of the width, and the short piece of striped hem between 70% and 78% of the width and 61% and 69% of the height. Along that line the sleeve closes with its own ink outline."
+
+[body.front_r]
+solid = true
+part = "THE FRONT PANEL OF THE OPEN JACKET on the LEFT side of the picture: the hanging black satin panel with its golden zipper, its pocket and its striped ribbed hem"
+hidden = "It is complete: at its top it goes on underneath the striped collar, and at its outer side underneath the sleeve as far as the side seam, closed with its own ink outline."
+without = "NO SLEEVE at its outer side, not even a part of it, no cuff, no hand, no striped collar, no other front panel, no torso, no tank top, no belt, no trousers, no hair"
+swing = {root = "top", amount = 4, length = 12, pin = 0.15}
+note = "WHERE SLEEVE AND FRONT PANEL MEET: their seam is not drawn, it lies inside the black shade. It runs from 25% of the picture's width at 24% of its height down to 21% of the width at 62% of the height. Everything to the LEFT of that line is the sleeve and is gone: the pale stripes, the cuff, all folds left of 21% of the width. Along that line the panel closes with its own ink outline."
+
+[body.front_l]
+solid = true
+part = "THE FRONT PANEL OF THE OPEN JACKET on the RIGHT side of the picture: the hanging black satin panel with its golden zipper and zip pull, its pocket and its striped ribbed hem"
+hidden = "It is complete: at its top it goes on underneath the striped collar, and at its outer side underneath the sleeve as far as the side seam, closed with its own ink outline."
+without = "no sleeve, no cuff, no hand, no striped collar, no red crane, no other front panel, no torso, no tank top, no belt, no trousers, no hair"
+swing = {root = "top", amount = 4, length = 12, pin = 0.15}
+note = "WHERE SLEEVE AND FRONT PANEL MEET: their seam is not drawn, it lies inside the black shade. It runs from 74% of the picture's width at 24% of its height down to 79% of the width at 62% of the height. Everything to the RIGHT of that line is the sleeve and is gone. Along that line the panel closes with its own ink outline."
+
+[body.lining]
+solid = true
+under = "body"
+behind = "legs"
+part = "the INSIDE OF THE BACK OF THE JACKET: the dark satin lining that shows between her body and the two open front halves"
+hidden = "It is one closed dark surface from the left half to the right half, also behind her body, from just below her shoulders down to the striped ribbed hem at the back, in the jacket's own darkest shade with a few quiet folds."
+without = "no front halves, no zipper, no sleeves, no collar, no crane, no hands, no tank top, no skin, no belt, no trousers, no hair"
+
+[body.charm]
+over = "body"
+part = "the small red folded PAPER CRANE that hangs from the belt, with its hook and its little chain"
+without = "no belt, no trousers, no jacket, no zipper, no hand"
+swing = {root = "top", amount = 14, length = 6}
+
+[legs]
+keep = ", with the trousers complete up to the waistband, without belt, jacket and the hanging paper crane"
+
+[legs.legs]
+part = "BOTH LEGS with the hips: the dark cargo trousers with their pockets and the black boots with red laces"
