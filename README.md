@@ -56,7 +56,30 @@ come from: [docs/DEFECTS.md](docs/DEFECTS.md).
 
 ## Proof
 
-<!-- PROOF -->
+Seven characters were made for this repository, each one to break the tool in a new way. The pictures above show, from left to right, what went in, the redrawn
+master, and two moments of the finished model.
+
+| Character | What makes it hard | Gates passed | Pictures painted | Blind reviewer |
+|---|---|---|---|---|
+| Kasumi | seen from behind over the shoulder, a bowl before her mouth, fox ears, very long hair | 95 of 99 | 21 | would stream with it, 0 severe |
+| Suzu | winking, tongue out, hand before her face, twin tails, bows | 92 of 98 | 45 | would stream with it, 0 severe |
+| Marisol | wild curls, headscarf, hoops, head resting on her hand | 104 of 109 | 44 | would stream with it, 0 severe |
+| Ren | a hood standing behind the neck, shadows under the eyes | 75 of 77 | 19 | would stream with it, 0 severe |
+| Kiriko | side ponytail, scissors clip, hoops over hair | 96 of 99 | 72 | would stream with it, 0 severe |
+| Toba | turtleneck, braid over the shoulder | 80 of 83 | 64 | would stream with it, 0 severe |
+| Momo | horns and ears between curls, glasses | 80 of 84 | 52 | would stream with it, 0 severe |
+
+The reviewer is a vision model that gets only the sheets, the film and [docs/REVIEW.md](docs/REVIEW.md), in a new session each time. It still lists 14 to 18
+smaller things per model, mostly the same ones: the far cheek narrows on large turns, the torso leans more than it turns.
+
+**What a run costs.** Kasumi was the last one, started from her picture with nobody stepping in: 21 pictures, 33 credits on Higgsfield, under 13 minutes to the finished
+sheets. **What that run does not prove:** her first model had one severe fault (a square edge of inner hair behind the neck), and the second a lock cut off by the picture's
+edge. Both were faults in this code, both are repaired, and the figures above are from after that. The numbers for the older characters include every experiment while the code was written.
+So expect a new kind of hairstyle or collar to find something new. The gates will say where.
+
+**Other checks.** All exports were loaded in Live2D's own Cubism Core 5.1: consistent, every point within 0.0002 px of ours. `kirie sabotage` broke two finished characters in 16 ways
+each, and the gate meant for it caught every one.
+The viewer's face tracking was driven with a test video in place of a webcam: head, mouth and gaze follow. Not tested by us: VTube Studio itself with a live face.
 
 ## Limits
 

@@ -1,0 +1,53 @@
+name = "Marisol"
+mouth = "plain"
+bust = {at = [[0.39, 0.64], [0.61, 0.64]], r = [0.10, 0.08], give = 0.9}
+
+[parts.body]
+without = "+, no brass whistle (the brown cord round her neck stays, down to the knot)"
+
+[parts.hair_back]
+without = " (the striped headscarf)"
+
+[parts.hair_long]
+off = false
+part = "the BIG MASS OF COPPER-RED CURLS behind the headscarf: the curls on top of the head behind the scarf, at both sides, and all the long curls that hang down behind the neck, the shoulders and the coat"
+without = "+, no headscarf, no curls on the forehead, no earrings"
+
+[parts.hair_front]
+part = "the FRONT CURLS: the curls that come out from under the headscarf over the forehead, and the curls that hang beside the cheeks and in front of the ears"
+hidden = "The curls end under the band of the headscarf, a little above its lower edge, in a closed outlined line: there is no hair on this cel above the middle of the band, no crown and no top curls. Every curl is complete from its root to its tip. Between and below the curls the cel is transparent."
+without = "+, no headscarf, no curls on top of the head"
+
+[parts.head]
+without = "+, no headscarf, no hoop earrings"
+
+[parts.scarf]
+over = "hair_front"
+part = "the striped HEADSCARF: the navy and white band that lies round the head"
+hidden = "The band is complete from one side of the head to the other, also where curls fall over it."
+without = "no knot, no hanging ends, no hair, no head, no face"
+rides = "hair_front"
+
+[parts.knot]
+over = "scarf"
+part = "the KNOT of the navy and white striped headscarf at the left side of the picture, with its loops and hanging ends"
+hidden = "Complete, also where curls fall over it."
+without = "no band round the head, no hair, no head, no face, no body"
+rides = "hair_front"
+swing = {root = [0.352, 0.25], amount = 8}
+
+[parts.earrings]
+under = "head"
+part = "the two big gold HOOP EARRINGS, one under each ear lobe"
+hidden = "Each hoop is a complete closed ring, also where hair or the cheek covers it."
+without = "no ears, no head, no skin, no hair, no body"
+rides = "ear"
+swing = {roots = [[0.393, 0.325], [0.608, 0.325]], amount = 14, rigid = true, length = 5}
+
+[parts.whistle]
+over = "body"
+on = "body"
+part = "the brass WHISTLE with its ring"
+hidden = ""
+without = "no cord, no body, no skin, no clothes"
+swing = {root = [0.50, 0.526], amount = 6, length = 5, rigid = true}

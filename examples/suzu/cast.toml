@@ -1,0 +1,40 @@
+name = "Suzu"
+mouth = "plain"
+bust = {at = [[0.40, 0.67], [0.60, 0.67]], r = [0.11, 0.09], give = 1.0}
+
+[parts.hair_back]
+without = " (the two twin tails, the black bows)"
+note = "Her hair is tied up in two tails, so this inner mass is short: it ends at the nape, level with the chin."
+
+[parts.tails]
+from = "nobody"
+over = "hair_back"
+part = "BOTH TWIN TAILS: the two long wavy pale mint tails, from the place where each is tied at the side of the head down to all of its tips"
+hidden = "Each tail is complete from its root to its tips, also behind the bow, the ear and the front hair."
+without = "no head, no face, no ears, no fringe, no hair of the skull, no thin locks in front of the ears, no bows, no body"
+rides = "hair_back"
+swing = {roots = [[0.337, 0.115], [0.667, 0.12]], amount = 6, length = 13}
+
+[parts.hair_front]
+part = "+, with the dark green streak"
+without = "+, no twin tails, no bows"
+
+[parts.bows]
+over = "hair_front"
+part = "BOTH BLACK BOWS: the two big black ribbons with their loops, knots and hanging ends"
+without = "no hair, no head, no face, no ears, no body"
+rides = "hair_front"
+swing = {roots = [[0.337, 0.115], [0.667, 0.12]], amount = 6, length = 9, pin = 0.25}
+
+[parts.head]
+note = "The pink hatched blush on both cheeks stays."
+
+[parts.body]
+without = "+, no bell (the black choker stays)"
+
+[parts.bell]
+over = "body"
+on = "body"
+part = "the golden BELL of the choker, with its ring"
+without = "no choker, no neck, no skin, no body"
+swing = {root = [0.50, 0.447], amount = 9, length = 5, rigid = true}

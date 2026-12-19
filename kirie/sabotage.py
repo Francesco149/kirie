@@ -39,7 +39,7 @@ def flat(): pose.YAW = np.radians(1.5)
 def wild(): pose.YAW = np.radians(48)
 def short_neck(): finish._neck_on = _short
 def _short(a, box, H): a = a.copy(); a[:int((H.chin - .02 * H.R - box[1]) / box[2])] = 0; return a
-def floating_lid(): t = rig.Eye.top; rig.Eye.top = lambda s, x, o, m: t(s, x, o, m) - (.16 * s.h * (.2 < o < .9 or o == 1))
+def floating_lid(): t = rig.Eye.lid; rig.Eye.lid = lambda s, x: t(s, x) + .22 * s.h                  # the lash alone sits too high; lid and white together would open no gap
 def open_shut(): rig.Eye.shut = lambda s, x, m: s.C(x); l = rig.Eye.low; rig.Eye.low = lambda s, x, o, m: l(s, x, o, m) + .3 * s.h; rig._SHOW = True
 def stiff(): rig.HAIR[:] = [("ParamBreath", 1, "X")]
 def torn():

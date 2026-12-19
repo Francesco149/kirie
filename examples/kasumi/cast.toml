@@ -1,0 +1,42 @@
+name = "Kasumi"
+mouth = "plain"
+bust = {at = [[0.40, 0.70], [0.60, 0.70]], r = [0.10, 0.08], give = 0.7}
+
+[parts.head]
+part = "the bare HEAD: the face skin, bald, with no facial features at all and no ears"
+hidden = "The skull is a smooth bald dome of skin from side to side, rounded at the top. There are no human ears and no animal ears. The face is blank, even skin: no eyes, no lashes, no eyelid lines, no red eye make-up, no eyebrows, no mouth; only the small line of the nose and the beauty mark under the eye stay. The jaw and chin outline is one clean continuous line."
+
+[parts.hair_back]
+without = " (the fox ears, the red hairpin)"
+
+[parts.hair_long]
+off = false
+without = "+, no fox ears, no hairpin"
+
+[parts.hair_front]
+part = "the FRONT HAIR: the blunt fringe, the cheek-length side locks, the hair on top of the skull, and on each side only the one long lock that falls in front of the shoulder down over the chest"
+without = "+, none of the hair further out that passes behind the shoulders, no fox ears, no hairpin"
+
+[parts.ears]
+over = "hair_front"
+from = "nobody"
+part = "BOTH FOX EARS: the two tall black fox ears with their cream fur insides"
+hidden = "Each ear is complete down to its root, also where hair covers it."
+without = "no hair, no head, no face, no body, no hairpin"
+
+[parts.pin]
+over = "hair_long"
+part = "the red lacquer HAIRPIN with its golden flowers"
+hidden = "It goes on a little further into the hair."
+without = "no hanging chain, no beads, no hair, no head, no ears"
+rides = "hair_front"
+
+[parts.beads]
+over = "pin"
+part = "the short hanging CHAIN of the hairpin with its three white beads"
+without = "no hairpin, no hair, no head, no ears"
+rides = "hair_front"
+swing = {root = [0.715, 0.272], amount = 14, length = 6}
+
+[parts.lash_up]
+part = "+, together with the red eye make-up that sweeps out from the outer corner"
