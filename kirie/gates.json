@@ -36,5 +36,8 @@
  "sole": 0.02,
  "arm": 0.06,
  "gap": 0.02,
- "gaze": 0.7
+ "gaze": 0.7,
+ "bend": 7.5,
+ "seat_lag": 0.066,
+ "seat_lead": 0.25
 }

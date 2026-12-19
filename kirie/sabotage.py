@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
-from . import face, finish, gates, gates_model, pose, rig
+from . import face, finish, gates, gates_model, pose, rig, worn
 from .cast import Cast
 from .cels import rgba
 
@@ -38,6 +38,9 @@ def _place(c, k):
 def flat(): pose.YAW = np.radians(1.5)
 def wild(): pose.YAW = np.radians(48)
 def loose_back(): pose.Head.back = lambda s, x, y: np.full(np.broadcast(np.asarray(x, float), np.asarray(y, float)).shape, 1.05)      # the hair behind the head as deep as the tip of the nose
+def corner():
+    t = pose.Head.hair; pose.Head.hair = lambda s, x, y, lift=.1: np.minimum(t(s, x, y, lift), np.interp(y, [s.crown, s.crown + .22 * s.H, s.eye], [.10, .88, 1.1]))      # the hair's depth in straight pieces: a bend in every strand at one height
+def sticker(): worn.Solid.z = lambda s, x, y, Z=None: np.full(np.broadcast(np.asarray(x, float), np.asarray(y, float)).shape, .15 * s.H.R if Z is None else 0.0); worn.Solid.carried = lambda s, A, ax, ay: s.H.turn(np.array([A]), .15, ax, ay)[0]      # one depth for all of a hat, a mask, an ear
 def sliding():
     t = pose.Figure.sway; pose.Figure.sway = lambda s, P, x, y, z: t(s, P, x, y, z) + [.08 * s.R * x / 10, 0]                          # she skates instead of turning
 def rubber():
@@ -61,7 +64,7 @@ def sliced(c):
 
 
 CELS = [(moved, ("place", "restack")), (grown, ("place", "restack")), (veiled, ("veil",)), (cut, ("cut",)), (hole, ("hole",)), (doubled, ("double",)), (spilled, ("spill",)), (one_eyed, ("pair",)), (lost, ("restack",)), (sliced, ("finish",))]
-RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (loose_back, ("travel",)), (sliding, ("stand",)), (rubber, ("stand",)), (short_neck, ("bare", "gap")), (floating_lid, ("lid",)), (stiff, ("physics",)), (torn, ("stretch", "fold"))]
+RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (loose_back, ("travel",)), (corner, ("bend",)), (sticker, ("seat",)), (sliding, ("stand",)), (rubber, ("stand",)), (short_neck, ("bare", "gap")), (floating_lid, ("lid",)), (stiff, ("physics",)), (torn, ("stretch", "fold"))]
 
 
 def _copy(run, d):
@@ -73,6 +76,9 @@ def _copy(run, d):
     for f in ("body", "legs"):
         if (run / f / "cels").exists(): shutil.copytree(run / f, d / f, ignore=shutil.ignore_patterns("cache", "tries"))
     shutil.copytree(run / "cels", d / "cels", ignore=shutil.ignore_patterns(".final")); return Cast(d)      # the finished ones are made again, by the code under test
+
+
+def _worn(p, k): return k not in gates.STANDARD and k != "glasses" and not p.get("derived") and p.get("on") != "body" and (p.get("shape") or not (p.get("rides") or "depth" in p))
 
 
 def _num(v): return float(max(v)) if isinstance(v, (list, tuple)) and v else float(v) if isinstance(v, (int, float)) else 0.0
@@ -94,7 +100,7 @@ def _one(job):
 
 def run(cast, workers=5):
     far = bool(cast.sheets())                                                              # faults of a whole figure need one
-    base = gates.Report(); f = face.measure(cast); C = gates.check_cels(cast, base, f); gates_model.check_model(cast, f, base, C); healthy = {(r["gate"], r["part"]): _num(r["value"]) for r in base.bad()}; jobs = [(str(cast.run), "cel", i) for i in range(len(CELS))] + [(str(cast.run), "rig", i) for i in range(len(RIGS)) if far or RIGS[i][1] != ("stand",)]; out = []
+    base = gates.Report(); f = face.measure(cast); C = gates.check_cels(cast, base, f); gates_model.check_model(cast, f, base, C); healthy = {(r["gate"], r["part"]): _num(r["value"]) for r in base.bad()}; jobs = [(str(cast.run), "cel", i) for i in range(len(CELS))] + [(str(cast.run), "rig", i) for i in range(len(RIGS)) if (far or RIGS[i][1] != ("stand",)) and (RIGS[i][0] is not sticker or any(_worn(p, k) for k, p in cast.parts.items()))]; out = []
     with ProcessPoolExecutor(workers) as ex:
         for name, want, bad in ex.map(_one, jobs):
             new = [(g, k) for g, k, v in bad if (g, k) not in healthy or v > 1.4 * healthy[g, k]]      # or fails far worse than it did

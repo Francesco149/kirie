@@ -6,9 +6,17 @@ the nose, below 0 behind the ears), it is rotated and looked at from the front a
 other, the usual shortcut, is what makes a head slide instead of turn."""
 import numpy as np
 from scipy import ndimage as nd
+from scipy.interpolate import PchipInterpolator
 
 ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((np.asarray(x, float) - a) / (b - a), 0, 1))
 YAW, PITCH, ROLL = np.radians(19.0), np.radians(14.5), 19.0                            # what ParamAngleX / Y / Z = 30 look like
+
+
+
+def curve(y, ys, vs):
+    """through these values, with no corner anywhere: a corner in a depth is a bend in every line that crosses it as soon as she turns"""
+    return PchipInterpolator(ys, vs)(np.clip(y, ys[0], ys[-1]))
+
 
 AXIS = .48                                                                              # the head turns about the neck, which stands behind its middle: all of it travels, the face most
 EAR = .17                                                                              # an ear's depth on the near side; on the far side it slips back behind the cheek (turn)
@@ -21,7 +29,7 @@ class Head:
         self.nose = f["nose"]; self.mouth = float(np.mean([p[1] for p in f["mouth"]["line"]])) if f.get("mouth") else self.chin - .28 * (self.chin - self.eye)
         self.axis = self.eye + .25 * (self.chin - self.eye)                              # the height the nod turns about
         self.pivot = (self.cx, self.chin - .16 * (self.chin - self.eye))                 # where the skull sits on the neck: the roll turns about it
-        self.ear, self.ears = float(h["jaw_from"]), h["ears"]; self.look = look or {}; self._near = None
+        self.ear, self.ears = float(h["jaw_from"]), h["ears"]; self.look = look or {}; self._near = None; self.cover = None
 
     def half(self, y):
         return np.interp(np.asarray(y, float) - self.crown, np.arange(len(self.w)), self.w, left=self.R, right=max(self.w[-1], .06 * self.R))
@@ -30,12 +38,12 @@ class Head:
     def mid(self, y):
         """depth of the face's middle line"""
         e = self.chin - self.eye
-        return np.interp(y, [self.crown - .1 * self.H, self.crown + .02 * self.H, self.crown + .2 * self.H, self.eye - .55 * e, self.eye, self.nose[1], self.mouth, self.chin, self.chin + .25 * e], [0, .12, .72, .96, .93, 1.0, .97, .84, .6])
+        return curve(y, [self.crown - .1 * self.H, self.crown + .02 * self.H, self.crown + .2 * self.H, self.eye - .55 * e, self.eye, self.nose[1], self.mouth, self.chin, self.chin + .25 * e], [0, .12, .72, .96, .93, 1.0, .97, .84, .6])
 
     def rim(self, y):
         """depth of the face's outline: the cheek is near the axis, the jaw comes forward to the chin"""
         e = self.chin - self.eye
-        return np.interp(y, [self.crown, self.eye - .6 * e, self.eye, self.mouth, self.chin], [.0, .3, .36, .52, .80])
+        return curve(y, [self.crown, self.eye - .6 * e, self.eye, self.mouth, self.chin], [.0, .3, .36, .52, .80])
 
     def _outside(self, x, y):
         """a point off the face -> (the nearest point of the face, how far it is), so ink and margin keep the depth of the outline they belong to"""
@@ -54,13 +62,14 @@ class Head:
     def hair(self, x, y, lift=.1):
         """front hair: a shell over the skull; what hangs below the jaw keeps the depth of the temple it hangs from"""
         e = self.chin - self.eye; R = 1.12 * self.R; u = np.clip(np.abs(np.asarray(x, float) - self.cx) / R, 0, 1.25); y0 = y; y = np.minimum(y, self.mouth)
-        m = np.interp(y, [self.crown - .12 * self.H, self.crown + .04 * self.H, self.crown + .22 * self.H, self.eye - .4 * e, self.mouth], [-.06, .10, .78, 1.0, 1.0]); r = np.interp(y, [self.crown, self.eye, self.mouth], [.0, .30, .34])
+        top, full = self.crown - .06 * self.H, self.eye - .25 * e; t = np.clip((y - top) / (full - top), 0, 1); m = 1 - 1.02 * (1 - t) ** 2.3      # the skull's own arc: a strand from the crown to the brow bends evenly all the way, and nowhere at once
+        r = curve(y, [self.crown, self.eye, self.mouth], [.0, .30, .34])
         f = ss(self.mouth, self.chin + .3 * self.R, y0); m = m + (r + .08 - m) * f            # what hangs free below the jaw is a curtain, not a dome
-        return r + (m - r) * (1 - np.clip(u, 0, 1) ** 2.4) - .5 * np.clip(u - 1, 0, .25) + lift * ss(self.crown, self.crown + .25 * self.H, y)
+        return r + (m - r) * (1 - np.clip(u, 0, 1) ** 2.4) - .5 * np.clip(u - 1, 0, .25) + lift * t
 
     def back(self, x, y):
         u = np.clip(np.abs(np.asarray(x, float) - self.cx) / (1.5 * self.R), 0, 1); e = self.chin - self.eye
-        m = np.interp(y, [self.crown - .1 * self.H, self.crown + .25 * self.H, self.chin, self.chin + 2 * e], [.0, -.12, -.26, -.2]); return -.06 + (m + .06) * (1 - u ** 2)
+        m = curve(y, [self.crown - .1 * self.H, self.crown + .25 * self.H, self.chin, self.chin + 2 * e], [.0, -.12, -.26, -.2]); return -.06 + (m + .06) * (1 - u ** 2)
 
     def depth(self, kind, x, y):
         x, y = np.asarray(x, float), np.asarray(y, float)
@@ -70,6 +79,7 @@ class Head:
     # -- the turn ----------------------------------------------------------------------------------------------------
     def turn(self, P, kind, ax, ay, slip=True):
         """points P (n, 2) of a part with that kind of depth, at ParamAngleX = ax, ParamAngleY = ay (+ : to the picture's right, up)"""
+        if hasattr(kind, "turn"): return kind.turn(P, ax, ay)                                  # a solid of its own (worn.py)
         P = np.asarray(P, float); x, y = P[:, 0], P[:, 1]; a, b = np.sin(YAW * ax / 30), np.sin(PITCH * ay / 30); ca, cb = 1 - np.cos(YAW * ax / 30), 1 - np.cos(PITCH * ay / 30)
         z = self.depth(kind, x, y) * self.R; X, Y = x - self.cx, y - self.axis
         if kind == "face" and self.ears and slip: z = z - .34 * self.R * ss(0, 1, (self._outside(x, y)[2] / self.R - .02) / .24) * ss(0, .34, np.sign(X) * a)      # the far ear goes in behind the cheek, all of it
@@ -85,6 +95,7 @@ class Head:
         if kind == "face" and self.ears and slip and abs(a) > 1e-6:                          # the far ear folds in behind the cheek, all of it: no drawing of an ear from the front can show one from behind
             nx, ny, d = self._outside(x, y); w = (ss(.02, .13, d / self.R) * ss(.06, .30, np.sign(X) * a))[:, None]
             if w.max() > 0: E = self.turn(np.c_[nx, ny], kind, ax, ay, slip=False); E = np.c_[E[:, 0] - np.sign(X) * .05 * self.R, Q[:, 1]]; Q = Q * (1 - w) + E * w
+        if self.cover is not None and isinstance(kind, str): w = self.cover[0](P, kind)[:, None]; Q = Q * (1 - w) + self.cover[1].turn(P, ax, ay) * w if w.max() > 0 else Q      # under a hat
         return Q
 
     def plumb(self, P, az, roots, length, share, pin=.06):

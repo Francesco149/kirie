@@ -15,6 +15,7 @@ from .face import load
 from .model import Model, grid, strip
 from .pose import EAR, Arm, Body, Figure, Head, ROLL, ss
 from . import whole
+from .worn import Hat, Solid, reach, seated
 
 X5, Y5 = (-30, -15, 0, 15, 30), (-30, -15, 0, 15, 30)
 NAMES = {"eye_white": "EyeWhite", "iris": "Iris", "lash_low": "LashLow", "crease": "Crease", "lash_up": "LashUp", "lash_shut": "LashShut", "brow": "Brow"}
@@ -176,8 +177,12 @@ def build(cast, f, out, atlas=4096):
 
     def swing(a, box, spec, names):
         """how a part hangs: -> fn(points, root sway, tip sway). Nothing moves at the root, and the curve leaves it with no kink. `roots`: a pair (earrings), each side from its own."""
-        roots = np.array(spec.get("roots") or [spec["root"]], float) * [W_, H_]; ys, xs = np.nonzero(a[::4, ::4, 3] > 60); pts = np.c_[xs * 4 * box[2] + box[0], ys * 4 * box[2] + box[1]]; amp = np.radians(spec.get("amount", 9)); pin = spec.get("pin", .06); near = lambda P: np.argmin([np.hypot(*(P - r).T) for r in roots], 0)
+        roots = np.array(spec.get("roots") or [spec.get("root") or spec["along"][0]], float) * [W_, H_]; ys, xs = np.nonzero(a[::4, ::4, 3] > 60); pts = np.c_[xs * 4 * box[2] + box[0], ys * 4 * box[2] + box[1]]; amp = np.radians(spec.get("amount", 9)); pin = spec.get("pin", .06); near = lambda P: np.argmin([np.hypot(*(P - r).T) for r in roots], 0)
         w = near(pts); Ls = np.array([max(float(np.percentile(np.hypot(*(pts[w == i] - r).T), 98)) if (w == i).any() else 1.0, 1.0) for i, r in enumerate(roots)])
+        if spec.get("along"):                                                             # only a loose end of something stiff: what lies along the line from its first to its second point
+            p0, p1 = np.array(spec["along"], float) * [W_, H_]; L = np.hypot(*(p1 - p0)); e_ = (p1 - p0) / L; wide = spec.get("wide", .16); far_ = reach(a, box, p1, L)
+            def go(V, s, t): d = V - p0; u = d @ e_ / L; v = np.abs(d @ [-e_[1], e_[0]]) / L; q = np.clip(u, 0, 1.1) * (1 - ss(wide, 1.7 * wide, v)) * (1 - ss(1.1, 1.35, far_(V))); an = -(s * amp * q ** 1.4 + t * amp * .9 * np.clip((q - .35) / .65, 0, 1.2) ** 1.6); c, n = np.cos(an), np.sin(an); return p0 + np.stack([d[:, 0] * c - d[:, 1] * n, d[:, 0] * n + d[:, 1] * c], 1)
+            return go
         if len(roots) == 2 and not spec.get("rigid"):                                      # two halves of one thing (long hair): each swings from its own root, and behind the head the one passes into the other
             one = [swing(a, box, {**{k_: v_ for k_, v_ in spec.items() if k_ != "roots"}, "root": list(r / [W_, H_])}, names) for r in roots]; mid = roots[:, 0].mean(); o_ = 1 if roots[1, 0] > roots[0, 0] else -1
             return lambda V, s, t: (lambda h: one[0](V, s, t) * (1 - h) + one[1](V, s, t * .8) * h)(ss(-.4 * R, .4 * R, o_ * (V[:, 0] - mid))[:, None])
@@ -190,7 +195,9 @@ def build(cast, f, out, atlas=4096):
         if "TurnHairLong" not in m.def_: r = np.array([_rect(*tex(q, S), .15) for q in ("hair_long", "hair_back") if q in cast.parts]); m.warp("TurnHairLong", "Breath", (r[:, 0].min(), r[:, 1].min(), r[:, 2].max(), r[:, 3].max()), 30, 12, dict(**XY, ParamAngleZ=(-30, 0, 30)), lambda p, g: H.hang(g, p["ParamAngleX"], p["ParamAngleY"], p["ParamAngleZ"]))
         return "TurnHairLong"
 
-    made = {}
+    made, hats = {}, {}
+    for k in cast.order:
+        if cast.parts[k].get("shape") == "hat": _solid(cast, H, k, None, None, tex, (W_, H_), hats); H.cover = hats[k].cover()
     for k in cast.order:
         pt = cast.parts[k]
         if pt.get("derived"):                                                         # a piece of another cel that lies further forward: the same mesh function, the same warp
@@ -234,8 +241,7 @@ def build(cast, f, out, atlas=4096):
             phys += [("HairFront", HAIR, [("ParamHairFront", 1, 1.0)], [(0, 0, 1, 1, 1, 0), (0, 8, .92, .9, 1.3, 8)]), ("HairSide", HAIR, [("ParamHairSide", 1, 1.0), ("ParamHairSideTip", 2, 1.0)], [(0, 0, 1, 1, 1, 0), (0, 11, .9, .85, 1.1, 11), (0, 21, .88, .8, 1.05, 10)])]
         else:
             t = pt.get("tile"); a, box = tex(k, 1.0 if t else S); id = "".join(w.title() for w in k.split("_")); depth = {"hair_front": "hair", "hair_back": "back", "head": "face", "ear": EAR}.get(pt.get("rides"), pt.get("depth", "glasses" if k == "glasses" else "hair"))
-            if depth in ("hair", "root") and not pt.get("rides") and (pt.get("stiff", True)):      # something stiff that grows out of the hair (a horn, a clip): one depth for all of it, that of the hair at its root, so it keeps its shape and its root stays put
-                depth = _root_depth(H, a, box)
+            if pt.get("shape") or (depth == "hair" and not pt.get("rides") and pt.get("stiff", True)): depth = _solid(cast, H, k, a, box, tex, (W_, H_), hats)      # stiff, worn on the head or grown out of it: a solid of its own, pinned to the hair it touches
             if depth == EAR and (pt.get("swing") or {}).get("roots"):                        # hangs from the ear lobes: goes exactly where its lobe goes. In front of the hair it stays outside the cheek on the far side
                 rt = np.array(pt["swing"]["roots"], float) * [W_, H_]; T_ = f"Turn{id}"
                 ha = load(cast, "hair_front") if "hair_front" in cast.parts else None; cov = []
@@ -245,9 +251,9 @@ def build(cast, f, out, atlas=4096):
                 m.warp(T_, "Skull", _rect(a, box, .3), 8, 15, XY, hook)
             elif k == "hair_long": T_ = hang()
             elif pt.get("on") == "body": T_ = top
-            elif (w_ := pt.get("swing")) and not w_.get("rigid") and not t:
-                rt = np.array(w_.get("roots") or [w_["root"]], float) * [W_, H_]; Ls = _lengths(a, box, rt); share = w_.get("plumb", .9 if max(Ls) < .9 * R else .65); T_ = turn(depth, _rect(a, box, .3), (14, 14), f"Turn{id}", lambda g, az, rt=rt, Ls=Ls, share=share, pin=w_.get("pin", .06): H.plumb(g, az, rt, Ls, share, pin))
-            else: T_ = turn(depth, _rect(a, box, .15), (12, 12), f"Turn{id}")
+            elif (w_ := pt.get("swing")) and not w_.get("rigid") and not w_.get("along") and not t:
+                rt = np.array(w_.get("roots") or [w_["root"]], float) * [W_, H_]; Ls = _lengths(a, box, rt); share = w_.get("plumb", .9 if max(Ls) < .9 * R else .65); T_ = turn(depth, _rect(a, box, .3), _cells(a, box, R) if isinstance(depth, Solid) else (14, 14), f"Turn{id}", lambda g, az, rt=rt, Ls=Ls, share=share, pin=w_.get("pin", .06): H.plumb(g, az, rt, Ls, share, pin))
+            else: T_ = turn(depth, _rect(a, box, .15), _cells(a, box, R) if isinstance(depth, Solid) else (12, 12), f"Turn{id}")
             sp = pt.get("swing") or (dict(roots=[[(cx - .6 * R) / W_, H.eye / H_], [(cx + .6 * R) / W_, H.eye / H_]], amount=3, length=14, pin=.2) if k == "hair_long" else None)
             if sp:
                 n1, n2 = f"ParamSwing{id}", f"ParamSwing{id}Tip"; P(n1, -1, 1); P(n2, -1, 1); go = swing(a, box, sp, None); ln = float(sp.get("length", 10))
@@ -283,14 +289,24 @@ EXPRESSIONS = [_expr("happy", **both("ParamEye#Smile", 1), **both("ParamEye#Open
                _expr("sad", **both("ParamBrow#Angle", 1), **both("ParamBrow#Y", .5), **both("ParamBrow#Form", -.6), ParamMouthForm=-1, **both("ParamEye#Open", -.25), ParamEyeBallY=-.45), _expr("smug", **both("ParamEye#Open", -.35), **both("ParamBrow#Angle", -.4), ParamMouthForm=1), _expr("blush", ParamCheek=1), _expr("wink", ParamEyeLOpen=-1, ParamEyeLSmile=1, ParamMouthForm=1)]
 
 
-def _root_depth(H, a, box):
-    """the hair's depth where a part grows out of it: the pixels of the part nearest to the middle of the head"""
-    ys, xs = np.nonzero(a[::4, ::4, 3] > 128); x, y = np.abs(xs * 4 * box[2] + box[0] - H.cx), ys * 4 * box[2] + box[1]; d = np.hypot(x, y - H.axis); n = d <= np.percentile(d, 12); return round(float(H.hair(H.cx + np.median(x[n]), np.median(y[n]))), 3)
+def _solid(cast, H, k, a, box, tex, size, hats):
+    """the shape of what is worn on the head (worn.py), from its own paint and that of the hair it sits on"""
+    pt = cast.parts[k]; shape = pt.get("shape")
+    if shape in ("hat", "brim"):
+        h = k if shape == "hat" else pt.get("of", "hat")
+        if h not in hats: b = next((q for q in cast.order if cast.parts[q].get("shape") == "brim" and cast.parts[q].get("of", "hat") == h), None); hats[h] = Hat(H, *tex(h, .5), np.array(cast.parts[h]["band"], float) * size, under=tex(b, .5) if b else None, depth=cast.parts[h].get("brim"))
+        return hats[h].front() if shape == "hat" else hats[h].back()
+    q = pt.get("sits", "hair_front" if "hair_front" in cast.parts else "head"); return seated(H, a, box, tex(q, .5), pt)
 
 
 def _lengths(a, box, roots):
     """how far a hanging part reaches from each of its roots"""
     ys, xs = np.nonzero(a[::4, ::4, 3] > 60); P = np.c_[xs * 4 * box[2] + box[0], ys * 4 * box[2] + box[1]]; D = np.array([np.hypot(*(P - r).T) for r in roots]); w = D.argmin(0); return np.array([max(float(np.percentile(D[i, w == i], 98)), 1.0) if (w == i).any() else 1.0 for i in range(len(roots))])
+
+
+def _cells(a, box, R):
+    """rows and columns of the warp of a solid: fine enough for its roundness"""
+    x0, y0, x1, y1 = _rect(a, box, .15); return tuple(int(np.clip(v / (.15 * R), 12, 44)) for v in (y1 - y0, x1 - x0))
 
 
 def _rect(a, box, pad):

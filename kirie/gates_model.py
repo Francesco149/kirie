@@ -6,7 +6,8 @@ from numba import njit
 from PIL import Image
 from scipy import ndimage as nd
 from scipy.spatial import cKDTree
-from .gates import LIM, Cels, name, pct, say
+from .cast import FEATURES
+from .gates import LIM, STANDARD, Cels, name, pct, say
 from .look import Shot, _tri, sheet
 
 A = "ParamAngle"; B = "ParamBodyAngle"
@@ -64,7 +65,7 @@ def check_model(cast, f, R, C=None, width=640):
         Q = body_poses(params); F = Shot(m3, Q)
         for c in cast.sheets(): s = json.loads((c.run / "sheet.json").read_text()); _motion(c, Window(F, s["at"], s["px"], s["size"], info["sheets"]), Q, Cels(c), {i: q for i, (sh, q) in info["sheets"].items() if sh == c.sheet}, R, width, only=True)
         _stand(F, Q, f, R, info["sheets"])
-    _rest(cast, S, f, R); _turn(S, PS, f, R, W and width / W); _travel(cast, S, PS, f, R, parts); _gap(S, PS, f, R); _eyes(m3, f, R); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
+    _rest(cast, S, f, R); _turn(S, PS, f, R, W and width / W); _travel(cast, S, PS, f, R, parts); _gap(cast, S, PS, f, R, parts); _bend(S, PS, f, R, C); _seat(cast, S, PS, f, R, C, parts); _eyes(m3, f, R); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
     n = sum(S.j["verts"]); lim = (LIM["verts"], LIM["moc_mb"]) if not info.get("sheets") else (1.4 * LIM["verts"], 2 * LIM["moc_mb"]); R.add("size", "moc3", [n, round(st_, 1)], list(lim), n <= lim[0] and st_ <= lim[1]); return S
 
 
@@ -152,9 +153,41 @@ def _turn(S, PS, f, R, fr):
     R.add("turn", "eyes on face", round(worst[0]), 6, worst[0] <= 6, note="eye white drawn beside the face" if worst[0] > 6 else "")
 
 
-def _gap(S, PS, f, R):
+def _bend(S, PS, f, R, C):
+    """a strand that falls over the forehead curves evenly when she turns. A corner in the depth of the hair shows as a hard bend in every strand at one height"""
+    h = f["head"]; r = h["R"]; H = h["chin"] - h["crown"]; at = {(p.get(A + "X", 0), p.get(A + "Y", 0)): k for k, p in enumerate(PS) if set(p) <= {A + "X", A + "Y"}}; eye = np.mean([e["bot"][1] for e in f["eyes"].values()]); y = np.linspace(h["crown"] + .06 * H, eye - .16 * H, 34); w = max(2, int(round(.07 * H / (y[1] - y[0])))); worst = (0.0, 0, 0)
+    if "HairFront" not in S.ids: return
+    q = C.W / S.W; see = nd.binary_erosion(C.a["hair_front"][..., 3] > 128, iterations=2) & ~C.above("hair_front")
+    for x in h["cx"] + np.linspace(-.55, .55, 9) * r:
+        P = np.c_[np.full(len(y), x), y]; on = see[np.clip((y * q).astype(int), 0, see.shape[0] - 1), int(x * q)]; lab, n = nd.label(on)
+        if not n: continue
+        run = np.flatnonzero(lab == 1 + np.argmax(nd.sum(on, lab, range(1, n + 1)))); P = P[run]      # the longest piece of hair on this line that can be seen
+        if len(P) < 3 * w: continue
+        for k in (at[30, 0], at[-30, 0]):
+            an = np.degrees(np.arctan(np.gradient(nd.gaussian_filter1d(track(S, k, "HairFront", P)[:, 0] - x, 1.2, mode="nearest"), P[:, 1]))); d = np.abs(an[w:] - an[:-w])[1:-1]; i = int(d.argmax()); worst = max(worst, (float(d[i]), k, float(P[i + 1 + w // 2, 1])))
+    R.add("bend", "hair_front", round(worst[0], 1), LIM["bend"], worst[0] <= LIM["bend"], note="" if worst[0] <= LIM["bend"] else f"the fringe bends {worst[0]:.0f} degrees at {100 * worst[2] / S.H:.0f}% of the height when she turns")
+
+
+def _seat(cast, S, PS, f, R, C, parts):
+    """what is worn on the head goes with the hair it touches. It may lie further forward and lead a little; when it lags behind, or the hair slides through under it, it floats"""
+    h = f["head"]; r = h["R"]; at = {(p.get(A + "X", 0), p.get(A + "Y", 0)): k for k, p in enumerate(PS) if set(p) <= {A + "X", A + "Y"}}; q = C.W / S.W
+    if "HairFront" not in S.ids: return
+    hair = C.a["hair_front"][..., 3] > 128
+    for id, k in parts.items():
+        p = cast.parts.get(k, {})
+        if id not in S.ids or k in STANDARD or k in FEATURES or p.get("derived") or p.get("on") == "body" or p.get("rides") in ("ear", "hair_back", "head") or p.get("shape") == "brim" or k in ("glasses", "hair_long"): continue
+        m = C.a[k][..., 3] > 128; rim = m & ~nd.binary_erosion(m, iterations=2) & nd.binary_erosion(hair, iterations=2)
+        if rim.sum() < 20: rim = m & nd.binary_dilation(hair, iterations=2)
+        if rim.sum() < 20: continue
+        ys, xs = np.nonzero(rim); i = np.linspace(0, len(xs) - 1, 40).astype(int); P = np.c_[xs[i], ys[i]] / q; lag, lead = [], []
+        for (x, y), ax in (((30, 0), 0), ((-30, 0), 0), ((0, 30), 1), ((0, -30), 1)):
+            d = (track(S, at[x, y], id, P) - track(S, at[x, y], "HairFront", P))[:, ax] * (np.sign(x) if x else -np.sign(y)) / r; lag.append(float(np.percentile(-d, 75))); lead.append(float(np.percentile(d, 75)))
+        v = [round(max(lag), 3), round(max(lead), 3)]; ok = v[0] <= LIM["seat_lag"] and v[1] <= LIM["seat_lead"]; R.add("seat", k, v, [LIM["seat_lag"], LIM["seat_lead"]], ok, note="" if ok else "it does not move as if it sat on the head: " + ("it stays behind the hair under it" if v[0] > LIM["seat_lag"] else "it runs ahead of the hair under it") + " (half face widths)")
+
+
+def _gap(cast, S, PS, f, R, parts):
     """right under the chin there is the neck or a collar, however she turns and nods; not the background, and not the hair behind her"""
-    h = f["head"]; r = h["R"]; worst = (0.0, 0); body = {i for i in S.ids if i.startswith(("Body", "Neck"))}
+    h = f["head"]; r = h["R"]; worst = (0.0, 0); body = {i for i in S.ids if i.startswith(("Body", "Neck")) or cast.parts.get(parts.get(i), {}).get("on") == "body"}      # (what she wears round the neck is no hole)
     for k in [k for k, p in enumerate(PS) if {a for a, v in p.items() if v} <= {A + "X", A + "Y"}]:
         x, y = track(S, k, "Head", [[h["cx"], h["chin"] - .03 * r]])[0]; x -= .4 * (x - h["cx"]); see = np.zeros((60, 60), np.float32)      # towards the neck
         for id, a in S.layers(k, (x - .11 * r, y, x + .11 * r, y + .22 * r), 60, only=body): see = np.maximum(see, a[:60, :60, 3])
