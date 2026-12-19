@@ -57,11 +57,11 @@ def _inside(cast, a, box, H):
     else: want = dark
     # shape: the painter's own drawing, left alone. Only what is plainly wrong is touched: a big piece over empty background, loose ends above the eyes, a hollow in the middle
     e = np.abs(m - bg).max(-1) < 10; lab, _ = nd.label(e); t = np.unique(np.r_[lab[0], lab[:, 0], lab[:, -1]]); outer = np.isin(lab, t[t > 0]); o = nd.binary_opening((np.abs(m - bg).max(-1) < 9) & ~up & ~outer, iterations=1); lab, k = nd.label(o); sz = nd.sum(o, lab, range(1, k + 1)) if k else []
-    e = outer | np.isin(lab, 1 + np.flatnonzero(np.asarray(sz) > .06 * R * R))            # the background: what hangs together with the picture's edge, and wide gaps (between a lock and the neck). Small loops in the hair are backed by it
+    e = outer | np.isin(lab, 1 + np.flatnonzero(np.asarray(sz) > .008 * R * R)); sky = o & (me[..., 3] < 128)            # the background: what hangs together with the picture's edge, and the gaps between locks. Only specks are backed by it, and none the painter left open
     n = int(.5 * R); sil = cv2.morphologyEx(np.pad((hf[..., 3] > 128) | hd, n).astype(np.uint8), cv2.MORPH_CLOSE, disc(int(.35 * R)))[n:-n, n:-n] > 0; sil = cv2.morphologyEx(nd.binary_fill_holes(sil).astype(np.uint8), cv2.MORPH_OPEN, disc(int(.12 * R))) > 0; inner = cv2.erode(sil.astype(np.uint8), disc(max(2, int(.03 * R)))) > 0; chin = H.chin / q
     z = me[..., 3] > 128; top = yy < H.eye / q; z &= ~top | (cv2.dilate(sil.astype(np.uint8), disc(2)) > 0); z = nd.binary_fill_holes(z | (cv2.erode(hd.astype(np.uint8), disc(max(2, int(.10 * R)))) > 0) & inner & (yy < chin - .35 * R)); core = hd | (S(rgba(cast.cels / "body.png")[..., 3]) > 128); big = P is not None and (p4[..., 3] > 128).sum() > .08 * z.sum()
     if big: v = z | (p4[..., 3] > 128); z |= (cv2.morphologyEx(np.pad(v, n).astype(np.uint8), cv2.MORPH_CLOSE, disc(int(.45 * R)))[n:-n, n:-n] > 0) & (yy > chin - .5 * R) & (yy < np.flatnonzero((p4[..., 3] > 128).any(1))[-1] - .04 * R) & core      # only straight behind the neck and the jaw: anywhere else the mass ends where it was drawn to end
-    over = z & ~up & (e | ((np.abs(m - want).max(-1) > 70) & (lum(m) > .5 * lum(want)))); lab, k = nd.label(over); sz = nd.sum(over, lab, range(1, k + 1)) if k else []; bite = np.isin(lab, 1 + np.flatnonzero(np.asarray(sz) > 2.5e-4 * z.size)); z &= ~nd.binary_dilation(bite, iterations=1); e = bite
+    over = z & ~up & (e | ((np.abs(m - want).max(-1) > 70) & (lum(m) > .5 * lum(want)))); lab, k = nd.label(over); sz = nd.sum(over, lab, range(1, k + 1)) if k else []; bite = np.isin(lab, 1 + np.flatnonzero(np.asarray(sz) > 2.5e-4 * z.size)); z &= ~nd.binary_dilation(bite, iterations=1) & ~sky; e = bite
     soft = nd.gaussian_filter(z.astype(np.float32), 1.4); H0, W0 = a.shape[:2]; al = np.clip((cv2.resize(soft, (W0, H0), interpolation=cv2.INTER_CUBIC) - .5) * 5 + .5, 0, 1); same = cv2.resize((nd.binary_dilation(z ^ (me[..., 3] > 128), iterations=3)).astype(np.uint8), (W0, H0), interpolation=cv2.INTER_NEAREST) == 0; al = np.where(same, a[..., 3] / 255., al)      # where nothing was changed the edge is the painter's own
     # paint: flat, or the painted cel brought to that shade, its ink left alone
     col = np.broadcast_to(want, (H0, W0, 3)).astype(np.float32).copy(); body = a[a[..., 3] > 250][:, :3].astype(float); inkc = np.percentile(body, 1.5, 0)
@@ -71,23 +71,43 @@ def _inside(cast, a, box, H):
     out = out.clip(0, 255).astype(np.uint8); out[out[..., 3] == 0] = 0; return out
 
 
+def _walls(a, g, r, cx, R):
+    """the neck in row r: the first ink line on either side of the skin (hood and collar may stand right behind it, so the end of the paint says nothing). -> outer left, inner left, inner right, outer right; None where the row is not a clean one"""
+    al = a[r, :, 3] > 200; i = max(3, int(.03 * R))
+    if not al[cx - i:cx + i + 1].all(): return None
+    skin = np.median(g[r, cx - i:cx + i + 1]); dark = ~al | (g[r] < .5 * skin); l = cx - int(np.argmax(dark[cx::-1])); e = cx + int(np.argmax(dark[cx:]))
+    if not dark[l] or not dark[e] or not .35 * R < e - l < 1.5 * R: return None
+    mid = g[r, l + 3 * i:e - 3 * i]
+    if mid.min() < .72 * np.median(mid): return None
+    li, ri = l + 1, e - 1; ink = al & (g[r] < .5 * skin)
+    while l > 0 and ink[l - 1] and li - l < .06 * R: l -= 1
+    while e < len(al) - 1 and ink[e + 1] and e - ri < .06 * R: e += 1
+    return l, li, ri, e
+
+
 def _neck_on(a, box, H):
-    """The neck is geometry, not art: the first clean row under the chin (ink, skin, ink) is carried straight up behind the head. Whatever the painter left there (a chin line, a hollow, half a jaw) is gone."""
-    q = box[2]; cx, chin, R = int((H.cx - box[0]) / q), int((H.chin - box[1]) / q), H.R / q; g = a[..., :3].astype(float).mean(-1); al = a[..., 3] > 200
-    for r in range(chin + 2, min(int(chin + .45 * R), a.shape[0] - 8)):
-        if not al[r, cx]: continue
-        row = al[r]; l = cx - int(np.argmin(row[cx::-1])) + 1; e = cx + int(np.argmin(row[cx:])) - 1; w = e - l
-        if not .35 * R < w < 1.7 * R: continue
-        i = max(3, int(.03 * R)); skin = np.median(g[r, l + 3 * i:e - 3 * i]); mid = g[r, l + 3 * i:e - 3 * i]
-        if mid.min() < .78 * skin: continue                                              # a chin line or a collar crosses this row
-        a = a.copy(); t = max(int(chin - .85 * R), 0); li = l + int(np.argmax(g[r, l:cx] > .72 * skin)); ri = e - int(np.argmax(g[r, e:cx:-1] > .72 * skin)); lw = int(np.clip(min(li - l, e - ri), 2, .035 * R)); ink = np.median(a[r, l:li + 1, :3].astype(float), 0) if li > l else np.array([30., 20, 20])
-        c = nd.gaussian_filter1d(a[r - 2:r + 6, li:ri + 1, :3].astype(float).mean(0), .05 * R, axis=0, mode="nearest"); z = np.zeros(a.shape[:2], bool); z[:r, max(l - int(.5 * R), 0):e + int(.5 * R)] = True; a[z & (a[..., 3] > 0)] = 0
-        a[t:r, li - lw:ri + lw + 1] = np.r_[ink, 255].astype(np.uint8); a[t:r, li:ri + 1, :3] = c.astype(np.uint8); n = int(.05 * R)
+    """The neck goes on behind the head as geometry, not art. Where the painter's own neck is right (two ink walls, skin, nothing across) it stays and only grows on from its top; whatever else is there above that row (a chin line, a hollow, half a jaw) is gone."""
+    q = box[2]; cx, chin, R = int((H.cx - box[0]) / q), int((H.chin - box[1]) / q), H.R / q; g = a[..., :3].astype(float).mean(-1); al = a[..., 3] > 200; t = max(int(chin - .85 * R), 0); n = max(4, int(.05 * R)); r = t; end = min(int(chin + .45 * R), a.shape[0] - n - 8); W = {}
+    row = lambda y: W[y] if y in W else W.setdefault(y, _walls(a, g, y, cx, R))
+    while r < end:
+        p, o = row(r), row(r + n)
+        if not p or not o or max(abs(p[1] - o[1]), abs(p[2] - o[2])) > .7 * n: r += 1; continue      # the walls of a neck stand; a jaw's run together
+        low = [y for y in range(r + n, chin - int(.25 * R)) if al[y, cx] and g[y, cx - n:cx + n].min() < .5 * np.median(g[r, p[1]:p[2]])]                        # a line across the middle above the chin: what stands over it is a face
+        y = chin - int(.25 * R); v = row(y) if y > r + n else None
+        if low: r = max(low) + 1; continue
+        if v and v[2] - v[1] < .8 * (p[2] - p[1]): r += 1; continue
+        break
+    if r < end:
+        r += 2; l, li, ri, e = row(r) or p; lw = int(np.clip(min(li - l, e - ri), 2, .035 * R)); ink = np.median(np.r_[a[r, l:li, :3], a[r, ri + 1:e + 1, :3]].astype(float), 0); free = [not al[r, max(l - 2 * n, 0)], not al[r, min(e + 2 * n, a.shape[1] - 1)]]; m = int(.5 * R)
+        a = a.copy(); c = nd.gaussian_filter1d(a[r:r + 6, li + 2:ri - 1, :3].astype(float).mean(0), .05 * R, axis=0, mode="nearest"); c = np.pad(c, ((2, 2), (0, 0)), "edge"); z = np.zeros(a.shape[:2], bool); z[:r, max(l - m if free[0] else l, 0):(e + m if free[1] else e) + 1] = True; a[z & (a[..., 3] > 0)] = 0
+        a[t:r, li - lw:ri + lw + 1] = np.r_[ink, 255].astype(np.uint8); a[t:r, li:ri + 1, :3] = c.astype(np.uint8)
         for j in range(n):                                                                # the two meet without a seam
-            f = (j + .5) / n; row = a[r + j, li:ri + 1]; a[r + j, li:ri + 1, :3] = (c * (1 - f) + row[:, :3] * f).astype(np.uint8) if (np.abs(row[:, :3] - c).max(-1) < 40).mean() > .9 else row[:, :3]
+            f = (j + .5) / n; x = a[r + j, li:ri + 1]; a[r + j, li:ri + 1, :3] = (c * (1 - f) + x[:, :3] * f).astype(np.uint8) if (np.abs(x[:, :3] - c).max(-1) < 40).mean() > .9 else x[:, :3]
         return a
-    # no clean row: a high collar stands right under the chin. Whatever of a face the painter left on the body goes, and a plain neck stands in the collar
-    w = int(.36 * R); z = np.zeros(a.shape[:2], bool); z[:chin + 2, max(cx - int(1.15 * R), 0):cx + int(1.15 * R)] = True; was = a; a = a.copy(); lab, n = nd.label(al & (np.arange(a.shape[0])[:, None] < chin + int(.02 * R))); low = al.copy(); low[:chin + int(.02 * R)] = False
-    plate = z & (a[..., 3] > 0); shoulder = np.zeros_like(plate); wide = np.flatnonzero((al & ~z)[:chin].any(1)); a[plate] = 0; col = np.flatnonzero(a[:, cx, 3] > 200); top = int(col[0]) if len(col) else chin + 4; skin = was[(was[..., 3] > 250) & z][:, :3]
-    if len(skin) < 50: return was
-    s_ = np.median(skin, 0) * [.90, .80, .79]; ink = np.percentile(skin, 1, 0); lw = max(2, int(.013 * R)); t = max(int(chin - .85 * R), 0); new = np.zeros_like(a); new[t:top + int(.10 * R), cx - w:cx + w] = np.r_[s_, 255].astype(np.uint8); new[t:top + int(.10 * R), cx - w - lw:cx - w] = new[t:top + int(.10 * R), cx + w:cx + w + lw] = np.r_[ink, 255].astype(np.uint8); k = a[..., 3:] / 255.; a = np.dstack([a[..., :3] * k + new[..., :3] * (1 - k), np.maximum(a[..., 3], new[..., 3])]).astype(np.uint8); return a
+    # no neck to be found: a high collar stands right under the chin. Whatever of a face the painter left on the body goes (skin and the ink round it, not the collar), and a plain neck stands in the collar
+    w = int(.36 * R); lim = chin + int(.10 * R); z = np.zeros(a.shape[:2], bool); z[:lim, max(cx - int(1.15 * R), 0):cx + int(1.15 * R)] = True; o = a; pale = z & (a[..., 3] > 250) & (g > 150)
+    if pale.sum() < 50: return a
+    skin = np.median(a[pale & (np.abs(np.arange(a.shape[1]) - cx) < .3 * R)][:, :3].astype(float), 0); hue = lambda x: cv2.cvtColor((x / 255).astype(np.float32).reshape(-1, 1, 3), cv2.COLOR_RGB2LAB)[:, 0, 1:]; u = hue(skin[None])[0]; f = np.zeros_like(z); px = a[z][:, :3]; h = hue(px); ch = np.hypot(*h.T)
+    f[z] = (np.abs(px - skin).max(-1) < 26) | ((ch > .8 * np.hypot(*u)) & (ch > 8) & (h @ u > .80 * ch * np.hypot(*u))); f = nd.binary_opening(f & al, iterations=2); d = max(3, int(.045 * R)); cloth = nd.binary_dilation(nd.binary_opening(al & ~f & (g >= 110), iterations=4), iterations=d + 4); f |= nd.binary_dilation(f, iterations=d) & (g < 110) & z & ~cloth; f = nd.binary_closing(f, iterations=3) & z
+    a = a.copy(); a[f] = 0; lab, n_ = nd.label((a[..., 3] > 0) & z); sz = np.bincount(lab.ravel()); out = np.unique(lab[lim - 1]); a[(lab > 0) & ~np.isin(lab, out)] = 0; col = np.flatnonzero(a[:, cx, 3] > 200); top = int(col[0]) if len(col) else chin + 4
+    s_ = skin * [.90, .80, .79]; ink = np.percentile(o[pale][:, :3], 1, 0) * .3; lw = max(2, int(.013 * R)); new = np.zeros_like(a); b = top + int(.10 * R); new[t:b, cx - w:cx + w] = np.r_[s_, 255].astype(np.uint8); new[t:b, cx - w - lw:cx - w] = new[t:b, cx + w:cx + w + lw] = np.r_[ink, 255].astype(np.uint8); k = a[..., 3:] / 255.; return np.dstack([a[..., :3] * k + new[..., :3] * (1 - k), np.maximum(a[..., 3], new[..., 3])]).astype(np.uint8)

@@ -231,6 +231,13 @@ def check_cels(cast, R, f=None, only=None):
                 if len(p) > 60 and not cast.parts[k].get("derived"): c.append((float((np.abs(p - t).max(-1) < 24).mean()), k))
             if c and max(c)[0] > .04: best = (0, max(c)[1])
         if best[1]: own.setdefault(best[1], []).append((v, o, miss))
+    sky = np.abs(C.M.astype(int) - C.bg).max(-1) < 12
+    def right(r, o): return np.where(r[o][..., 3] > 128, np.abs(r[o][..., :3].astype(int) - C.M[o]).max(-1) < 40, sky[o])
+    for k in ("body", "hair_back"):                                                        # finish: the painter's cel had it right and our own finishing took it away. No new picture cures that
+        raw = premul_resize(rgba(cast.cels / f"{k}.png"), (W, H)) if k in own else None; ours = []
+        for x in own.get(k, []): o = x[1]; zz = (lab[o] > 0) & z[o]; ours += [x] if right(raw, o)[zz].mean() > .5 > right(C.a[k], o)[zz].mean() else []
+        if ours: own[k] = [x for x in own[k] if x not in ours]; R.add("finish", k, round(sum(x[0] for x in ours), 2), LIM["restack_blob"], False, [pct((o[1].start, o[0].start, o[1].stop, o[0].stop), (W, H)) for _, o, _ in ours], note="the painted cel is right here, the code that finishes it (kirie/finish.py) is not: a bug to report, not a picture to buy")
+    own = {k: v for k, v in own.items() if v}
     for k, bl_ in own.items():
         bx = [pct((o[1].start, o[0].start, o[1].stop, o[0].stop), (W, H)) for _, o, _ in bl_]; R.add("restack", k, round(sum(v for v, *_ in bl_), 2), LIM["restack_blob"], False, bx[:6], ticket=f"Compare {name(cast, k)} with the master {' and '.join(say(x) for x in bx[:3])}: it is missing or drawn differently there. Trace the master exactly: every strand, edge and detail of {name(cast, k)} that is visible in the master is there, at the same place, in the same colours.")
     R.add("restack", "all", round(tot, 2), LIM["restack_total"], tot <= LIM["restack_total"], [pct((o[1].start, o[0].start, o[1].stop, o[0].stop), (W, H)) for _, o in (w or bl)[:6]], note="cels against the master, everything together")

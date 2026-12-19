@@ -48,7 +48,14 @@ def torn():
     rig._hang = bad
 
 
-CELS = [(moved, ("place", "restack")), (grown, ("place", "restack")), (veiled, ("veil",)), (cut, ("cut",)), (hole, ("hole",)), (doubled, ("double",)), (spilled, ("spill",)), (one_eyed, ("pair",)), (lost, ("restack",))]
+def sliced(c):
+    from . import finish
+    good = finish._neck_on
+    def bad(a, box, H): a = good(a, box, H).copy(); a[:int(H.chin + .45 * H.R), :int(H.cx - .45 * H.R)] = 0; return a
+    finish._neck_on = bad
+
+
+CELS = [(moved, ("place", "restack")), (grown, ("place", "restack")), (veiled, ("veil",)), (cut, ("cut",)), (hole, ("hole",)), (doubled, ("double",)), (spilled, ("spill",)), (one_eyed, ("pair",)), (lost, ("restack",)), (sliced, ("finish",))]
 RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (short_neck, ("bare",)), (floating_lid, ("lid",)), (stiff, ("physics",)), (torn, ("stretch", "fold"))]
 
 
