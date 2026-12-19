@@ -110,6 +110,8 @@ def paint(cast, keys, takes, P):
     for c in sorted(keys, key=lambda c: c == "lash_low"):                                  # (the lower lash is measured by the white)
         s = S[makes[c]]; f = pathlib.Path(done[makes[c]]); im = Image.open(f)
         if im.mode != "RGBA": im = comfy.key(comfy.unshade(im))
+        if s.get("within"):                                                                # only this part of the answer counts: a braid that was given more of a beginning than anybody will see
+            a = np.asarray(im).copy(); x0, y0, x1, y1 = (round(v * a.shape[1 - i % 2]) for i, v in enumerate(s["within"])); z = np.zeros(a.shape[:2], bool); z[y0:y1, x0:x1] = True; a[~z] = 0; im = Image.fromarray(a, "RGBA")
         if s.get("top"):                                                                   # the hair in front: what the picture before did not show of it, or shows without any hair as well, is not it
             up = makes[c]
             while S[up].get("same") or S[up]["of"] in ("hair", "hair_bare"): up = S[up]["of"]
