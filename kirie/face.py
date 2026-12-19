@@ -78,17 +78,26 @@ def mouth_line(cast, f):
     s, m, wd = max(c, key=lambda q: q[2])
     for s2, m2, w2 in c:                                                                  # a line drawn in two strokes
         if m2 is not m and abs(nd.center_of_mass(m2)[0] - nd.center_of_mass(m)[0]) < .25 * wd and w2 > .12 * wd: m = m | m2
-    xs = np.flatnonzero(m.any(0)); yy = np.array([np.average(np.flatnonzero(m[:, x]), weights=skin.mean() - np.minimum(lum[m[:, x], x], skin.mean() - 1)) for x in xs])
-    xn = (xs - xs.mean()) / max(np.ptp(xs) / 2, 1); q = np.polyfit(xn, yy, 4 if np.ptp(xs) > 60 else 2); thick = m.sum(0)[xs]
-    core = m & (lum <= np.percentile(lum[m], 25)); col = np.median(t[core], 0)
-    lip = nd.binary_dilation(m, iterations=int(.22 * wd)) & (D > 14) & ~nd.binary_dilation(m, iterations=3); lip &= (t[..., 0] - t[..., 1]) - (skin[0] - skin[1]) > 6
-    x = np.linspace(-1, 1, 33)
-    # a shade the artist put under the lower lip: kept as a small picture of its own, the rig hangs it on the lower lip
-    ym, xm = yy.mean(), xs.mean(); u = (D > 13) & (np.arange(n)[:, None] > ym + .05 * wd + 4) & (np.arange(n)[:, None] < ym + .62 * wd) & (np.abs(np.arange(n)[None] - xm) < .42 * wd) & ~nd.binary_dilation(m, iterations=5); u = nd.binary_opening(u, iterations=2); u = [q for q in blobs(u, 60) if np.abs(nd.center_of_mass(q[1])[1] - xm) < .2 * wd]; (cast.run / "lip_shade.png").unlink(missing_ok=True); under = None
-    if u:
-        z = np.any([q[1] for q in u], 0); g = nd.binary_dilation(z, iterations=4); al = np.clip((D - 6) / 14, 0, 1) * nd.gaussian_filter(g.astype(float), 1.5); ys_, xs_ = np.nonzero(g); b4 = [int(xs_.min()) - 3, int(ys_.min()) - 3, int(xs_.max()) + 4, int(ys_.max()) + 4]; c = np.where(z[..., None], t, np.median(t[z], 0)); Image.fromarray(np.dstack([c, al * 255]).clip(0, 255).astype(np.uint8)[b4[1]:b4[3], b4[0]:b4[2]], "RGBA").save(cast.run / "lip_shade.png"); under = [round(v * k + b[i % 2], 2) for i, v in enumerate(b4)]
-    return dict(under=under, line=[[round(float(xs.mean() + u * np.ptp(xs) / 2) * k + b[0], 2), round(float(np.polyval(q, u)) * k + b[1], 2)] for u in x], width=round(float(np.percentile(thick, 70)) * k, 2),
-                color=[int(v) for v in col], skin=[int(v) for v in skin], lips=None if lip.sum() < .12 * wd * wd else dict(color=[int(v) for v in np.median(t[lip], 0)], up=round(float((np.average(yy) - np.percentile(np.nonzero(lip)[0], 4)) * k), 1), down=round(float((np.percentile(np.nonzero(lip)[0], 96) - np.average(yy)) * k), 1)))
+    xs = np.flatnonzero(m.any(0)); painted = np.percentile(m.sum(0)[xs], 75) > .13 * wd
+    if painted:                                                                           # painted lips: the mouth is as wide as they are, the line is somewhere in them
+        al = nd.binary_fill_holes(nd.binary_closing((D > 22) & nd.binary_dilation(m, iterations=int(.10 * wd)), iterations=3)); lb, nn = nd.label(al); al = lb == 1 + np.argmax(nd.sum(al, lb, range(1, nn + 1))); xs = np.flatnonzero(al.any(0))
+    else: al = nd.binary_dilation(m, iterations=max(3, int(.02 * wd)))
+    x0, x1 = int(xs[0]), int(xs[-1]); wd = x1 - x0; r0, r1 = int(np.flatnonzero(al.any(1))[0]) - 4, int(np.flatnonzero(al.any(1))[-1]) + 5; C = nd.gaussian_filter(lum, .8)[r0:r1, x0:x1 + 1].copy(); C[~al[r0:r1, x0:x1 + 1]] = 255
+    cost = np.zeros_like(C); back = np.zeros(C.shape, int); cost[:, 0] = C[:, 0]                # the darkest path from corner to corner that does not jump: it runs through the gap artists leave in the middle
+    for j in range(1, C.shape[1]):
+        p3 = np.stack([np.r_[np.inf, cost[:-1, j - 1]] + 6, cost[:, j - 1], np.r_[cost[1:, j - 1], np.inf] + 6]); back[:, j] = p3.argmin(0) - 1; cost[:, j] = C[:, j] + p3.min(0)
+    i = int(cost[:, -1].argmin()); path = [i]
+    for j in range(C.shape[1] - 1, 0, -1): i = i + back[i, j]; path.append(i)
+    yy = nd.gaussian_filter1d(np.array(path[::-1], float) + r0, .03 * wd, mode="nearest"); xs = np.arange(x0, x1 + 1); dark = lum[yy.round().astype(int), xs]; inkl = float(np.percentile(dark, 12)); near = np.abs(np.arange(n)[:, None] - np.interp(np.arange(n), xs, yy)[None]) < .07 * wd; near[:, :x0 - 3] = False; near[:, x1 + 4:] = False
+    th = (inkl + min(float(skin.mean()), float(np.median(lum[al])))) / 2; line = near & (lum < th); col = np.median(t[line & (lum <= np.percentile(lum[line], 35))], 0); thick = line.sum(0)[xs]; thick = float(np.percentile(thick[thick > 0], 70)) if (thick > 0).any() else 3.0
+    # the artist's own line and lips, straightened along the path: u from corner to corner, v away from the line. The rig bends them back
+    U, Vn = 384, 96; u = np.linspace(-1.06, 1.06, U); px = (x0 + x1) / 2 + u * wd / 2; py = np.interp(px, xs, yy); up, dn, half = .30 * wd, .62 * wd, max(2.6 * thick, .05 * wd); grab = lambda I, v: cv2.remap(I.astype(np.float32), np.broadcast_to(px[None], (len(v), U)).astype(np.float32), (py[None] + v[:, None]).astype(np.float32), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    T, Dm = t.astype(np.float32), nd.gaussian_filter(D.astype(np.float32), .8); fade = lambda k: np.clip((1 - k) / .12, 0, 1); end = np.clip((1.06 - np.abs(u)) / .05, 0, 1); out = {}
+    v = np.linspace(-half, half, 48); c = grab(T, v); l = c.mean(-1); a_ = np.clip((th + 14 - l) / max(th + 14 - inkl - 8, 1), 0, 1) * fade(np.abs(v) / half)[:, None]; out["line"] = np.dstack([np.broadcast_to(col, c.shape) * .5 + np.minimum(c, col + 25) * .5, a_ * 255])
+    noline = T.copy(); hole = nd.binary_dilation(line, iterations=3); idx = nd.distance_transform_edt(hole, return_distances=False, return_indices=True); noline = noline[idx[0], idx[1]]; Dn = Dm[idx[0], idx[1]]      # under the line the lip goes on
+    for nm, v in (("up", np.linspace(-up, 0, 64)), ("low", np.linspace(0, dn, Vn))): c = grab(noline, v); a_ = np.clip((grab(Dn, v) - 7) / 16, 0, 1) * fade(np.abs(v) / (up if nm == "up" else dn))[:, None] * end[None]; out[nm] = np.dstack([c, a_ * 255])
+    for nm, z in out.items(): Image.fromarray(z.clip(0, 255).astype(np.uint8), "RGBA").save(cast.run / f"mouth_{nm}.png")
+    g = np.linspace(-1, 1, 49); return dict(line=[[round(float((x0 + x1) / 2 + q * wd / 2) * k + b[0], 2), round(float(np.interp((x0 + x1) / 2 + q * wd / 2, xs, yy)) * k + b[1], 2)] for q in g], width=round(thick * k, 2), color=[int(v) for v in col], skin=[int(v) for v in skin], strips=dict(up=round(up * k, 2), low=round(dn * k, 2), line=round(half * k, 2), u=1.06), tint=round(float((out["low"][..., 3] > 60).mean() + (out["up"][..., 3] > 60).mean()), 3))
 
 
 def measure(cast):

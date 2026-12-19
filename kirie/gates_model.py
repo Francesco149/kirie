@@ -1,5 +1,6 @@
 """Gates on the exported model: its own points, in the poses that break models (see gates.py for the rules)."""
 import itertools, json
+import cv2
 import numpy as np
 from numba import njit
 from PIL import Image
@@ -73,11 +74,18 @@ def check_model(cast, f, R, C=None, width=640):
         R.add("bare", q, round(v, 1), LIM["bare_run"], ok, [] if ok else [pct(b, (width, h))], note="" if ok else f"an unfinished edge comes into view at {pv(k)}", ticket=f"{name(cast, q).capitalize()} has to go on further underneath what covers it: its edge there is not a drawn end. It continues by another 10% of the canvas and closes with its own ink outline.")
     for id, (v, k, b) in folds.items(): R.add("fold", id, round(v, 2), LIM["fold"], v <= LIM["fold"], [pct(b, (width, h))] if v > LIM["fold"] else [], note=f"turned over at {pv(k)}" if v > LIM["fold"] else "")
     for id, (w, k, hi, lo) in st.items(): R.add("stretch", id, [hi, lo], [LIM["stretch"], LIM["squash"]], w <= 1, note=f"at {pv(k)}" if w > 1 else "")
-    _turn(S, PS, f, R, fr); _eyes(m3, f, R); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
+    _rest(cast, S, f, R); _turn(S, PS, f, R, fr); _eyes(m3, f, R); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
     R.add("size", "moc3", [sum(S.j["verts"]), round(st_, 1)], [LIM["verts"], LIM["moc_mb"]], sum(S.j["verts"]) <= LIM["verts"] and st_ <= LIM["moc_mb"]); return S
 
 
 def _b(z): ys, xs = np.nonzero(z); return (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1) if len(xs) else (0, 0, 0, 0)
+
+
+def _rest(cast, S, f, R):
+    """the finished model at rest is the master: all of it, and by itself the mouth, which no cel gate sees (code draws it)"""
+    M = np.asarray(Image.open(cast.master).convert("RGB")); w = S.W // 3; m = cv2.resize(M, (w, S.H // 3), interpolation=cv2.INTER_AREA).astype(int); a = cv2.resize(S.draw(0, None, w, bg=tuple(int(v) for v in np.median(m[:20].reshape(-1, 3), 0))), (w, S.H // 3)).astype(int); D = np.abs(a - m).max(-1); z = nd.binary_opening(nd.uniform_filter(D.astype(np.float32), 3) > 58, iterations=1); v = 1e4 * z.sum() / z.size; R.add("rest", "model", round(v, 1), LIM["rest_total"], v <= LIM["rest_total"], [pct(_b(z), (z.shape[1], z.shape[0]))] if v > LIM["rest_total"] else [], note="the model at rest against the master, hundredths of a percent of the canvas")
+    if f.get("mouth"):
+        L = np.array(f["mouth"]["line"]) / 3; hw = np.ptp(L[:, 0]) / 2; y0, y1, x0, x1 = int(L[:, 1].min() - .55 * hw), int(L[:, 1].max() + .6 * hw), int(L[:, 0].min() - .15 * hw), int(L[:, 0].max() + .15 * hw); d = nd.uniform_filter(D[y0:y1, x0:x1].astype(np.float32), 3); v = float((d > 40).mean()); R.add("rest", "mouth", round(v, 3), LIM["rest_mouth"], v <= LIM["rest_mouth"], [pct((x0, y0, x1, y1), (w, S.H // 3))] if v > LIM["rest_mouth"] else [], note="the closed mouth does not look like the master's" if v > LIM["rest_mouth"] else "")
 
 
 def _turn(S, PS, f, R, fr):

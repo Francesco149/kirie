@@ -9,7 +9,7 @@
  "restack_blob": 1.5,
  "restack_total": 8.0,
  "pair": 0.6,
- "rest_total": 1.5,
+ "rest_total": 12.0,
  "bare_run": 6,
  "gap_area": 0.35,
  "fold": 0.4,
@@ -25,5 +25,6 @@
  "alive": 0.15,
  "verts": 40000,
  "moc_mb": 12,
- "spill": 0.4
+ "spill": 0.4,
+ "rest_mouth": 0.06
 }

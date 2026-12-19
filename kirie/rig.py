@@ -12,7 +12,7 @@ from .cast import FEATURES
 from .cels import rgba
 from .face import load
 from .model import Model, grid, strip
-from .pose import EAR, LOBE, Body, Head, ROLL, ss
+from .pose import EAR, Body, Head, ROLL, ss
 
 X5, Y5 = (-30, -15, 0, 15, 30), (-30, -15, 0, 15, 30)
 NAMES = {"eye_white": "EyeWhite", "iris": "Iris", "lash_low": "LashLow", "crease": "Crease", "lash_up": "LashUp", "lash_shut": "LashShut", "brow": "Brow"}
@@ -74,7 +74,7 @@ class Mouth:
     STYLES = dict(plain={}, small=dict(wide=.8, deep=.85), wide=dict(wide=1.12), cat=dict(cat=1.0), fang=dict(fang=1))
     def __init__(self, f, style="plain"):
         m = f["mouth"]; L = np.array(m["line"]); self.L = L; self.mx, self.a = float(L[:, 0].mean()), float(np.ptp(L[:, 0]) / 2); self.my = float(L[:, 1].mean()); self.lw = max(m["width"], .012 * f["head"]["R"])
-        self.ink, self.skin, self.lips = np.array(m["color"]), np.array(m["skin"]), m["lips"]; self.st = self.STYLES.get(style, {}); self.room = f["head"]["chin"] - self.my
+        self.ink, self.skin, self.strips = np.array(m["color"]), np.array(m["skin"]), m["strips"]; self.st = self.STYLES.get(style, {}); self.room = f["head"]["chin"] - self.my
     def rest(self, t): return np.interp(t, np.linspace(-1, 1, len(self.L)), self.L[:, 1])
     def curves(self, t, o, f):
         """t -1..1 along the mouth -> x, y of the upper and of the lower line"""
@@ -180,13 +180,18 @@ def build(cast, f, out, atlas=4096):
             t = pt.get("tile"); a, box = tex(k, 1.0 if t else S); id = "".join(w.title() for w in k.split("_")); depth = {"hair_front": "hair", "hair_back": "back", "head": "face", "ear": EAR}.get(pt.get("rides"), pt.get("depth", "glasses" if k == "glasses" else "hair"))
             if depth in ("hair", "root") and not pt.get("rides") and (pt.get("stiff", True)):      # something stiff that grows out of the hair (a horn, a clip): one depth for all of it, that of the hair at its root, so it keeps its shape and its root stays put
                 depth = _root_depth(H, a, box)
-            depth = LOBE if depth == EAR and cast.order.index(k) > cast.order.index("head") else depth; T_ = top if pt.get("on") == "body" else turn(depth, _rect(a, box, .15), (12, 12), f"Turn{id}")
+            if depth == EAR and (pt.get("swing") or {}).get("roots"):                        # hangs from the ear lobes: goes exactly where its lobe goes. In front of the hair it stays outside the cheek on the far side
+                rt = np.array(pt["swing"]["roots"], float) * [W_, H_]; T_ = f"Turn{id}"
+                def hook(p, g, rt=rt):
+                    near = H.turn(rt, "face", p["ParamAngleX"], p["ParamAngleY"], False) - rt; e, H.ears = H.ears, False; far = H.turn(rt, "face", p["ParamAngleX"], p["ParamAngleY"]) - rt; H.ears = e; f = ss(0, 12, np.sign(rt[:, 0] - cx) * p["ParamAngleX"])[:, None]; d = near * (1 - f) + far * f; return g + d[np.argmin([np.abs(g[:, 0] - r[0]) for r in rt], 0)]
+                m.warp(T_, "Skull", _rect(a, box, .3), 8, 15, XY, hook)
+            else: T_ = top if pt.get("on") == "body" else turn(depth, _rect(a, box, .15), (12, 12), f"Turn{id}")
             if (sp := pt.get("swing")):
                 n1, n2 = f"ParamSwing{id}", f"ParamSwing{id}Tip"; P(n1, -1, 1); P(n2, -1, 1); go = swing(a, box, sp, None); ln = float(sp.get("length", 10))
                 fn = lambda p, V, go=go, n1=n1, n2=n2: go(V, p[n1], p[n2]); ax = {n1: (-1, 0, 1), n2: (-1, 0, 1)}; phys.append((id, HAIR, [(n1, 1, 1.0), (n2, 2, 1.0)], [(0, 0, 1, 1, 1, 0), (0, ln, .92, .85, 1.2, ln), (0, 2 * ln, .9, .8, 1.1, ln)]))
             else: fn, ax = (lambda p, V: V), {}
             add(id, a, box, T_, 18 if t else 40, ax, fn)
-        if k == cast.order[max(cast.order.index(x) for x in FEATURES if x in cast.order)] and f.get("mouth"): _mouth(f, H, m, Mouth(f, o.get("mouth", "plain")), turn("face", face_rect, (18, 18), "TurnFace"), cast.run / "lip_shade.png")
+        if k == cast.order[max(cast.order.index(x) for x in FEATURES if x in cast.order)] and f.get("mouth"): _mouth(f, H, m, Mouth(f, o.get("mouth", "plain")), turn("face", face_rect, (18, 18), "TurnFace"), cast.run)
     extra = [_physics(*x) for x in phys] + [dict(name="meta.setStandardGroups", args=dict(eyeBlink=["@param:ParamEyeLOpen", "@param:ParamEyeROpen"], lipSync=["@param:ParamMouthOpenY"]))] + EXPRESSIONS
     owner = {"HairBack": "hair_back", "Body": "body", "Neck": "body", "Head": "head", "HairFront": "hair_front", **{"".join(w.title() for w in k.split("_")): k for k in cast.order}}; owner |= {n + c: k for k, n in NAMES.items() for c in "LR"}
     (m.out / "parts.json").write_text(json.dumps(dict(cels={i: owner[i] for i in m.meshes if i in owner}, meshes=m.meshes))); log = m.write(cast.t.get("name", cast.name), extra, atlas=o.get("atlas", atlas)); return m, log
@@ -222,8 +227,8 @@ def _hang(H, a, box):
     """front hair: the fringe sways from the hairline, the side locks from the temples, the longer the further"""
     cx, R = H.cx, H.R; al = a[..., 3] > 60; ys, xs = np.nonzero(al[::4, ::4]); x, y = xs * 4 * box[2] + box[0], ys * 4 * box[2] + box[1]; y0 = H.eye - .45 * (H.chin - H.eye); tips = [float(np.percentile(y[s], 99.5)) if s.any() else y0 for s in (x < cx - .55 * R, x > cx + .55 * R)]; mid = (np.abs(x - cx) < .5 * R); tip = float(np.percentile(y[mid], 99)) if mid.any() else H.eye; base = H.crown + .25 * H.H
     def go(V, f, s, t):
-        x, y = V[:, 0], V[:, 1]; side = ss(.5 * R, .95 * R, np.abs(x - cx)); q = np.clip((y - base) / max(tip - base, .2 * R), 0, 1.3); dx = f * .055 * R * q ** 1.8 * (1 - side)
-        L = np.where(x < cx, tips[0], tips[1]) - y0; L = np.maximum(L, .5 * R); q = np.clip((y - y0) / L, 0, 1.1); k = np.where(x < cx, 1.0, .88); d = side * k * (s * .13 * L * q ** 1.76 + t * .10 * L * np.clip((q - .4) / .6, 0, 1.2) ** 1.6); dx = dx + d + f * .02 * R * side * q; return V + np.c_[dx, -(d * d) / (2.2 * L)]
+        x, y = V[:, 0], V[:, 1]; side = np.maximum(ss(.5 * R, .95 * R, np.abs(x - cx)), ss(H.mouth, H.chin + .25 * R, y)); q = np.clip((y - base) / max(tip - base, .2 * R), 0, 1.3); dx = f * .055 * R * q ** 1.8 * (1 - side)
+        h = ss(-.25 * R, .25 * R, x - cx); L = tips[0] * (1 - h) + tips[1] * h - y0; L = np.maximum(L, .5 * R); q = np.clip((y - y0) / L, 0, 1.1); k = 1 - .12 * h; d = side * k * (s * .13 * L * q ** 1.76 + t * .10 * L * np.clip((q - .4) / .6, 0, 1.2) ** 1.6); dx = dx + d + f * .02 * R * side * q; return V + np.c_[dx, -(d * d) / (2.2 * L)]
     return go
 
 
@@ -285,7 +290,7 @@ def _feature(cast, f, H, m, k, parent):
                 m.mesh(nm, parent, nm, V, uv(V), strip(nc, nr), {O: (0, 1), Sm: (0, 1)}, lambda p, x=x, y=y: (np.c_[x, y + .5 * (E.shut(x, .5 * p[Sm]) - E.T(x)) * (1 - p[O])], .45 + .55 * p[O]))
 
 
-def _mouth(f, H, m, M, parent, shade=None):
+def _mouth(f, H, m, M, parent, run):
     O, F = "ParamMouthOpenY", "ParamMouthForm"; axes = {O: (0, .5, 1), F: (-1, 0, 1)}; n = 28; t = np.sin(np.linspace(-np.pi / 2, np.pi / 2, n + 1)); warm = M.ink * .25 + np.array([150, 38, 48]) * .75
     g = np.linspace(0, 1, 64)[:, None, None]; hole = np.dstack([np.broadcast_to((warm * .78 + (warm * 1.05 - warm * .78) * g), (64, 64, 3)), np.full((64, 64, 1), 255)]).clip(0, 255).astype(np.uint8); m.texture("MouthIn", hole); rows = np.linspace(0, 1, 6); Tt, Rr = np.tile(t, 6), np.repeat(rows, n + 1); uv = np.c_[(Tt + 1) / 2 * 59 + 2, Rr * 59 + 2]
     def cav(p): x, u, d = M.curves(Tt, p[O], p[F]); return np.c_[x, u + (d - u) * Rr], float(p[O] > .01)
@@ -297,17 +302,19 @@ def _mouth(f, H, m, M, parent, shade=None):
     tee = np.zeros((32, 256, 4), np.uint8); tee[..., :3] = (252, 248, 243); tee[..., 3] = 255; m.texture("Teeth", tee); tr = np.repeat([0, 1], n + 1); Td = np.tile(t, 2)
     def teeth(p): x, u, d = M.curves(Td, p[O], p[F]); h = (d - u); k = np.minimum(.30 * h.max(), .26 * M.a) * (1 - .35 * Td ** 2); return np.c_[x, u - 2 + tr * (k + 2)], float(ss(.05, .2, p[O]))
     m.mesh("Teeth", parent, "Teeth", teeth({O: 1, F: 0})[0], np.c_[(Td + 1) / 2 * 251 + 2, tr * 27 + 2], strip(n, 1), {O: (0, .1, .25, .5, 1), F: (-1, 0, 1)}, teeth, clip=["MouthIn"])
-    if (u := f["mouth"].get("under")) and shade and shade.exists():
-        a = np.asarray(Image.open(shade)); x0, y0 = m.texture("LipShade", a); g = np.stack(np.meshgrid(np.linspace(0, 1, 5), np.linspace(0, 1, 3)), -1).reshape(-1, 2); V = np.array(u[:2]) + g * [u[2] - u[0], u[3] - u[1]]; c0 = M.curves(np.array([0.]), 0, 0)[2][0]
-        m.mesh("LipShade", parent, "LipShade", V, g * [a.shape[1], a.shape[0]] - [x0, y0], strip(4, 2), axes, lambda p: (V + [0, M.curves(np.array([0.]), p[O], p[F])[2][0] - c0], 1 - .35 * p[O]))
-    if M.lips:
-        b = np.clip(1 - np.abs(yy), 0, 1) ** .6 * np.clip(1 - np.abs(xx) ** 3, 0, 1); lip = flat(np.clip(b, 0, 1) * .8, np.array(M.lips["color"])); m.texture("Lips", lip)
-        for nm, up in (("LipUp", True), ("LipLow", False)):
-            th = max(M.lips["up" if up else "down"], 1.2 * M.lw); r4 = np.linspace(-1, 1, 4); Tl, Rl = np.tile(t, 4), np.repeat(r4, n + 1)
-            def lips(p, up=up, th=th, Tl=Tl, Rl=Rl): x, u, d = M.curves(Tl, p[O], p[F]); return np.c_[x, (u - th * .42 if up else d + th * .42) + Rl * th * .62]
-            m.mesh(nm, parent, "Lips", lips({O: 0, F: 0}), np.c_[(Tl + 1) / 2 * (N - 1), (Rl + 1) / 2 * (N - 1)], strip(n, 3), axes, lips)
+    q = M.strips; um = q["u"]; ts = um * np.sin(np.linspace(-np.pi / 2, np.pi / 2, n + 1))
+    def band(nm, pic, off, low, rows, opa):
+        """a straightened strip of the artist's own paint, bent back along the upper or the lower line"""
+        a = np.asarray(Image.open(run / f"mouth_{pic}.png")); 
+        if (a[..., 3] > 40).mean() < .002: return
+        a = a.copy(); a[a[..., 3] < 5] = 0; x0, y0 = m.texture(nm, a); r = np.linspace(0, 1, rows + 1); Tn, Rn = np.tile(ts, rows + 1), np.repeat(r, n + 1); g = off[0] + (off[1] - off[0]) * Rn
+        def fn(p):
+            x, u_, d_ = M.curves(np.clip(Tn, -1, 1), p[O], p[F]); x = x + (Tn - np.clip(Tn, -1, 1)) * M.a; y = d_ if low else u_; k = (1 - .22 * p[O]) if low else 1.0; return np.c_[x, y + g * k], float(opa(p[O]))
+        m.mesh(nm, parent, nm, fn({O: 0, F: 0})[0], np.c_[(Tn / um + 1) / 2 * (a.shape[1] - 1), Rn * (a.shape[0] - 1)] - [x0, y0], strip(n, rows), {O: (0, .05, .12, .5, 1), F: (-1, 0, 1)}, fn)
+    band("LipUp", "up", (-q["up"], 0), False, 3, lambda o: 1 - .3 * o); band("LipLow", "low", (0, q["low"]), True, 5, lambda o: 1 - .25 * o)
     for nm, up in (("LineLow", False), ("LineUp", True)):
         k = 1.0 if up else .72; st = flat(paint_stroke(gap=0), M.ink if up else np.clip(M.ink * .75 + warm * .25, 0, 255)); x0, y0 = m.texture(nm, st); v = np.repeat([-1, 1], n + 1)
         def line(p, up=up, k=k, v=v):
             x, u, d = M.curves(t, p[O], p[F]); y = u if up else d; dx, dy = np.gradient(x), np.gradient(y); L = np.hypot(dx, dy) + 1e-9; nx, ny = -dy / L, dx / L; h = M.lw * k * 1.0; return np.c_[np.tile(x, 2) + np.tile(nx, 2) * v * h, np.tile(y, 2) + np.tile(ny, 2) * v * h], 1.0 if up else float(ss(0, .08, p[O]))
-        m.mesh(nm, parent, nm, line({O: 0, F: 0})[0], np.c_[(Td + 1) / 2 * 511, np.repeat([0, 47], n + 1)] - [x0, y0], strip(n, 1), {O: (0, .08, .5, 1), F: (-1, 0, 1)}, line)
+        line_ = line; line = (lambda p, g=line_, up=up: (g(p)[0], float(np.interp(p[O], [0, .05, .12], [0, 0, 1])))) ; m.mesh(nm, parent, nm, line({O: 0, F: 0})[0], np.c_[(Td + 1) / 2 * 511, np.repeat([0, 47], n + 1)] - [x0, y0], strip(n, 1), {O: (0, .05, .12, .5, 1), F: (-1, 0, 1)}, line)
+    band("LineShut", "line", (-q["line"], q["line"]), False, 2, lambda o: np.interp(o, [0, .05, .12], [1, 1, 0]))

@@ -10,7 +10,7 @@ from scipy import ndimage as nd
 ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((np.asarray(x, float) - a) / (b - a), 0, 1))
 YAW, PITCH, ROLL = np.radians(22.5), np.radians(16.0), 19.0                            # what ParamAngleX / Y / Z = 30 look like
 
-EAR, LOBE = .08, .081                                                                              # an ear's depth on the near side; on the far side it slips back behind the cheek (turn)
+EAR = .08                                                                              # an ear's depth on the near side; on the far side it slips back behind the cheek (turn)
 
 
 class Head:
@@ -53,12 +53,12 @@ class Head:
     def hair(self, x, y, lift=.1):
         """front hair: a shell over the skull; what hangs below the jaw keeps the depth of the temple it hangs from"""
         e = self.chin - self.eye; R = 1.12 * self.R; u = np.clip(np.abs(np.asarray(x, float) - self.cx) / R, 0, 1.25); y = np.minimum(y, self.mouth)
-        m = np.interp(y, [self.crown - .12 * self.H, self.crown + .04 * self.H, self.crown + .22 * self.H, self.eye - .4 * e, self.mouth], [.05, .25, .82, 1.0, 1.0]); r = np.interp(y, [self.crown, self.eye, self.mouth], [.0, .30, .34])
-        return r + (m - r) * (1 - np.clip(u, 0, 1) ** 2.4) - .5 * np.clip(u - 1, 0, .25) + lift
+        m = np.interp(y, [self.crown - .12 * self.H, self.crown + .04 * self.H, self.crown + .22 * self.H, self.eye - .4 * e, self.mouth], [-.06, .10, .78, 1.0, 1.0]); r = np.interp(y, [self.crown, self.eye, self.mouth], [.0, .30, .34])
+        return r + (m - r) * (1 - np.clip(u, 0, 1) ** 2.4) - .5 * np.clip(u - 1, 0, .25) + lift * ss(self.crown, self.crown + .25 * self.H, y)
 
     def back(self, x, y):
         u = np.clip(np.abs(np.asarray(x, float) - self.cx) / (1.5 * self.R), 0, 1); e = self.chin - self.eye
-        m = np.interp(y, [self.crown - .1 * self.H, self.crown + .25 * self.H, self.chin, self.chin + 2 * e], [-.05, -.35, -.35, -.2]); return -.08 + (m + .08) * (1 - u ** 2)
+        m = np.interp(y, [self.crown - .1 * self.H, self.crown + .25 * self.H, self.chin, self.chin + 2 * e], [.0, -.12, -.26, -.2]); return -.06 + (m + .06) * (1 - u ** 2)
 
     def depth(self, kind, x, y):
         x, y = np.asarray(x, float), np.asarray(y, float)
@@ -66,13 +66,12 @@ class Head:
         return dict(face=self.face, hair=self.hair, back=self.back, brow=lambda a, b: self.face(a, b, .04), lash=lambda a, b: self.face(a, b, .015), glasses=lambda a, b: np.maximum(self.face(a, b, .0), .25) * .55 + .55)[kind](x, y)
 
     # -- the turn ----------------------------------------------------------------------------------------------------
-    def turn(self, P, kind, ax, ay):
+    def turn(self, P, kind, ax, ay, slip=True):
         """points P (n, 2) of a part with that kind of depth, at ParamAngleX = ax, ParamAngleY = ay (+ : to the picture's right, up)"""
         P = np.asarray(P, float); x, y = P[:, 0], P[:, 1]; a, b = np.sin(YAW * ax / 30), np.sin(PITCH * ay / 30); ca, cb = 1 - np.cos(YAW * ax / 30), 1 - np.cos(PITCH * ay / 30)
         z = self.depth(kind, x, y) * self.R; X, Y = x - self.cx, y - self.axis
-        if kind == "face" and self.ears: z = z - .34 * self.R * ss(0, 1, (self._outside(x, y)[2] / self.R - .02) / .24) * ss(0, .5, np.sign(X) * a) * (1 - ss(self.ear, self.ear + .3 * self.R, y) * .0)
+        if kind == "face" and self.ears and slip: z = z - .34 * self.R * ss(0, 1, (self._outside(x, y)[2] / self.R - .02) / .24) * ss(0, .5, np.sign(X) * a) * (1 - ss(self.ear, self.ear + .3 * self.R, y) * .0)
         elif kind == EAR: z = z - .34 * self.R * ss(0, .5, np.sign(X) * a)                  # hangs from the ear, under the cheek
-        elif kind == LOBE: z = z + .34 * self.R * ss(0, .5, np.sign(X) * a)                 # hangs from the ear in front of the hair: on the far side it goes with the cheek's outline instead of crossing the face
         u = np.clip(np.abs(X) / (1.15 * self.R), 0, 1); v = np.clip(np.abs(Y) / (.62 * self.H), 0, 1)
         dx = z * a - X * ca * (1 - u ** 4); dy = -z * b - Y * cb * (1 - v ** 4)              # the outline of a solid does not shrink when it turns: other parts of it come round
         dy = dy + .10 * a * b * X * 1.0                                                      # a turned and lifted head leans its eye line a little

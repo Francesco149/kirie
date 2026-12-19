@@ -102,6 +102,11 @@ def solve_order(cast):
     for k in cast.order:                                                                  # the closed lash is not in the stack: it goes with the open one
         if k not in full: full.insert(full.index("lash_up") + 1 if cast.parts[k].get("new") and "lash_up" in full else len(full), k)
     if full != cast.order: print(f"  order: {' < '.join(k for k in full if k not in FEATURES)}  ({e0:.2f} -> {e:.2f} off the master)")
+    d = {k: np.abs(C.a[k][..., :3].astype(int) - C.M).max(-1) for k in C.order}
+    for q in [q for q in ("hair_front", "hair_long", "body") if q in full and q in C.a]:      # a part that wins somewhere against what now lies on it goes above it: interleave() gives the other its places back
+        for k in [k for k in full[:full.index(q)] if k in free]:
+            both = (C.a[k][..., 3] > 128) & (C.a[q][..., 3] > 200); e = {i: nd.uniform_filter(np.minimum(d[i], 90).astype(np.float32) * both, 5) / np.maximum(nd.uniform_filter(both.astype(np.float32), 5), .05) for i in (q, k)}; win = nd.binary_opening(both & (e[k] + 7 < e[q]) & (e[k] < 30), iterations=1)
+            if 1e4 * win.sum() / win.size > .8: full.remove(k); full.insert(full.index(q) + 1, k)
     full = interleave(cast, full); (cast.run / "order.json").write_text(json.dumps(full)); cast.order = full; return full
 
 
@@ -165,6 +170,7 @@ def check_cels(cast, R, f=None):
                     ys, xs = np.nonzero(z[bx[1]:bx[3], bx[0]:bx[2]]); p = np.abs(C.a[q][ys + bx[1], xs + bx[0], :3].astype(int) - C.M[ys + bx[1], xs + bx[0]]).max(-1)
                     if q not in src or np.median(p) < 45: worst.append((mil(n), bx, q))
         worst = [w for w in sorted(worst, key=lambda w: -w[0]) if not (k == "body" and f and w[1][3] * C.f < f["head"]["chin"])]
+        if cast.parts[k].get("code"): worst = []                                          # the inner back hair is meant to follow the outline of what lies on it, just inside
         R.add("cut", k, round(worst[0][0], 1) if worst else 0, LIM["cut_run"], not worst, [pct(w[1], (W, H)) for w in worst[:4]], view=cast.parts[k].get("from", ""),
               ticket=" ".join(f"{nm.capitalize()} holds something, {say(pct(_grow(w[1], W, H), (W, H)))}, that ends in a straight cut along {name(cast, w[2])}: it lies BEHIND {name(cast, w[2])} in the master and belongs to another cel. Take that piece away." if w[2] not in src else f"{nm.capitalize()}, {say(pct(_grow(w[1], W, H), (W, H)))}, ends in an unnatural clean cut along the line where {name(cast, w[2])} was, as if sliced with a knife. It does not end there: what stops at that line grows on in the same direction by another 8 to 15% of the canvas height, separates and narrows to its own natural, pointed, outlined ends. The cut line is gone." for w in worst[:2]))
         # double: strokes that belong to a cel lying on it. At rest nothing shows; the moment she moves there are two.
@@ -187,7 +193,7 @@ def check_cels(cast, R, f=None):
     D = np.abs(C.stack() - C.M).max(-1); D = np.where(nd.minimum_filter(D, 5) > 0, D, 0); z = nd.binary_opening(nd.uniform_filter(D, 3) > 58, iterations=1); m = f and f.get("mouth")
     if f:                                                                                 # the open middle of the face is looked at harder: a nose, a mole, freckles
         h = f["head"]; yy, xx = np.mgrid[:H, :W] * C.f; e0 = max(v["bot"][1] for v in f["eyes"].values()) + .10 * h["R"]; mid = (np.abs(xx - h["cx"]) < .6 * h["R"]) & (yy > e0) & (yy < h["chin"] - .08 * h["R"]) & ~nd.binary_dilation(C.above("head", 8), iterations=int(.09 * h["R"] / C.f)); z |= nd.binary_opening(nd.uniform_filter(D, 3) > 30, iterations=1) & mid
-    if m: L = np.array(m["line"]) / C.f; z[int(L[:, 1].min() - 12):int(max(L[:, 1].max() + 14, (m.get("under") or [0, 0, 0, 0])[3] / C.f + 4)), int(L[:, 0].min() - 8):int(L[:, 0].max() + 8)] = False      # the mouth is drawn by the rig
+    if m: L = np.array(m["line"]) / C.f; z[int(L[:, 1].min() - max(12, m["strips"]["up"] / C.f)):int(L[:, 1].max() + max(14, m["strips"]["low"] / C.f)), int(L[:, 0].min() - 8):int(L[:, 0].max() + 8)] = False      # the mouth is drawn by the rig
     lab, n = nd.label(nd.binary_dilation(z, iterations=2)); bl = sorted(((area(a_), o) for a_, o in zip(nd.sum(z, lab, range(1, n + 1)), nd.find_objects(lab))), key=lambda b: -b[0]) if n else []; tot = sum(b[0] for b in bl)
     def weight(o):                                                                        # in the middle of the face a speck matters: a nose, a mole, a lash
         if not f: return 1
