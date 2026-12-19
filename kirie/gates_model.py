@@ -75,7 +75,9 @@ def _motion(cast, S, PS, C, parts, R, width, inner=None, only=False):
     raw = {}
     for k in C.order:
         if k in ("eye_white", "iris", "lash_low", "crease", "lash_up", "brow", "glasses") or cast.parts[k].get("derived"): continue
-        e, ink = C.outline(k); z = e & ~ink & nd.binary_erosion(C.above(k), iterations=2); lab, n = nd.label(z, np.ones((3, 3))); z &= np.isin(lab, 1 + np.flatnonzero(nd.sum(z, lab, range(1, n + 1)) > .008 * C.W)) if n else z; raw[k] = np.repeat(nd.binary_dilation(z).astype(np.float32)[..., None], 4, 2)
+        e, ink = C.outline(k); z = e & ~ink & nd.binary_erosion(C.above(k), iterations=2)
+        if not only and "hair_back" in C.a and (k == "hair_long" or cast.parts[k].get("rides") == "hair_back"): z &= ~nd.binary_erosion(C.a["hair_back"][..., 3] > 128, iterations=4)      # (with more hair right behind it an edge is no bare edge)
+        lab, n = nd.label(z, np.ones((3, 3))); z &= np.isin(lab, 1 + np.flatnonzero(nd.sum(z, lab, range(1, n + 1)) > .008 * C.W)) if n else z; raw[k] = np.repeat(nd.binary_dilation(z).astype(np.float32)[..., None], 4, 2)
     ghost = (0.0, 0, (0, 0, 0, 0))
     for k in range(S.n):
         L = S.layers(k, None, width); over = np.ones((h, width), np.float32)

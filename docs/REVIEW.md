@@ -16,7 +16,7 @@ Go through them in this order and write one line per finding: **sheet, cell, whe
 4. `mouth`: drawn in the character's own line; corners clean; teeth and tongue inside; nothing crosses the chin.
 5. `body`, `figure`, `expressions`: stiffness, tearing, an arm that bends like rubber, cloth that shows a hole or a cut when something moves away from it, feet that slide on the floor.
 6. **Movement**, the part reviewers miss most. Between `turn` AngleX -30 and +30, and between neighbouring frames of the films, name for each layer which way it goes and how far compared with the face: hair behind the neck, hair on the
-   back, hair in front, ears, ornaments, the shadow on the neck, the chest, the arms. What lies behind the head must travel less than the face, never more. What hangs must lag and hang down. A shadow must not be glued to what throws it. Say so when a direction or a distance makes no sense.
+   back, hair in front, ears, ornaments, the shadow on the neck, the chest, the arms. In a turn or a nod, what lies behind the head must travel less than the face, never more (in a tilt it is the other way round: there the crown swings furthest, because the head tips about the neck). What hangs must lag and hang down. A shadow must not be glued to what throws it. Say so when a direction or a distance makes no sense.
 
 Do not judge the design of the character or the taste of the colours. Do not guess at causes. If a cell is clean, do not mention it.
 End with one sentence: would you stream with this model today, and if not, what is the one thing that stops you?

@@ -81,8 +81,11 @@ class Head:
         dx = dx + AXIS * self.R * a; e = ss(self.eye, self.crown - .1 * self.H, y); dy = dy + b * e * .13 * self.R      # looking up the crown sinks back, looking down it comes over
         dy = dy + .10 * a * b * X * 1.0                                                      # a turned and lifted head leans its eye line a little
         k = 1 + .05 * (-X / self.R * a) * np.clip(z / self.R, 0, 1)                          # near side a touch larger, far side smaller
-        return np.stack([x + dx + X * (k - 1), y + dy + Y * (k - 1)], 1)
-
+        Q = np.stack([x + dx + X * (k - 1), y + dy + Y * (k - 1)], 1)
+        if kind == "face" and self.ears and slip and abs(a) > 1e-6:                          # the far ear folds in behind the cheek, all of it: no drawing of an ear from the front can show one from behind
+            nx, ny, d = self._outside(x, y); w = (ss(.02, .13, d / self.R) * ss(.06, .30, np.sign(X) * a))[:, None]
+            if w.max() > 0: E = self.turn(np.c_[nx, ny], kind, ax, ay, slip=False); E = np.c_[E[:, 0] - np.sign(X) * .05 * self.R, Q[:, 1]]; Q = Q * (1 - w) + E * w
+        return Q
 
     def plumb(self, P, az, roots, length, share, pin=.06):
         """what hangs from the head keeps hanging down when the head tilts: below its root it turns back against the roll, the more the further down. It lives in the skull's space, so this is a turn the other way. `share`: 1 hangs like a plumb line"""
@@ -179,7 +182,7 @@ class Arm:
     def bend(self, P, elbow, wrist):
         """degrees, + is outwards and up"""
         P = np.asarray(P, float)
-        for J, from_, ang, soft in ((self.Wr, self.E, wrist, .4), (self.E, self.S, elbow, .5)):
+        for J, from_, ang, soft in ((self.Wr, self.E, wrist, .4), (self.E, self.S, elbow, .65)):
             d = J - from_; d = d / np.hypot(*d); e = (P - J) @ d; n = (P - J) @ [-d[1], d[0]]; inner = np.abs(n) * (np.sign(n) == np.sign(np.array([-self.side, 0]) @ [-d[1], d[0]])); a = np.radians(-self.side * ang) * ss(-soft * self.r, soft * self.r, e) * (1 - ss(1.5 * self.r, 2.3 * self.r, inner)); X, Y = (P - J).T; P = J + np.stack([X * np.cos(a) - Y * np.sin(a), X * np.sin(a) + Y * np.cos(a)], 1)
         return P
 
