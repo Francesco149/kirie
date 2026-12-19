@@ -16,7 +16,8 @@ def badness(R, k):
     b = 0.0
     for r in R.rows:
         if r["part"] != k or r["ok"]: continue
-        v, l = r["value"], r["limit"]; b += 1 + (min(float(v) / max(float(l), 1e-6), 50) / 50 if isinstance(v, (int, float)) and isinstance(l, (int, float)) and r["gate"] != "pair" else .5)
+        v, l = r["value"], r["limit"]; w = 4 if r["gate"] == "cut" and v > gates.LIM["cut_inked"] else 1      # an edge cut along a shoulder shows in every movement; a curl drawn another way shows to nobody who does not hold the master beside it
+        b += w * (1 + (min(float(v) / max(float(l), 1e-6), 50) / 50 if isinstance(v, (int, float)) and isinstance(l, (int, float)) and r["gate"] != "pair" else .5))
     return b
 
 
