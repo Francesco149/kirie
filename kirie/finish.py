@@ -23,7 +23,7 @@ def cel(cast, k):
     f = cast.cels / f"{k}.png"
     if not (cast.cels / "head.png").exists(): return rgba(f)
     if k not in ("body", "hair_back"):
-        i = cast.order.index(k) if k in cast.order else -1; over = [q for q in cast.order[i + 1:] if q.endswith("_over")] if i >= 0 and cast.parts.get(k, {}).get("part") and k not in ("head", "hair_front") and not cast.parts[k].get("tile") else []
+        over = [q for q in cast.order if q.endswith("_over") and (j := cast.cels / f"{q}.json").exists() and k in json.loads(j.read_text()).get("in_front_of", [])]      # only where locks really come out in front of this very part
         return _root(cast, k, rgba(f), over) if over else rgba(f)
     if k == "hair_back" and not cast.parts[k].get("code"): return rgba(f)
     need = [f, cast.cels / "head.png"] + ([cast.cels / f"{q}.png" for q in cast.order if (cast.cels / f"{q}.png").exists() and not cast.parts[q].get("tile")] if k == "hair_back" else []) + [x for x in [cast.cels / ".behind.png"] if k == "hair_back" and x.exists()]; key = hashlib.sha256("".join(f"{p.name}{p.stat().st_mtime_ns}" for p in need).encode() + open(__file__, "rb").read()).hexdigest()[:16]; d = cast.cels / ".final"; o = d / f"{k}-{key}.png"

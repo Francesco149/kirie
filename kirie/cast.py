@@ -4,7 +4,7 @@ import json, pathlib, tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FEATURES = ["eye_white", "iris", "lash_low", "crease", "lash_up", "lash_shut", "brow"]
-ORDER = ["hair_back", "body", "head", *FEATURES, "hair_front"]                       # back to front; extras say where they go
+ORDER = ["hair_back", "hair_long", "body", "head", *FEATURES, "hair_front"]                       # back to front; extras say where they go
 
 
 class Cast:
