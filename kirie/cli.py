@@ -11,6 +11,10 @@ def main():
     p = s.add_parser("rig", help="measure the face, build the model, export it"); p.add_argument("name")
     p = s.add_parser("check", help="every gate, on the cels and on the exported model"); p.add_argument("name"); p.add_argument("--cels", action="store_true")
     p = s.add_parser("fix", help="send every failing cel back to the painter with a ticket, until nothing fails"); p.add_argument("name"); p.add_argument("--rounds", type=int, default=3); p.add_argument("--painter")
+    p = s.add_parser("view", help="look at the model in the browser: pointer, camera, microphone"); p.add_argument("name"); p.add_argument("--port", type=int, default=8641); p.add_argument("--no-open", action="store_true")
+    p = s.add_parser("sabotage", help="break a good character on purpose and see whether the gates notice"); p.add_argument("name"); p.add_argument("--workers", type=int, default=5)
+    p = s.add_parser("sheet", help="pictures and a film of the exported model, to look at"); p.add_argument("name"); p.add_argument("--no-film", action="store_true")
+    p = s.add_parser("review", help="a blind review of the sheets by a fresh pair of eyes"); p.add_argument("name")
     a = ap.parse_args()
     if a.cmd == "new":
         from . import master
@@ -24,6 +28,18 @@ def main():
     elif a.cmd == "fix":
         from . import fix
         fix.run(Cast(a.name), a.rounds, a.painter)
+    elif a.cmd == "view":
+        from . import view
+        view.serve(Cast(a.name), a.port, not a.no_open)
+    elif a.cmd == "sabotage":
+        from . import sabotage
+        sys.exit(0 if sabotage.run(Cast(a.name), a.workers) else 1)
+    elif a.cmd == "sheet":
+        from . import sheets
+        sheets.make(Cast(a.name), not a.no_film)
+    elif a.cmd == "review":
+        from . import review
+        review.run(Cast(a.name))
     elif a.cmd == "rig":
         from . import face, gates, rig
         c = Cast(a.name); gates.solve_order(c); f = face.measure(c); face.picture(c, f, c.run / "face.jpg"); m, log = rig.build(c, f, c.run / "model")

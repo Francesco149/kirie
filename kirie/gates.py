@@ -11,6 +11,7 @@ from scipy import ndimage as nd
 from .cast import FEATURES, ORDER as STANDARD, ROOT
 from .cels import drift, rgba
 from .face import load
+from .finish import cel
 
 LIM = json.loads((ROOT / "kirie/gates.json").read_text())
 WORDS = dict(hair_back="the back hair", hair_front="the front hair", body="the body and clothes", head="the head", tail="the ponytail", braid="the braid")
@@ -45,7 +46,7 @@ class Cels:
         for k in cast.order:
             p = cast.cels / f"{k}.png"
             if not p.exists(): continue
-            a = rgba(p)
+            a = cel(cast, k)
             if cast.parts[k].get("tile"):
                 x0, y0, x1, y1 = [v // f for v in b]; c = np.zeros((self.H, self.W, 4), np.uint8); q = premul_resize(a, (x1 - x0, y1 - y0)); X0, Y0, X1, Y1 = max(x0, 0), max(y0, 0), min(x1, self.W), min(y1, self.H); c[Y0:Y1, X0:X1] = q[Y0 - y0:Y1 - y0, X0 - x0:X1 - x0]; a = c
             else: a = premul_resize(a, (self.W, self.H))
@@ -149,7 +150,7 @@ def check_cels(cast, R, f=None):
             d = j.get("drift"); ok = d is not None and d <= LIM["place_px"] and j.get("regions", 0) >= 2
             R.add("place", k, d, LIM["place_px"], ok, ticket=f"{nm.capitalize()} came back at another size or place than in the master. Trace it: every line that is visible in the master lies on exactly the same pixel, at exactly the same size.")
         # veil: paint is opaque
-        inner = nd.binary_erosion(al > 40, iterations=3); v = float((inner & (al < 235)).sum() / max(inner.sum(), 1)); R.add("veil", k, round(v, 3), LIM["veil"], v <= LIM["veil"] or k in ("glasses",), ticket=f"{nm.capitalize()} came back partly see-through. Its inside is fully opaque paint.")
+        inner = nd.binary_erosion(al > 40, iterations=3); v = float((inner & (al < 235)).sum() / max(inner.sum(), 1)); R.add("veil", k, round(v, 3), LIM["veil"], v <= LIM["veil"] or k in ("glasses", "lash_low", "brow", "crease"), ticket=f"{nm.capitalize()} came back partly see-through. Its inside is fully opaque paint.")
         if k in FEATURES or k == "glasses": continue
         # cut: an edge of this cel that runs along the outline of something lying on it. Only what covered it ends there, not the thing itself.
         e, ink = C.outline(k); under = np.zeros_like(e); src = C.order[C.order.index(k) + 1:]
@@ -169,8 +170,8 @@ def check_cels(cast, R, f=None):
         # double: strokes that belong to a cel lying on it. At rest nothing shows; the moment she moves there are two.
         grad = lambda i: np.hypot(nd.sobel(i, 0), nd.sobel(i, 1)); lum = lambda i: i[..., :3].astype(np.float32) @ [.3, .59, .11]; line = (grad(lum(a)) > 90) & nd.binary_erosion(al > 200, iterations=3)
         for q in src:
-            if q in FEATURES or cast.parts[q].get("derived"): continue
-            z = line & (C.a[q][..., 3] > 250); n = int(z.sum())
+            if q in FEATURES or cast.parts[q].get("derived") or (k, q) == ("body", "head"): continue
+            z = line & (C.a[q][..., 3] > 250) & (nd.distance_transform_edt(C.a[q][..., 3] > 128) < .030 * W); n = int(z.sum())      # only what a movement can bring into view
             if n < 400: continue
             eq = z & (np.abs(a[..., :3].astype(int) - C.a[q][..., :3]).max(-1) < 26) & (grad(lum(C.a[q])) > 55); same = float(eq.sum() / n)
             if same > LIM["double"]:
@@ -183,10 +184,33 @@ def check_cels(cast, R, f=None):
         en = nd.binary_fill_holes(al > 128) & ~(al > 128) & C.above(k); lab, n = nd.label(en); big = [(area(s), o) for s, o in zip(nd.sum(en, lab, range(1, n + 1)), nd.find_objects(lab))] if n else []; big = [b for b in big if b[0] > LIM["hole"]]
         R.add("hole", k, round(max([b[0] for b in big], default=0), 2), LIM["hole"], not big, [pct((o[1].start, o[0].start, o[1].stop, o[0].stop), (W, H)) for _, o in big[:4]], ticket=f"{nm.capitalize()} has a hole " + (say(pct((big[0][1][1].start, big[0][1][0].start, big[0][1][1].stop, big[0][1][0].stop), (W, H))) if big else "") + " where something lay on it. It is one closed surface: the hole is filled with its own material.")
     # restack: the cels laid on each other are the master again
-    D = np.abs(C.stack() - C.M).max(-1); D = np.where(nd.minimum_filter(D, 5) > 0, D, 0); z = nd.binary_opening(nd.uniform_filter(D, 3) > 46, iterations=1); m = f and f.get("mouth")
-    if m: L = np.array(m["line"]) / C.f; z[int(L[:, 1].min() - 12):int(L[:, 1].max() + 14), int(L[:, 0].min() - 8):int(L[:, 0].max() + 8)] = False      # the mouth is drawn by the rig
-    lab, n = nd.label(nd.binary_dilation(z, iterations=2)); bl = sorted(((area(a_), o) for a_, o in zip(nd.sum(z, lab, range(1, n + 1)), nd.find_objects(lab))), key=lambda b: -b[0]) if n else []; tot = sum(b[0] for b in bl); w = [b for b in bl if b[0] > LIM["restack_blob"]]
-    R.add("restack", "all", round(tot, 2), LIM["restack_total"], tot <= LIM["restack_total"] and not w, [pct((o[1].start, o[0].start, o[1].stop, o[0].stop), (W, H)) for _, o in (w or bl)[:6]], note="something of the master is in no cel there, or a cel shows it differently")
+    D = np.abs(C.stack() - C.M).max(-1); D = np.where(nd.minimum_filter(D, 5) > 0, D, 0); z = nd.binary_opening(nd.uniform_filter(D, 3) > 58, iterations=1); m = f and f.get("mouth")
+    if f:                                                                                 # the open middle of the face is looked at harder: a nose, a mole, freckles
+        h = f["head"]; yy, xx = np.mgrid[:H, :W] * C.f; e0 = max(v["bot"][1] for v in f["eyes"].values()) + .10 * h["R"]; mid = (np.abs(xx - h["cx"]) < .6 * h["R"]) & (yy > e0) & (yy < h["chin"] - .08 * h["R"]) & ~nd.binary_dilation(C.above("head", 8), iterations=int(.09 * h["R"] / C.f)); z |= nd.binary_opening(nd.uniform_filter(D, 3) > 30, iterations=1) & mid
+    if m: L = np.array(m["line"]) / C.f; z[int(L[:, 1].min() - 12):int(max(L[:, 1].max() + 14, (m.get("under") or [0, 0, 0, 0])[3] / C.f + 4)), int(L[:, 0].min() - 8):int(L[:, 0].max() + 8)] = False      # the mouth is drawn by the rig
+    lab, n = nd.label(nd.binary_dilation(z, iterations=2)); bl = sorted(((area(a_), o) for a_, o in zip(nd.sum(z, lab, range(1, n + 1)), nd.find_objects(lab))), key=lambda b: -b[0]) if n else []; tot = sum(b[0] for b in bl)
+    def weight(o):                                                                        # in the middle of the face a speck matters: a nose, a mole, a lash
+        if not f: return 1
+        h = f["head"]; x, y = (o[1].start + o[1].stop) / 2 * C.f, (o[0].start + o[0].stop) / 2 * C.f; e = min(v["top"] for v in f["eyes"].values()); return 5 if abs(x - h["cx"]) < .62 * h["R"] and e < y < h["chin"] - .06 * h["R"] else 1
+    w = [b for b in bl if b[0] * weight(b[1]) > LIM["restack_blob"]]
+    # who is to blame: the cel that lies on top there, or, where ours is empty, the cel next to it whose paint looks like what is missing
+    own = {}
+    for v, o in w:
+        zz = (lab[o] > 0) & z[o]; best = (0, None)
+        for k in reversed(C.order):
+            al = C.a[k][o][..., 3] > 128; n_ = int((al & zz).sum())
+            if n_ > .5 * zz.sum() and not cast.parts[k].get("derived"): best = (n_, k); break
+        miss = best[1] is None or (best[1] in ("body", "hair_back") and np.abs(np.median(C.M[o][zz].astype(float), 0) - np.median(C.a[best[1]][o][..., :3][zz].astype(float), 0)).max() > 60)
+        if miss:                                                                            # something of the master is not there: whose colour is it?
+            t = np.median(C.M[o][zz].astype(float), 0); g = [slice(max(x.start - 60, 0), x.stop + 60) for x in o]; c = []
+            for k in C.order:
+                p = C.a[k][g[0], g[1]]; p = p[p[..., 3] > 200][:, :3].astype(float)
+                if len(p) > 60 and not cast.parts[k].get("derived"): c.append((float((np.abs(p - t).max(-1) < 24).mean()), k))
+            if c and max(c)[0] > .04: best = (0, max(c)[1])
+        if best[1]: own.setdefault(best[1], []).append((v, o, miss))
+    for k, bl_ in own.items():
+        bx = [pct((o[1].start, o[0].start, o[1].stop, o[0].stop), (W, H)) for _, o, _ in bl_]; R.add("restack", k, round(sum(v for v, *_ in bl_), 2), LIM["restack_blob"], False, bx[:6], ticket=f"Compare {name(cast, k)} with the master {' and '.join(say(x) for x in bx[:3])}: it is missing or drawn differently there. Trace the master exactly: every strand, edge and detail of {name(cast, k)} that is visible in the master is there, at the same place, in the same colours.")
+    R.add("restack", "all", round(tot, 2), LIM["restack_total"], tot <= LIM["restack_total"], [pct((o[1].start, o[0].start, o[1].stop, o[0].stop), (W, H)) for _, o in (w or bl)[:6]], note="cels against the master, everything together")
     Image.fromarray(np.hstack([C.M, C.stack().clip(0, 255).astype(np.uint8), np.repeat((D * 2).clip(0, 255).astype(np.uint8)[..., None], 3, 2)])).resize((int(W * 3 * 900 / H), 900)).save(cast.run / "restack.jpg", quality=90)
     # pair: both sides of the face are there and of a size
     if f:

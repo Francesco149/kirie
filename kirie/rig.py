@@ -148,13 +148,13 @@ def build(cast, f, out, atlas=4096):
         if pt.get("derived"):                                                         # a piece of another cel that lies further forward: the same mesh function, the same warp
             id, T_, step, ax, fn = made[pt["derived"]]; a, box = tex(k, S); add(id + "Over", a, box, T_, step, ax, fn); continue
         if k == "body":
-            a, box = tex(k, S); a = _neck_on(a, box, H); x0, y0 = m.texture("Body", a); V, Q, T = grid(a, 56 / box[2], box)
+            a, box = tex(k, S); x0, y0 = m.texture("Body", a); V, Q, T = grid(a, 56 / box[2], box)
             up = V[T][:, :, 1].min(1) < B.base      # two meshes over one picture: only the neck needs the head's angles, and where they meet nothing moves
             made[k] = ("Body", top, 56, dict(ParamAngleX=(-30, 0, 30), ParamAngleY=(-30, 0, 30), ParamAngleZ=(-30, 0, 30)), lambda p, V: B.neck_follow(V, H, p["ParamAngleX"], p["ParamAngleY"], p["ParamAngleZ"]))
             for id, tri, ax in (("Body", T[~up], {}), ("Neck", T[up], dict(ParamAngleX=(-30, 0, 30), ParamAngleY=(-30, 0, 30), ParamAngleZ=(-30, 0, 30)))):
                 u, inv = np.unique(tri, return_inverse=True); m.mesh(id, top, "Body", V[u], Q[u] - [x0, y0], inv.reshape(-1, 3), ax, lambda p, V=V[u]: B.neck_follow(V, H, p.get("ParamAngleX", 0), p.get("ParamAngleY", 0), p.get("ParamAngleZ", 0)))
         elif k == "hair_back":
-            a, box = tex(k, S); a = _inside(cast, a, box, H) if pt.get("code") and "hair_front" in cast.parts else a; c0 = np.array([cx, H.eye]); box = (c0[0] - (c0[0] - box[0]) * .94, c0[1] - (c0[1] - box[1]) * .94, box[2] * .94) if pt.get("code") else box      # a little smaller than it was painted: it never looks out round the head
+            a, box = tex(k, S)
             ys = np.flatnonzero(a[..., 3].any(1)) * box[2] + box[1]; y0, y1 = max(ys[0], H.eye), ys[-1]; L = max(y1 - y0, .4 * R); sp = pt.get("swing"); r = _rect(a, box, .12); T_ = turn("back", r, (16, 16), "TurnHairBack")
             if sp:
                 go = swing(a, box, sp, None); fn = lambda p, V, go=go: go(V, p["ParamHairBack"], p["ParamHairBackTip"])
@@ -186,7 +186,7 @@ def build(cast, f, out, atlas=4096):
                 fn = lambda p, V, go=go, n1=n1, n2=n2: go(V, p[n1], p[n2]); ax = {n1: (-1, 0, 1), n2: (-1, 0, 1)}; phys.append((id, HAIR, [(n1, 1, 1.0), (n2, 2, 1.0)], [(0, 0, 1, 1, 1, 0), (0, ln, .92, .85, 1.2, ln), (0, 2 * ln, .9, .8, 1.1, ln)]))
             else: fn, ax = (lambda p, V: V), {}
             add(id, a, box, T_, 18 if t else 40, ax, fn)
-        if k == cast.order[max(cast.order.index(x) for x in FEATURES if x in cast.order)] and f.get("mouth"): _mouth(f, H, m, Mouth(f, o.get("mouth", "plain")), turn("face", face_rect, (18, 18), "TurnFace"))
+        if k == cast.order[max(cast.order.index(x) for x in FEATURES if x in cast.order)] and f.get("mouth"): _mouth(f, H, m, Mouth(f, o.get("mouth", "plain")), turn("face", face_rect, (18, 18), "TurnFace"), cast.run / "lip_shade.png")
     extra = [_physics(*x) for x in phys] + [dict(name="meta.setStandardGroups", args=dict(eyeBlink=["@param:ParamEyeLOpen", "@param:ParamEyeROpen"], lipSync=["@param:ParamMouthOpenY"]))] + EXPRESSIONS
     owner = {"HairBack": "hair_back", "Body": "body", "Neck": "body", "Head": "head", "HairFront": "hair_front", **{"".join(w.title() for w in k.split("_")): k for k in cast.order}}; owner |= {n + c: k for k, n in NAMES.items() for c in "LR"}
     (m.out / "parts.json").write_text(json.dumps(dict(cels={i: owner[i] for i in m.meshes if i in owner}, meshes=m.meshes))); log = m.write(cast.t.get("name", cast.name), extra, atlas=o.get("atlas", atlas)); return m, log
@@ -212,36 +212,6 @@ EXPRESSIONS = [_expr("happy", **both("ParamEye#Smile", 1), **both("ParamEye#Open
 def _root_depth(H, a, box):
     """the hair's depth where a part grows out of it: the pixels of the part nearest to the middle of the head"""
     ys, xs = np.nonzero(a[::4, ::4, 3] > 128); x, y = np.abs(xs * 4 * box[2] + box[0] - H.cx), ys * 4 * box[2] + box[1]; d = np.hypot(x, y - H.axis); n = d <= np.percentile(d, 12); return round(float(H.hair(H.cx + np.median(x[n]), np.median(y[n]))), 3)
-
-
-def _inside(cast, a, box, H):
-    """The inner back hair, made safe: its shade is the one the master shows where that hair is in view (else the front hair's own shadow), and what sticks out of its outline (a loose curl, a tip) is gone above the eyes: the front hair has those."""
-    M = np.asarray(Image.open(cast.master).convert("RGB")); q = 4; W, h = M.shape[1] // q, M.shape[0] // q; S = lambda i: cv2.resize(i, (W, h), interpolation=cv2.INTER_AREA); m = S(M).astype(float); bg = np.median(m[:20].reshape(-1, 3), 0); me = S(rgba(cast.cels / "hair_back.png")); up = np.zeros((h, W), bool); lum = lambda i: i @ [.3, .59, .11]
-    for k in cast.order[cast.order.index("hair_back") + 1:]:
-        if not cast.parts[k].get("tile"): up |= S(rgba(cast.cels / f"{k}.png")[..., 3]) > 20
-    ink = lum(me[..., :3].astype(float)) < .55 * np.median(lum(me[me[..., 3] > 250][:, :3].astype(float))); z = nd.binary_erosion(me[..., 3] > 250, iterations=2) & ~nd.binary_dilation(up, iterations=3) & ~ink & (np.abs(m - bg).max(-1) > 16)
-    if z.sum() > 1e-4 * z.size: want = np.median(m[z], 0)
-    else: f = S(rgba(cast.cels / "hair_front.png")); p = f[f[..., 3] > 250][:, :3].astype(float); l = lum(p); t = np.median(l); p = p[(l > .5 * t)]; l = l[l > .5 * t]; want = np.median(p[l < np.percentile(l, 22)], 0) * .94
-    body = a[(a[..., 3] > 250)][:, :3].astype(float); l = lum(body); have = np.median(body[l > .6 * np.median(l)], 0); c = a[..., :3].astype(float); g = want / np.maximum(have, 8); l = lum(c)[..., None] / max(lum(have), 1); a = a.copy(); a[..., :3] = np.where(l < .55, c, np.minimum(c * g, 255)).astype(np.uint8)      # ink stays ink
-    r = int(.10 * H.R / box[2]); al = (a[..., 3] > 128).astype(np.uint8); o = cv2.morphologyEx(al, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))); y = np.arange(a.shape[0]) * box[2] + box[1]; a[(y < H.eye)[:, None] & (nd.binary_dilation(o > 0, iterations=2) == 0)] = 0; return a
-
-
-def _neck_on(a, box, H):
-    """The neck is geometry, not art: the first clean row under the chin (ink, skin, ink) is carried straight up behind the head. Whatever the painter left there (a chin line, a hollow, half a jaw) is gone."""
-    q = box[2]; cx, chin, R = int((H.cx - box[0]) / q), int((H.chin - box[1]) / q), H.R / q; g = a[..., :3].astype(float).mean(-1); al = a[..., 3] > 200
-    for r in range(chin + 2, min(int(chin + .45 * R), a.shape[0] - 8)):
-        if not al[r, cx]: continue
-        row = al[r]; l = cx - int(np.argmin(row[cx::-1])) + 1; e = cx + int(np.argmin(row[cx:])) - 1; w = e - l
-        if not .35 * R < w < 1.7 * R: continue
-        i = max(3, int(.03 * R)); skin = np.median(g[r, l + 3 * i:e - 3 * i]); mid = g[r, l + 3 * i:e - 3 * i]
-        if mid.min() < .78 * skin: continue                                              # a chin line or a collar crosses this row
-        a = a.copy(); t = max(int(chin - .85 * R), 0); li = l + int(np.argmax(g[r, l:cx] > .72 * skin)); ri = e - int(np.argmax(g[r, e:cx:-1] > .72 * skin)); lw = int(np.clip(min(li - l, e - ri), 2, .035 * R)); ink = np.median(a[r, l:li + 1, :3].astype(float), 0) if li > l else np.array([30., 20, 20])
-        c = nd.gaussian_filter1d(a[r - 2:r + 6, li:ri + 1, :3].astype(float).mean(0), .05 * R, axis=0, mode="nearest"); z = np.zeros(a.shape[:2], bool); z[:r, max(l - int(.5 * R), 0):e + int(.5 * R)] = True; a[z & (a[..., 3] > 0)] = 0
-        a[t:r, li - lw:ri + lw + 1] = np.r_[ink, 255].astype(np.uint8); a[t:r, li:ri + 1, :3] = c.astype(np.uint8); n = int(.05 * R)
-        for j in range(n):                                                                # the two meet without a seam
-            f = (j + .5) / n; row = a[r + j, li:ri + 1]; a[r + j, li:ri + 1, :3] = (c * (1 - f) + row[:, :3] * f).astype(np.uint8) if (np.abs(row[:, :3] - c).max(-1) < 40).mean() > .9 else row[:, :3]
-        return a
-    return a
 
 
 def _rect(a, box, pad):
@@ -315,7 +285,7 @@ def _feature(cast, f, H, m, k, parent):
                 m.mesh(nm, parent, nm, V, uv(V), strip(nc, nr), {O: (0, 1), Sm: (0, 1)}, lambda p, x=x, y=y: (np.c_[x, y + .5 * (E.shut(x, .5 * p[Sm]) - E.T(x)) * (1 - p[O])], .45 + .55 * p[O]))
 
 
-def _mouth(f, H, m, M, parent):
+def _mouth(f, H, m, M, parent, shade=None):
     O, F = "ParamMouthOpenY", "ParamMouthForm"; axes = {O: (0, .5, 1), F: (-1, 0, 1)}; n = 28; t = np.sin(np.linspace(-np.pi / 2, np.pi / 2, n + 1)); warm = M.ink * .25 + np.array([150, 38, 48]) * .75
     g = np.linspace(0, 1, 64)[:, None, None]; hole = np.dstack([np.broadcast_to((warm * .78 + (warm * 1.05 - warm * .78) * g), (64, 64, 3)), np.full((64, 64, 1), 255)]).clip(0, 255).astype(np.uint8); m.texture("MouthIn", hole); rows = np.linspace(0, 1, 6); Tt, Rr = np.tile(t, 6), np.repeat(rows, n + 1); uv = np.c_[(Tt + 1) / 2 * 59 + 2, Rr * 59 + 2]
     def cav(p): x, u, d = M.curves(Tt, p[O], p[F]); return np.c_[x, u + (d - u) * Rr], float(p[O] > .01)
@@ -327,6 +297,9 @@ def _mouth(f, H, m, M, parent):
     tee = np.zeros((32, 256, 4), np.uint8); tee[..., :3] = (252, 248, 243); tee[..., 3] = 255; m.texture("Teeth", tee); tr = np.repeat([0, 1], n + 1); Td = np.tile(t, 2)
     def teeth(p): x, u, d = M.curves(Td, p[O], p[F]); h = (d - u); k = np.minimum(.30 * h.max(), .26 * M.a) * (1 - .35 * Td ** 2); return np.c_[x, u - 2 + tr * (k + 2)], float(ss(.05, .2, p[O]))
     m.mesh("Teeth", parent, "Teeth", teeth({O: 1, F: 0})[0], np.c_[(Td + 1) / 2 * 251 + 2, tr * 27 + 2], strip(n, 1), {O: (0, .1, .25, .5, 1), F: (-1, 0, 1)}, teeth, clip=["MouthIn"])
+    if (u := f["mouth"].get("under")) and shade and shade.exists():
+        a = np.asarray(Image.open(shade)); x0, y0 = m.texture("LipShade", a); g = np.stack(np.meshgrid(np.linspace(0, 1, 5), np.linspace(0, 1, 3)), -1).reshape(-1, 2); V = np.array(u[:2]) + g * [u[2] - u[0], u[3] - u[1]]; c0 = M.curves(np.array([0.]), 0, 0)[2][0]
+        m.mesh("LipShade", parent, "LipShade", V, g * [a.shape[1], a.shape[0]] - [x0, y0], strip(4, 2), axes, lambda p: (V + [0, M.curves(np.array([0.]), p[O], p[F])[2][0] - c0], 1 - .35 * p[O]))
     if M.lips:
         b = np.clip(1 - np.abs(yy), 0, 1) ** .6 * np.clip(1 - np.abs(xx) ** 3, 0, 1); lip = flat(np.clip(b, 0, 1) * .8, np.array(M.lips["color"])); m.texture("Lips", lip)
         for nm, up in (("LipUp", True), ("LipLow", False)):

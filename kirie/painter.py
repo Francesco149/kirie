@@ -15,7 +15,7 @@ A painter is picked by name in kirie.toml / private/kirie.local.toml ([painter.<
 Results are cached by what was asked (prompt, reference pixels, model, settings, take), so a rerun is free and a changed
 prompt is a new picture. Spend is counted and capped per run.
 """
-import base64, hashlib, json, os, pathlib, subprocess, threading, time, tomllib, urllib.request
+import base64, hashlib, json, os, pathlib, runpy, subprocess, threading, time, tomllib, urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 _lock = threading.Lock()
@@ -32,7 +32,7 @@ def config():
 
 
 def digest(prompt, refs, spec, params):
-    h = hashlib.sha256(json.dumps([prompt, {k: v for k, v in spec.items() if k not in ("cmd", "key_env", "max_parallel")}, params], sort_keys=True).encode())
+    h = hashlib.sha256(json.dumps([prompt, {k: v for k, v in spec.items() if k not in ("cmd", "key_env", "max_parallel", "session")}, params], sort_keys=True).encode())
     for r in refs:
         h.update(hashlib.sha256(pathlib.Path(r).read_bytes()).digest())
     return h.hexdigest()[:16]
@@ -46,6 +46,7 @@ class Painter:
         self.run = pathlib.Path(run or ROOT / "runs/_loose")
         self.cache = self.run / "cache"
         self.cache.mkdir(parents=True, exist_ok=True)
+        self.env = None
         self.cap = float(c.get("max_credits_per_run", 120))
 
     def spent(self):
@@ -102,7 +103,10 @@ class Painter:
         self._save(urllib.request.urlopen(j["result_url"], timeout=120).read(), out)
 
     def _hf(self, *a):
-        r = subprocess.run([*self.spec.get("cmd", ["higgsfield"]), *a, "--json"], capture_output=True, text=True, timeout=1000)
+        with _lock:
+            if self.env is None:                                                          # a login that lives elsewhere: session = "some/file.py" with a function env() -> the environment for the CLI
+                f = self.spec.get("session"); self.env = runpy.run_path(str(ROOT / f))["env"]() if f else dict(os.environ)
+        r = subprocess.run([*self.spec.get("cmd", ["higgsfield"]), *a, "--json"], capture_output=True, text=True, timeout=1000, env=self.env)
         t = r.stdout
         k = min([i for i in (t.find("["), t.find("{")) if i >= 0], default=-1)
         if r.returncode or k < 0:

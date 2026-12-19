@@ -28,6 +28,7 @@ def face_box(cast):
     """the face tile: a square of the master round the features, found from the bald head (without its ears: the widest run at the height of the cheeks would hold them)"""
     if (b := cast.opt("face_box")):
         return tuple(b)
+    if (f := cast.run / "face_box.json").exists(): return tuple(json.loads(f.read_text()))      # fixed once made: every cel painted from the tile lies by it, also after the head is painted again
     a = rgba(cast.cels / "head.png")[..., 3] > 128
     ys = np.flatnonzero(a.any(1)); top, bot = ys[0], ys[-1]
     lab, n = nd.label(a[top:bot]); xs = np.flatnonzero((lab == 1 + np.argmax(nd.sum(a[top:bot], lab, range(1, n + 1)))).any(0))
@@ -129,7 +130,7 @@ def own_view(cast, k):
 def mend(cast, k, what, painter=None, take=0):
     """a ticket for a part that lies behind: first the view it is painted from is put right (for this part only), then the part is painted again from it"""
     v = cast.parts[k]["from"]; own = f"{v}@{k}"; f = cast.run / "views" / f"{own}.png"
-    if not f.exists(): f.write_bytes(view(cast, v, painter).read_bytes())
+    f.write_bytes(view(cast, v, painter).read_bytes())                                     # always from the clean view: repairs on repairs wear a picture out
     view(cast, own, painter, repair=what, take=take)
 
 
@@ -149,6 +150,31 @@ def hair_inside(cast, k):
 def premul(a): p = a.astype(np.float32); p[..., :3] *= p[..., 3:] / 255; return p
 
 
+def trim(cast, k, seed):
+    """A cel that holds a flat piece of something that really lies behind (the inner hair beside the neck, painted along with the front curls): the piece starts at a raw edge that runs along the neck or the jaw (`seed`, a mask at a third of the size), and ends at the next ink line. It is taken off; the cel behind shows there. -> how much went, in parts of the cel"""
+    a = rgba(cast.cels / f"{k}.png").copy(); H, W = a.shape[:2]; h, w = seed.shape; s = cv2.resize(a, (w, h), interpolation=cv2.INTER_AREA); al = s[..., 3] > 128; c = s[..., :3].astype(int); lum = c @ [3, 6, 1] / 10; ink = lum < .5 * np.median(lum[al]); gone = np.zeros_like(al); lab, n = nd.label(nd.binary_dilation(seed, iterations=4))
+    for i in range(1, n + 1):
+        ring = (lab == i) & nd.binary_dilation(seed & (lab == i), iterations=7) & nd.binary_erosion(al, iterations=3) & ~ink
+        if ring.sum() < 8: continue
+        t = np.median(c[ring], 0); same = nd.binary_opening((np.abs(c - t).max(-1) < 22) & al, iterations=1); l2, _ = nd.label(same); ids = np.unique(l2[ring & same]); r = np.isin(l2, ids[ids > 0])
+        if 0 < r.sum() < .12 * al.sum(): gone |= r
+    if not gone.any(): return 0.0
+    gone = nd.binary_closing(gone, iterations=3) & al; rim = al & ~gone; near = nd.binary_dilation(gone, iterations=8); thin = rim & ~nd.binary_dilation(nd.binary_opening(rim, iterations=4), iterations=5) & near; gone |= thin; rim = al & ~gone; lab, n = nd.label(rim); sz = nd.sum(rim, lab, range(1, n + 1)); gone |= np.isin(lab, 1 + np.flatnonzero(sz < .02 * al.sum()))      # the ink that closed the piece on its outer side goes with it
+    m = cv2.resize(nd.gaussian_filter(gone.astype(np.float32), .7), (W, H), interpolation=cv2.INTER_CUBIC); was = a.copy(); a[..., 3] = (a[..., 3] * (1 - np.clip((m - .5) * 5 + .5, 0, 1))).astype(np.uint8); was[..., 3] -= a[..., 3]; was[was[..., 3] == 0] = 0
+    Image.fromarray(was, "RGBA").save(cast.cels / ".behind.png"); Image.fromarray(clean(a), "RGBA").save(cast.cels / f"{k}.png"); return float(gone.sum() / al.sum())      # the piece is good paint, in its place: the inner back hair gets it (finish.py)
+
+
+def uncopy(cast, k, others):
+    """The last cure for a cel that still holds copies of strands lying on it: the copies are taken out. Where the cel's own paint lies on both sides of such a strand it is closed across (nobody sees more than its edge); where it does not, there was nothing of it."""
+    a = rgba(cast.cels / f"{k}.png").copy(); q = 3; H, W = a.shape[:2]; S = lambda i: cv2.resize(i, (W // q, H // q), interpolation=cv2.INTER_AREA); s = S(a); al = s[..., 3] > 128; eq = np.zeros_like(al)
+    for o in others: b = S(rgba(cast.cels / f"{o}.png")); z = al & (b[..., 3] > 200); eq |= z & (nd.uniform_filter((np.abs(s[..., :3].astype(int) - b[..., :3]).max(-1) < 24).astype(np.float32) * z, 7) > .6)
+    eq = nd.binary_dilation(nd.binary_opening(eq, iterations=2), iterations=3) & al
+    if not eq.any(): return 0.0
+    own = al & ~eq; lab, n = nd.label(own); sz = nd.sum(own, lab, range(1, n + 1)); own = np.isin(lab, 1 + np.flatnonzero(sz > .004 * al.sum())); r = int(.022 * W / q); fill = cv2.morphologyEx(np.pad(own, r).astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)))[r:-r, r:-r].astype(bool) & al & ~own
+    c = cv2.inpaint(s[..., :3].copy(), ((~own) & nd.binary_dilation(fill, iterations=6)).astype(np.uint8), 5, cv2.INPAINT_TELEA); up = lambda i: cv2.resize(i, (W, H), interpolation=cv2.INTER_CUBIC); keep = np.clip((up(nd.gaussian_filter((own | fill).astype(np.float32), .7)) - .5) * 5 + .5, 0, 1); f = np.clip(up(nd.gaussian_filter(fill.astype(np.float32), .7)), 0, 1)[..., None]
+    a[..., :3] = (a[..., :3] * (1 - f) + up(c) * f).clip(0, 255).astype(np.uint8); a[..., 3] = (a[..., 3] * keep).astype(np.uint8); Image.fromarray(clean(a), "RGBA").save(cast.cels / f"{k}.png"); return float(eq.sum() / al.sum())
+
+
 CODE = {"hair_inside": hair_inside}                                                       # cels that can be drawn without a painter (parts.toml: code = ...)
 
 
@@ -163,6 +189,12 @@ def paint(cast, keys=None, tickets=None, takes=None, painter=None, sizes=("4k", 
     P = Painter(painter, cast.run); cast.cels.mkdir(exist_ok=True); tickets, takes = tickets or {}, takes or {}; ar = aspect(Image.open(cast.master))
 
     def one(k):
+        try: return paint_one(k)
+        except RuntimeError as e:
+            if not (cast.cels / f"{k}.png").exists(): raise
+            print(f"  {k}: {e} (the old cel stays)", flush=True)
+
+    def paint_one(k):
         t = cast.parts[k].get("tile"); src = cast.run / "tile_face.png" if t else cast.run / "views" / f"{v}.png" if (v := own_view(cast, k) or cast.parts[k].get("from")) else cast.master
         f = P.paint(prompt(cast, k, tickets.get(k, "")), [src], size=sizes[1] if t else cast.parts[k].get("size", sizes[0]), aspect="1:1" if t else ar, transparent=True, take=takes.get(k, 0), label=k)
         a = rgba(f); M = np.asarray(Image.open(src if t else cast.master).convert("RGB"))

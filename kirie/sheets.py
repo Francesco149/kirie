@@ -1,0 +1,48 @@
+"""kirie sheet: pictures of the exported model for a pair of eyes: rest against the master, the turn, eyes, mouth, body, expressions, and a film."""
+import json, subprocess
+import cv2
+import numpy as np
+from PIL import Image
+from .look import Shot, sheet
+
+A, B = "ParamAngle", "ParamBodyAngle"
+
+
+def both(**k): return {a.replace("_", s): v for a, v in k.items() for s in "LR"}
+
+
+def lab(p): return " ".join(f"{k.replace('Param', '')}={v:g}" for k, v in p.items() if "R" not in k[-5:] or "Eye" not in k) or "rest"
+
+
+def film_frames(n=60, secs=14):
+    """a performance: looks round, speaks, blinks, laughs, shakes her head; physics comes from the model itself"""
+    F = []; S = lambda t, f, a, p=0: a * np.sin(2 * np.pi * f * t + p); rng = np.random.default_rng(4); blinks = [1.1, 3.4, 5.9, 6.2, 9.3, 12.2]
+    for i in range(n * secs):
+        t = i / n; e = lambda a, b: float(np.clip((t - a) / .6, 0, 1) * np.clip((b - t) / .6, 0, 1)); talk = e(1.5, 5) + e(10.6, 13.4); lau = e(7.2, 9.0); shake = e(5.2, 7.0); o = min([1.0] + [abs(t - b) / .09 for b in blinks if abs(t - b) < .09])
+        x = 24 * np.sin(2 * np.pi * .16 * t) * (1 - shake) + shake * 27 * np.sin(2 * np.pi * 1.5 * t); y = S(t, .23, 13, 1) + 8 * lau; z = S(t, .13, 13, .5) + 8 * lau; m = talk * (.5 + .5 * np.sin(2 * np.pi * 3.1 * t) * np.sin(2 * np.pi * 1.27 * t + 1)) * .95 + lau * (.75 + .2 * np.sin(2 * np.pi * 5 * t))
+        F.append({A + "X": x, A + "Y": y, A + "Z": z, B + "X": x * .3, B + "Z": z * .32, B + "Y": y * .25, "ParamBreath": .5 + .5 * np.sin(2 * np.pi * .27 * t), **both(ParamEye_Open=max(0., o - .9 * lau), ParamEye_Smile=float(max(lau, .0))), "ParamEyeBallX": float(np.clip(x / 26 + S(t, .4, .2), -1, 1)), "ParamEyeBallY": float(np.clip(y / 22, -1, 1)), "ParamMouthOpenY": float(np.clip(m, 0, 1)), "ParamMouthForm": float(np.clip(.2 + lau + S(t, .3, .25), -1, 1)), **both(ParamBrow_Y=.35 * lau + S(t, .21, .25)), "ParamCheek": lau})
+    return [{k: float(v) for k, v in f.items()} for f in F]
+
+
+def film(m3, out, box=None, h=900, fps=30, bg=(203, 197, 188)):
+    F = film_frames(60); S = Shot(m3, dict(clip=dict(fps=60, frames=F))); box = box or (0, 0, S.W, S.H); w = int(h * (box[2] - box[0]) / (box[3] - box[1])) // 2 * 2; p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", str(fps), "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-movflags", "+faststart", str(out)], stdin=subprocess.PIPE)
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(6) as ex:
+        for f in ex.map(lambda i: cv2.resize(S.draw(i, box, w, bg=bg), (w, h)), range(0, S.n, 60 // fps)): p.stdin.write(f.tobytes())
+    p.stdin.close(); p.wait()
+
+
+def make(cast, with_film=True):
+    ex = cast.run / "model/export"; m3 = next(ex.glob("*.model3.json")); f = json.loads((cast.run / "face.json").read_text()); d = cast.run / "sheets"; d.mkdir(exist_ok=True); h = f["head"]; R, cx = h["R"], h["cx"]; ey = np.mean([e["bot"][1] for e in f["eyes"].values()]); my = np.mean([p[1] for p in f["mouth"]["line"]]) if f["mouth"] else h["chin"] - .3 * R
+    def S(poses, box, w, cols, name): s = Shot(m3, poses); sheet([s.draw(i, box, w) for i in range(s.n)], cols, d / f"{name}.jpg", labels=[lab(p) for p in poses]); return s
+    W, H = f["size"]; head = (cx - 1.95 * R, h["crown"] - .95 * R, cx + 1.95 * R, h["chin"] + .9 * R)
+    s = Shot(m3, [{}]); M = np.asarray(Image.open(cast.master).convert("RGB")); k = 1000 / H; bg = tuple(int(v) for v in np.median(M[:40].reshape(-1, 3), 0)); Image.fromarray(np.hstack([cv2.resize(M, (int(W * k), 1000), interpolation=cv2.INTER_AREA), cv2.resize(s.draw(0, None, int(W * k), bg=bg), (int(W * k), 1000))])).save(d / "rest.jpg", quality=92)
+    S([{A + "X": x, A + "Y": y} for y in (30, 0, -30) for x in (-30, 0, 30)], head, 620, 3, "turn"); S([{A + "Z": -30}, {A + "Z": 30}, {A + "X": -30, A + "Y": 20, A + "Z": -25, B + "X": -10, B + "Z": -8}], head, 620, 3, "tilt")
+    e = lambda o, s, **q: {**both(ParamEye_Open=o, ParamEye_Smile=s), **q}; S([e(1, 0), e(.7, 0), e(.45, 0), e(.2, 0), e(0, 0), e(0, 1), e(1, 1), e(1, 0, ParamEyeBallX=1), e(1, 0, ParamEyeBallX=-1, ParamEyeBallY=1), e(1, 0, ParamEyeBallY=-1), {**e(1, 0), **both(ParamBrow_Angle=-1, ParamBrow_Y=-.6)}, {**e(1, 0), **both(ParamBrow_Angle=1)}], (cx - R, ey - .8 * R, cx + R, ey + .35 * R), 620, 3, "eyes")
+    S([{"ParamMouthOpenY": o, "ParamMouthForm": m} for m in (-1, 0, 1) for o in (0, .2, .55, 1)], (cx - .65 * R, my - .5 * R, cx + .65 * R, h["chin"] + .2 * R), 440, 4, "mouth")
+    S([{}, {B + "X": 10}, {B + "X": -10}, {B + "Z": 10, A + "Z": 20}, {B + "Y": 10, "ParamBreath": 1}, {p["id"]: 1 for p in s.j["params"] if p["id"].startswith(("ParamHair", "ParamSwing", "ParamBust"))}], None, 560, 3, "body")
+    X = []
+    for q in sorted((ex / "expressions").glob("*.json")): X.append((q.name.split(".")[0], {p["Id"]: p["Value"] + next((z["def"] for z in s.j["params"] if z["id"] == p["Id"]), 0) for p in json.loads(q.read_text())["Parameters"]}))
+    s2 = Shot(m3, [p for _, p in X]); sheet([s2.draw(i, head, 460) for i in range(s2.n)], 4, d / "expressions.jpg", labels=[n for n, _ in X])
+    if with_film: film(m3, d / "film.mp4")
+    print(f"  {d}")

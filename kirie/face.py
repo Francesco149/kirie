@@ -11,7 +11,8 @@ from .cels import rgba
 
 def load(cast, k):
     """(cel, box): the cel and where its pixel (0,0) and one pixel of it lie on the master: (x0, y0, size of one pixel)"""
-    a = rgba(cast.cels / f"{k}.png")
+    from .finish import cel
+    a = cel(cast, k)
     if cast.parts[k].get("tile"):
         b = json.loads((cast.run / "face_box.json").read_text()); return a, (b[0], b[1], (b[2] - b[0]) / a.shape[1])
     return a, (0, 0, 1.0)
@@ -82,7 +83,11 @@ def mouth_line(cast, f):
     core = m & (lum <= np.percentile(lum[m], 25)); col = np.median(t[core], 0)
     lip = nd.binary_dilation(m, iterations=int(.22 * wd)) & (D > 14) & ~nd.binary_dilation(m, iterations=3); lip &= (t[..., 0] - t[..., 1]) - (skin[0] - skin[1]) > 6
     x = np.linspace(-1, 1, 33)
-    return dict(line=[[round(float(xs.mean() + u * np.ptp(xs) / 2) * k + b[0], 2), round(float(np.polyval(q, u)) * k + b[1], 2)] for u in x], width=round(float(np.percentile(thick, 70)) * k, 2),
+    # a shade the artist put under the lower lip: kept as a small picture of its own, the rig hangs it on the lower lip
+    ym, xm = yy.mean(), xs.mean(); u = (D > 13) & (np.arange(n)[:, None] > ym + .05 * wd + 4) & (np.arange(n)[:, None] < ym + .62 * wd) & (np.abs(np.arange(n)[None] - xm) < .42 * wd) & ~nd.binary_dilation(m, iterations=5); u = nd.binary_opening(u, iterations=2); u = [q for q in blobs(u, 60) if np.abs(nd.center_of_mass(q[1])[1] - xm) < .2 * wd]; (cast.run / "lip_shade.png").unlink(missing_ok=True); under = None
+    if u:
+        z = np.any([q[1] for q in u], 0); g = nd.binary_dilation(z, iterations=4); al = np.clip((D - 6) / 14, 0, 1) * nd.gaussian_filter(g.astype(float), 1.5); ys_, xs_ = np.nonzero(g); b4 = [int(xs_.min()) - 3, int(ys_.min()) - 3, int(xs_.max()) + 4, int(ys_.max()) + 4]; c = np.where(z[..., None], t, np.median(t[z], 0)); Image.fromarray(np.dstack([c, al * 255]).clip(0, 255).astype(np.uint8)[b4[1]:b4[3], b4[0]:b4[2]], "RGBA").save(cast.run / "lip_shade.png"); under = [round(v * k + b[i % 2], 2) for i, v in enumerate(b4)]
+    return dict(under=under, line=[[round(float(xs.mean() + u * np.ptp(xs) / 2) * k + b[0], 2), round(float(np.polyval(q, u)) * k + b[1], 2)] for u in x], width=round(float(np.percentile(thick, 70)) * k, 2),
                 color=[int(v) for v in col], skin=[int(v) for v in skin], lips=None if lip.sum() < .12 * wd * wd else dict(color=[int(v) for v in np.median(t[lip], 0)], up=round(float((np.average(yy) - np.percentile(np.nonzero(lip)[0], 4)) * k), 1), down=round(float((np.percentile(np.nonzero(lip)[0], 96) - np.average(yy)) * k), 1)))
 
 

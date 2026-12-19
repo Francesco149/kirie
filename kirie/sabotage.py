@@ -1,0 +1,79 @@
+"""kirie sabotage NAME: break a good character on purpose, one fault at a time, and see whether the gate meant for it fails.
+A gate that has not been seen to fail proves nothing; one that fails on the healthy character is noise. -> runs/<name>/sabotage.json"""
+import json, shutil, tempfile
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+import numpy as np
+from PIL import Image
+from scipy import ndimage as nd
+from . import face, finish, gates, gates_model, pose, rig
+from .cast import Cast
+from .cels import rgba
+
+
+def save(c, k, a): Image.fromarray(a, "RGBA").save(c.cels / f"{k}.png")
+
+
+def moved(c): k = "hair_front"; save(c, k, np.roll(rgba(c.cels / f"{k}.png"), (14, 22), (0, 1))); _place(c, k)
+def grown(c):
+    k = "head"; im = Image.open(c.cels / f"{k}.png"); W, H = im.size; z = im.resize((int(W * 1.12), int(H * 1.12)), Image.LANCZOS); d = (z.width - W) // 2, int(.12 * H * .4); save(c, k, np.asarray(z.crop((d[0], d[1], d[0] + W, d[1] + H)))); _place(c, k)
+def veiled(c): a = rgba(c.cels / "body.png").copy(); a[..., 3] = (a[..., 3] * .8).astype(np.uint8); save(c, "body", a)
+def cut(c):
+    k = next((q for q in ("tail", "braid", "hair_long", "hair_back") if q in c.parts)); over = "body" if c.order.index("body") > c.order.index(k) else "head"; a = rgba(c.cels / f"{k}.png").copy(); a[rgba(c.cels / f"{over}.png")[..., 3] > 100] = 0; save(c, k, a)
+def hole(c): a = rgba(c.cels / "hair_back.png").copy(); h = rgba(c.cels / "head.png")[..., 3] > 128; a[nd.binary_erosion(h, iterations=40)] = 0; save(c, "hair_back", a)
+def doubled(c): a, f = rgba(c.cels / "hair_back.png").copy(), rgba(c.cels / "hair_front.png"); z = f[..., 3] > 200; a[z] = f[z]; save(c, "hair_back", a)
+def spilled(c): a = rgba(c.cels / "body.png").copy(); W = a.shape[1]; y = int(a.shape[0] * .45); a[y:y + 200, int(W * .02):int(W * .07)] = (200, 40, 40, 255); save(c, "body", a)
+def one_eyed(c): a = rgba(c.cels / "iris.png").copy(); a[:, :a.shape[1] // 2] = 0; save(c, "iris", a)
+def lost(c): a = rgba(c.cels / "hair_front.png").copy(); ys, xs = np.nonzero(a[..., 3] > 128); y = int(np.percentile(ys, 55)); x = int(np.median(xs)); a[y:, :x] = 0; save(c, "hair_front", a)
+
+
+def _place(c, k):
+    from .cels import place                                                             # measured again, but not put right: this is the painter that missed and a fit that failed
+    a = rgba(c.cels / f"{k}.png"); info = dict(json.loads((c.cels / f"{k}.json").read_text())); d = np.array(__import__("kirie.cels", fromlist=["drift"]).drift(a, np.asarray(Image.open(c.master).convert("RGB")))).reshape(-1, 5)
+    info["place"] = dict(regions=len(d), drift=round(float(np.percentile(np.hypot(d[:, 2], d[:, 3]), 80)), 2) if len(d) else None); (c.cels / f"{k}.json").write_text(json.dumps(info))
+
+
+# faults of the rig: a constant or a function of the recipe is spoiled before the model is built
+def flat(): pose.YAW = np.radians(1.5)
+def wild(): pose.YAW = np.radians(48)
+def short_neck(): finish._neck_on = _short
+def _short(a, box, H): a = a.copy(); a[:int((H.chin - .02 * H.R - box[1]) / box[2])] = 0; return a
+def floating_lid(): t = rig.Eye.top; rig.Eye.top = lambda s, x, o, m: t(s, x, o, m) - (.16 * s.h * (.2 < o < .9 or o == 1))
+def open_shut(): rig.Eye.shut = lambda s, x, m: s.C(x); l = rig.Eye.low; rig.Eye.low = lambda s, x, o, m: l(s, x, o, m) + .3 * s.h; rig._SHOW = True
+def stiff(): rig.HAIR[:] = [("ParamBreath", 1, "X")]
+def torn():
+    h = rig._hang
+    def bad(*a): g = h(*a); return lambda V, f, s, t: g(V, f, s, t) + np.c_[np.where((V[:, 1] // 130) % 2 == 0, 1, -1) * 60 * abs(s), 0 * V[:, 0]]
+    rig._hang = bad
+
+
+CELS = [(moved, ("place", "restack")), (grown, ("place", "restack")), (veiled, ("veil",)), (cut, ("cut",)), (hole, ("hole",)), (doubled, ("double",)), (spilled, ("spill",)), (one_eyed, ("pair",)), (lost, ("restack",))]
+RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (short_neck, ("bare",)), (floating_lid, ("lid",)), (stiff, ("physics",)), (torn, ("stretch", "fold"))]
+
+
+def _copy(run, d):
+    d = Path(d) / run.name; d.mkdir()
+    for f in ("cast.toml", "master.png", "face_box.json", "tile_face.png", "order.json"):
+        if (run / f).exists(): shutil.copy(run / f, d / f)
+    shutil.copytree(run / "cels", d / "cels"); return Cast(d)
+
+
+def _one(job):
+    run, kind, i = job; fn, want = (CELS if kind == "cel" else RIGS)[i]
+    with tempfile.TemporaryDirectory() as t:
+        c = _copy(Path(run), t); R = gates.Report(); f0 = json.loads((Path(run) / "face.json").read_text())
+        if kind == "cel":
+            fn(c)
+            try: f = face.measure(c)
+            except BaseException: f = None                                              # noqa: BLE001
+            gates.check_cels(c, R, f)
+        else: fn(); rig.build(c, f0, c.run / "model"); gates_model.check_model(c, f0, R)
+        return fn.__name__, want, [(r["gate"], r["part"]) for r in R.bad()]
+
+
+def run(cast, workers=5):
+    base = gates.Report(); f = face.measure(cast); C = gates.check_cels(cast, base, f); gates_model.check_model(cast, f, base, C); healthy = {(r["gate"], r["part"]) for r in base.bad()}; jobs = [(str(cast.run), "cel", i) for i in range(len(CELS))] + [(str(cast.run), "rig", i) for i in range(len(RIGS))]; out = []
+    with ProcessPoolExecutor(workers) as ex:
+        for name, want, bad in ex.map(_one, jobs):
+            new = [b for b in bad if b not in healthy]; hit = sorted({g for g, _ in new if g in want}); out.append(dict(fault=name, meant=list(want), caught_by=hit, also=sorted({g for g, _ in new} - set(want)), ok=bool(hit))); print(f"  {'caught' if hit else 'MISSED'}  {name:13} by {', '.join(hit) or '-':18} (meant: {', '.join(want)}; also: {', '.join(out[-1]['also']) or '-'})", flush=True)
+    n = sum(o["ok"] for o in out); (cast.run / "sabotage.json").write_text(json.dumps(dict(healthy_failures=sorted(healthy), faults=out), indent=1)); print(f"  {n}/{len(out)} faults caught; on the healthy character {len(healthy)} gates fail"); return n == len(out)
