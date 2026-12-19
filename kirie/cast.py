@@ -32,6 +32,7 @@ class Cast:
             if k not in order:
                 a = p.get("over") or p.get("under") or order[-1]
                 order.insert(order.index(a) + (1 if "under" not in p else 0), k)
+        self.first = list(order)                                                         # as the cast file has it, before the pictures were asked
         f = self.run / "order.json"                                                      # solved from the cels (gates.solve_order); a part added since keeps its place from the cast file
         if f.exists():
             o = json.loads(f.read_text())

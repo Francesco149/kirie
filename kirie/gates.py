@@ -85,12 +85,16 @@ def solve_order(cast):
     """which extra part lies over which: the order that gives the master back. Needs no opinion, only the cels. -> runs/<name>/order.json"""
     C = Cels(cast, 6); base = [k for k in cast.order if k in C.a]; free = [k for k in base if k not in STANDARD and not cast.parts[k].get("new")]
     if not free: return cast.order
+    for k in free:                                                                        # an order from an earlier run may still have it in front
+        if cast.parts[k].get("from") == "nobody" and "body" in C.order and k in cast.first and cast.first.index(k) < cast.first.index("body") < len(cast.first) and C.order.index(k) > C.order.index("body"): C.order.remove(k); C.order.insert(C.order.index("body"), k)
     D = lambda: np.minimum(np.abs(C.stack() - C.M).max(-1), 90); e0 = e = float(D().mean()); now = D()
     for _ in range(2):
         moved = False
         for k in free:
             keep = list(C.order); rest = [q for q in keep if q != k]; best = (3.0, None, None); n = max(int((C.a[k][..., 3] > 128).sum()), 1)      # it must match the master better by 3 levels over the part's own area
+            behind = cast.parts[k].get("from") == "nobody" and "body" in keep and k in cast.first and cast.first.index(k) < cast.first.index("body")      # what hangs behind the shoulders stays behind them, however well its edge fits theirs
             for i in range(len(rest) + 1):
+                if behind and i > rest.index("body"): break
                 if 0 < i < len(rest) and rest[i] in FEATURES and rest[i - 1] in FEATURES: continue      # nothing goes between the layers of an eye
                 C.order = rest[:i] + [k] + rest[i:]
                 if C.order == keep: continue
@@ -185,6 +189,9 @@ def check_cels(cast, R, f=None, only=None):
                     if C.inked and raw < .30: continue
                     i2 = nd.distance_transform_edt(~nd.binary_erosion(b, iterations=2), return_distances=False, return_indices=True); yy_, xx_ = i2[0][ys + bx[1], xs + bx[0]], i2[1][ys + bx[1], xs + bx[0]]; p = np.abs(C.a[q][yy_, xx_, :3].astype(int) - C.M[yy_, xx_]).max(-1)      # and the master really shows that other part there
                     if q not in src or np.median(p) < 45: worst.append((mil(n), bx, q))
+        if cast.parts[k].get("from") and not cast.parts[k].get("code") and "body" in src:      # what hangs behind the shoulders and follows their outline for long was cut along it, also when the painter closed the cut with ink
+            b = C.a["body"][..., 3] > 128; eb = b & ~nd.binary_erosion(b); way = lambda m: (lambda g: np.arctan2(nd.sobel(g, 0), nd.sobel(g, 1)))(nd.gaussian_filter(m.astype(np.float32), 3)); z = e & (nd.distance_transform_edt(~eb) <= 4) & nd.binary_dilation(b, iterations=4); z &= np.abs(np.sin(way(al > 128) - way(b))) < .30
+            worst += [(mil(n), bx, "body") for n, bx in runs(z) if mil(n) > LIM["cut_inked"]]
         worst = [w for w in sorted(worst, key=lambda w: -w[0]) if not (k == "body" and f and w[1][3] * C.f < f["head"]["chin"])]
         if cast.parts[k].get("code"): worst = []                                          # the inner back hair is meant to follow the outline of what lies on it, just inside
         R.add("cut", k, round(worst[0][0], 1) if worst else 0, LIM["cut_run"], not worst, [pct(w[1], (W, H)) for w in worst[:4]], view=cast.parts[k].get("from", ""),

@@ -4,6 +4,7 @@
  "veil": 0.02,
  "cut_run": 14,
  "raw_run": 14,
+ "cut_inked": 60,
  "double": 0.3,
  "hole": 0.6,
  "restack_blob": 1.5,
