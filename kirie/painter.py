@@ -59,7 +59,7 @@ def choose(role="paint", c=None):
     c = c or config(); P = c.get("painter", {}); n = c.get("master_painter" if role == "master" else "default_painter", "auto")
     if n and n != "auto": return n
     if role not in _auto:
-        order = c.get("prefer", {}).get(role, []); _auto[role] = next((x for x in order if x in P and usable(P[x])), None) or ("manual" if role == "paint" else choose("paint", c))
+        order = c.get("prefer", {}).get(role, []); _auto[role] = next((x for x in order if x in P and usable(P[x])), None) or (None if role == "paint" else choose("paint", c))
     return _auto[role]
 
 
@@ -83,6 +83,7 @@ class Painter:
     def __init__(self, name=None, run=None, role="paint"):
         c = config()
         self.name = name or choose(role, c)
+        if not self.name: raise SystemExit("painter: no image model is set up here. `kirie doctor` says what the user has to provide")      # (never waits for a picture nobody knows about)
         if self.name not in c.get("painter", {}): raise SystemExit(f"painter: no [painter.{self.name}] in kirie.toml or private/kirie.local.toml. There are: {', '.join(c.get('painter', {}))}")
         self.spec = c["painter"][self.name]
         self.run = pathlib.Path(run or ROOT / "runs/_loose")

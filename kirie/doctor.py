@@ -46,7 +46,7 @@ def look():
     c = painter.config(); P = c.get("painter", {}); can = [k for k, s in P.items() if s.get("kind") != "manual" and painter.usable(s)]
     for role, why in (("paint", "the parts"), ("master", "the first drawing")):
         k = painter.choose(role, c); s = P.get(k, {}); good = k in can; add(f"painter, {why}", "ok" if good else "missing", f"{k}: {s.get('model', s.get('kind', '?'))}" if good else "none", "" if good else "see below")
-    if can and painter.choose("paint", c) in can and P[painter.choose("paint", c)].get("model", "").split("/")[-1].startswith("gpt"): R[-2].update(state="weak", do="GPT Image moves lines a little. It draws fine masters, but parts that do not lie on each other cost repaints: add a key for Nano Banana 3")
+    if painter.choose("paint", c) in can and P[painter.choose("paint", c)].get("model", "").split("/")[-1].startswith("gpt"): R[-2].update(state="weak", do="GPT Image moves lines a little. It draws fine masters, but parts that do not lie on each other cost repaints: add a key for Nano Banana 3")
     r = c.get("reviewer", {}).get("cmd"); add("second pair of eyes", "ok" if r else "weak", r[0].split("/")[-1] if r else "none", "" if r else "optional: a second model that looks at the result (docs/ADAPT.md), or look at the sheets yourself")
     return R, can
 
