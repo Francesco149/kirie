@@ -90,5 +90,7 @@ def run(cast, rounds=3, painter=None):
             else: j = json.loads((cast.cels / f"{k}.json").read_text()); j["take"] = take[k]; (cast.cels / f"{k}.json").write_text(json.dumps(j))
         R = _trim(cast, look(cast), tries)
     for k in dict.fromkeys(r["part"] for r in R.bad() if r["gate"] == "double" and r["part"] in cast.parts and not cast.parts[r["part"]].get("code")):
-        shutil.copy(cast.cels / f"{k}.png", tries / f"{k}.copies.png"); t = cels.uncopy(cast, k, [q for q in cast.order[cast.order.index(k) + 1:] if not cast.parts[q].get("tile") and not cast.parts[q].get("derived")]); log.append(dict(part=k, kept="copies taken out")); print(f"  {k}: copies of what lies on it taken out in code ({100 * t:.1f}% of it)"); R = look(cast)
+        shutil.copy(cast.cels / f"{k}.png", tries / f"{k}.copies.png"); t = cels.uncopy(cast, k, [q for q in cast.order[cast.order.index(k) + 1:] if not cast.parts[q].get("tile") and not cast.parts[q].get("derived")]); was = badness(R, k); Q = look(cast); ok = badness(Q, k) < was - .5; log.append(dict(part=k, kept="copies taken out" if ok else "old")); print(f"  {k}: copies of what lies on it taken out in code ({100 * t:.1f}% of it){'' if ok else ', no better: put back'}")
+        if ok: R = Q
+        else: shutil.copy(tries / f"{k}.copies.png", cast.cels / f"{k}.png"); R = look(cast)
     f = cast.run / "fix.json"; f.write_text(json.dumps(dict(failures_before=n0, failures_after=len(R.bad()), log=log), indent=1)); gates.show(R, "cels: "); return R

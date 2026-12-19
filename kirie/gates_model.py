@@ -60,7 +60,7 @@ def check_model(cast, f, R, C=None, width=640):
                 if n:
                     s = nd.sum(z, lab, range(1, n + 1)); i = int(np.argmax(s)); v = float(s[i]) * mil / 2.4                  # the marks are about two pixels wide
                     if v > bare.get(q, (0,))[0]: o = nd.find_objects(lab)[i]; bare[q] = (v, k, (o[1].start, o[0].start, o[1].stop, o[0].stop))
-            if k and see.max() > .05 and not id.startswith(("Mouth", "Line", "Lip", "Teeth", "Tongue", "Hair Shadow", "Cheek")):
+            if k and see.max() > .05 and not id.startswith(("Mouth", "Line", "Lip", "Teeth", "Tongue", "HairShadow", "Cheek")):
                 s1, s2, ok = strain(S.points(0, id), S.points(k, id), S.T[d]); ix = np.full((h, width), -1, np.int64); _index(ix, S.points(k, id) * fr, S.T[d], width, h); z = (ix >= 0) & (see > .3); t = ix[z]
                 if len(t):
                     fl = np.zeros((h, width), bool); fl[z] = s2[t] < 0; v = 1e4 * fl.sum() / (width * h)

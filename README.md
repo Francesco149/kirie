@@ -1,0 +1,77 @@
+# kirie
+
+**One picture of a character in, a clean rigged upper body out**: a Live2D-compatible `.moc3` for VTube Studio and other Cubism-based
+programs, the editable project, a layered PSD, and a page in which your camera moves it.
+
+![From one picture to a moving model](examples/strip.jpg)
+
+The trick is not a better image model. It is never cutting the picture apart, measuring everything that can be measured, and sending
+what is wrong back to the painter with an address: *"the ponytail, between 56% and 80% of the width and 43% and 62% of the height, ends
+in a clean cut where the jacket was; it goes on by another 8 to 15%"*. An agent runs the whole thing; you look twice.
+
+## What you get
+
+- head turns in nine directions with real depth, tilt, body sway, breathing
+- eyes that shut properly, smile, wink, look around; brows with height, angle and form
+- a mouth drawn in the character's own line, from two numbers (how open, which form), with teeth and tongue
+- hair, ponytails, braids, earrings, ribbons and drawstrings that swing by physics
+- seven expressions, and the standard parameter names, so face tracking maps itself
+
+## Start
+
+You need Python 3.11+, [uv](https://docs.astral.sh/uv/), Node 20+, and an image model that edits pictures (Gemini, OpenAI, Higgsfield, or
+anything you can call from a shell: [docs/ADAPT.md](docs/ADAPT.md)).
+
+```sh
+git clone <this repo> && cd kirie
+uv venv && uv pip install -e .
+.venv/bin/kirie setup                       # fetches and builds the rig backend, once
+mkdir -p private && $EDITOR private/kirie.local.toml     # which painter: docs/ADAPT.md
+```
+
+Then give your agent [AGENTS.md](AGENTS.md) and a picture: *"Make a model of this character with kirie."* Or do it by hand:
+
+```sh
+kirie new ana ana.png        # draws her twice from the front; pick the one that is still her
+kirie master ana 0
+$EDITOR runs/ana/cast.toml   # what is special about her: a ponytail, a hat, earrings (docs/CAST.md)
+kirie paint ana && kirie fix ana && kirie rig ana && kirie check ana
+kirie sheet ana && kirie view ana
+```
+
+Using the model in VTube Studio: [docs/VTS.md](docs/VTS.md).
+
+## How it works
+
+1. **One master.** The reference, in whatever pose, is redrawn once from the front. Everything is measured against that picture.
+2. **Each part is painted whole** by the image model, with real transparency and its hidden side. No pixel is ever cut out of the master.
+3. **Gates** lay the parts back on each other, compare them with the master, look for cuts, holes, doubles and missing pieces, and write tickets.
+4. **A loop** repaints only what failed, judges every new picture alone, and stops when a repaint no longer helps.
+5. **One pose function** says where every point goes; the model is that function, sampled.
+6. **More gates** load the exported file and look for tearing, bare edges and bad blinks in 25 poses.
+7. **A reviewer who has not seen the work** looks at the result.
+
+Why each step is like that, and what did not work: [docs/METHOD.md](docs/METHOD.md). The gates: [docs/GATES.md](docs/GATES.md). The defects they
+come from: [docs/DEFECTS.md](docs/DEFECTS.md).
+
+## Proof
+
+<!-- PROOF -->
+
+## Limits
+
+- Upper body only. Arms and hands are part of the body and do not move by themselves.
+- Head turns are made for about 20 degrees to each side. It is a drawing that turns, not a 3D model.
+- The torso sways and leans more than it really turns.
+- It was tuned on inked, cel-shaded characters. Soft painterly styles without outlines weaken the gates that look for ink.
+- A thing the character file does not name stays painted on whatever it lies on, and does not move by itself.
+- The painter is not deterministic. Two runs give two models, and now and then one part needs another round.
+
+## Credits and licences
+
+The code is MIT. The rig is written by [Mochi Maker](https://github.com/waifucave/Mochi-Maker) (MIT), fetched by `kirie setup`, not bundled.
+The viewer's face tracking is MediaPipe (Apache 2.0), loaded by the page. `rig/core-check.mjs` loads Live2D's own Cubism Core from their server under
+their licence; nothing of it is in this repository. Live2D and Cubism are trademarks of Live2D Inc.; this project has no connection with them.
+
+The characters in `examples/` were made for this repository and are MIT as well. Yours belong to whoever made them: use pictures you made, commissioned
+or may use.
