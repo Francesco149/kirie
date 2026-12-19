@@ -1,0 +1,11 @@
+CANVAS LOCK. The attached picture is the finished master drawing. Return the same canvas: same size, same framing, same scale, every line of the kept part at exactly the same pixel position as in the attached picture. Do not move, rescale, recentre, crop or restyle anything.
+
+Return ONE separated animation cel that holds only this part:
+{part}
+
+THE PART IS COMPLETE. Where other things cover it in the master, they are taken away and the part itself goes on underneath, drawn in full with the same line work, colours and shading, as if it had been drawn first and the others laid over it. {hidden}
+
+NOTHING ELSE is in the picture: {without}. No trace of their outlines, colours or cast shadows stays on the part.
+
+The outline of the part is closed and clean, with the same ink as in the master. The inside is fully opaque. Everything outside the part is fully transparent: no background colour, no glow, no shadow, no stray specks, no checkerboard, no text.
+{notes}

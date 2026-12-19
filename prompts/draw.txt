@@ -1,0 +1,13 @@
+CANVAS LOCK. The attached picture is the finished master drawing. Return the same canvas: same size, same framing, same scale.
+
+Draw ONE new animation cel for this character that holds only this:
+{part}
+
+{hidden}
+
+Same artist, same ink colour, same line weight and the same way of drawing lashes and details as in the master.
+
+NOTHING ELSE is in the picture: {without}.
+
+Everything outside the part is fully transparent: no background colour, no glow, no shadow, no stray specks, no checkerboard, no text.
+{notes}

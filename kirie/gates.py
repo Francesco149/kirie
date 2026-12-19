@@ -1,0 +1,212 @@
+"""The gates. Each one looks for one kind of fault that people actually reported on rigged drawings (docs/DEFECTS.md), says
+where it is, and, when a new picture can cure it, writes the ticket for the painter. `kirie check` runs them all.
+
+Two rules: a gate measures the thing itself (the cel, the exported model), never the plan for it; and a gate that has not been
+seen to fail on a broken example (kirie sabotage) proves nothing."""
+import json
+import cv2
+import numpy as np
+from PIL import Image
+from scipy import ndimage as nd
+from .cast import FEATURES, ORDER as STANDARD, ROOT
+from .cels import drift, rgba
+from .face import load
+
+LIM = json.loads((ROOT / "kirie/gates.json").read_text())
+WORDS = dict(hair_back="the back hair", hair_front="the front hair", body="the body and clothes", head="the head", tail="the ponytail", braid="the braid")
+
+
+def name(cast, k): return WORDS.get(k) or cast.parts[k]["part"].split(":")[0].lower()
+
+
+class Report:
+    def __init__(self): self.rows = []
+    def add(self, gate, part, value, limit, ok, where=(), ticket="", view="", note=""):
+        self.rows.append(dict(gate=gate, part=part, value=value, limit=limit, ok=bool(ok), where=[[round(float(v), 1) for v in w] for w in where], ticket=ticket, view=view, note=note))
+    def bad(self): return [r for r in self.rows if not r["ok"]]
+
+
+def pct(box, size):
+    """x0, y0, x1, y1 in pixels -> percent of the picture"""
+    return [100 * box[0] / size[0], 100 * box[1] / size[1], 100 * box[2] / size[0], 100 * box[3] / size[1]]
+
+
+def say(p): return f"between {p[0]:.0f}% and {p[2]:.0f}% of the width and between {p[1]:.0f}% and {p[3]:.0f}% of the height"
+
+
+def half(a, f): return cv2.resize(a, (a.shape[1] // f, a.shape[0] // f), interpolation=cv2.INTER_AREA)
+
+
+class Cels:
+    """all cels at a third of their size, in master coordinates"""
+    def __init__(self, cast, f=3):
+        self.cast, self.f = cast, f; self.M = half(np.asarray(Image.open(cast.master).convert("RGB")), f); self.H, self.W = self.M.shape[:2]; self.a = {}
+        fb = cast.run / "face_box.json"; b = json.loads(fb.read_text()) if fb.exists() else None
+        for k in cast.order:
+            p = cast.cels / f"{k}.png"
+            if not p.exists(): continue
+            a = rgba(p)
+            if cast.parts[k].get("tile"):
+                x0, y0, x1, y1 = [v // f for v in b]; c = np.zeros((self.H, self.W, 4), np.uint8); q = premul_resize(a, (x1 - x0, y1 - y0)); X0, Y0, X1, Y1 = max(x0, 0), max(y0, 0), min(x1, self.W), min(y1, self.H); c[Y0:Y1, X0:X1] = q[Y0 - y0:Y1 - y0, X0 - x0:X1 - x0]; a = c
+            else: a = premul_resize(a, (self.W, self.H))
+            self.a[k] = a
+        self.bg = np.median(self.M[:20].reshape(-1, 3), 0); e = np.abs(self.M.astype(int) - self.bg).max(-1) < 10; lab, _ = nd.label(e); t = np.unique(np.r_[lab[0], lab[:, 0], lab[:, -1]]); self.empty = np.isin(lab, t[t > 0])      # the background proper: what hangs together with the picture's edge (a white shirt is not background)
+        self.shade = None
+        if cast.opt("hair_shadow", .5) and "hair_front" in self.a and "head" in self.a:                  # the fringe's shadow on the skin, which the rig adds
+            al = self.a["hair_front"][..., 3] / 255.; hd = self.a["head"][..., 3] > 128; w = np.ptp(np.flatnonzero(hd.any(0))) / 2 if hd.any() else 0; self.shade = nd.shift(al, (.050 * w, .010 * w), order=1) * cast.opt("hair_shadow", .5)
+        self.order = [k for k in cast.order if k in self.a and not cast.parts[k].get("new")]
+
+    def above(self, k, th=128):
+        z = np.zeros((self.H, self.W), bool)
+        for q in self.order[self.order.index(k) + 1:]:
+            if q not in FEATURES: z |= self.a[q][..., 3] > th
+        return z
+
+    def stack(self, skip=()):
+        c = np.empty((self.H, self.W, 3), np.float32); c[:] = self.bg
+        for k in self.order:
+            if k in skip: continue
+            a = self.a[k].astype(np.float32); al = a[..., 3:] / 255
+            if k == "iris" and "eye_white" in self.a: al = al * (self.a["eye_white"][..., 3:] / 255)
+            c = a[..., :3] * al + c * (1 - al)
+            if k == "head" and self.shade is not None: h = (self.shade * (self.a["head"][..., 3] / 255.))[..., None]; c = c * (1 - h) + np.array([.80, .62, .60]) * np.median(a[a[..., 3] > 250][:, :3], 0) * h
+        return c
+
+    def outline(self, k, r=4):
+        """-> edge pixels of a cel, and whether each carries ink: darker within r pixels than the paint further in"""
+        a = self.a[k]; al = a[..., 3] > 128; e = al & ~nd.binary_erosion(al); e[[0, -1]] = False; e[:, [0, -1]] = False; e[-3:] = False; g = a[..., :3].astype(np.float32) @ [.3, .59, .11]; big = np.where(al, g, 255.); lo = nd.minimum_filter(big, 2 * r + 1); w = al.astype(np.float32); n = 12 * r + 1; mean = nd.uniform_filter(g * w, n) / np.maximum(nd.uniform_filter(w, n), 1e-4)
+        return e, lo < mean - np.maximum(14, .16 * mean)
+
+
+def solve_order(cast):
+    """which extra part lies over which: the order that gives the master back. Needs no opinion, only the cels. -> runs/<name>/order.json"""
+    C = Cels(cast, 6); base = [k for k in cast.order if k in C.a]; free = [k for k in base if k not in STANDARD and not cast.parts[k].get("new")]
+    if not free: return cast.order
+    D = lambda: np.minimum(np.abs(C.stack() - C.M).max(-1), 90); e0 = e = float(D().mean()); now = D()
+    for _ in range(2):
+        moved = False
+        for k in free:
+            keep = list(C.order); rest = [q for q in keep if q != k]; best = (3.0, None, None); n = max(int((C.a[k][..., 3] > 128).sum()), 1)      # it must match the master better by 3 levels over the part's own area
+            for i in range(len(rest) + 1):
+                if 0 < i < len(rest) and rest[i] in FEATURES and rest[i - 1] in FEATURES: continue      # nothing goes between the layers of an eye
+                C.order = rest[:i] + [k] + rest[i:]
+                if C.order == keep: continue
+                v = D(); g = float((now - v).sum() / n)
+                if g > best[0] + .3: best = (g, i, v)
+            C.order = keep
+            if best[1] is not None: C.order = rest[:best[1]] + [k] + rest[best[1]:]; now = best[2]; moved = True
+        if not moved: break
+    e = float(now.mean())
+    full = list(C.order)
+    for k in cast.order:                                                                  # the closed lash is not in the stack: it goes with the open one
+        if k not in full: full.insert(full.index("lash_up") + 1 if cast.parts[k].get("new") and "lash_up" in full else len(full), k)
+    if full != cast.order: print(f"  order: {' < '.join(k for k in full if k not in FEATURES)}  ({e0:.2f} -> {e:.2f} off the master)")
+    full = interleave(cast, full); (cast.run / "order.json").write_text(json.dumps(full)); cast.order = full; return full
+
+
+def interleave(cast, order):
+    """A horn that grows out between the locks lies over the hair and under some of it: no order can say that. Where the lower
+    cel looks like the master and the one on top of it does not, the lower one belongs in front: those pieces of it are lifted
+    into a cel of their own (<part>_over) that lies on top and moves with the part it came from."""
+    for k in [k for k in order if k.endswith("_over")]: order.remove(k); (cast.cels / f"{k}.png").unlink(missing_ok=True); cast.parts.pop(k, None)
+    cast.order = order; C = Cels(cast); out = list(order); d = {k: np.abs(C.a[k][..., :3].astype(int) - C.M).max(-1) for k in C.order}
+    for q in [q for q in C.order if q in ("hair_front", "body", "hair_long")]:
+        lift = np.zeros((C.H, C.W), bool); top = None
+        for k in C.order[C.order.index(q) + 1:]:
+            if k in FEATURES or k in STANDARD or cast.parts[k].get("tile") or cast.parts[k].get("derived"): continue
+            clear = ~C.above(k); both = (C.a[k][..., 3] > 128) & (C.a[q][..., 3] > 200) & clear; e = {i: nd.uniform_filter(np.minimum(d[i], 90).astype(np.float32) * both, 7) / np.maximum(nd.uniform_filter(both.astype(np.float32), 7), .05) for i in (q, k)}; z = both & (e[q] + 7 < e[k]) & (e[q] < 30)      # which of the two looks like the master round here
+            z = nd.binary_closing(nd.binary_opening(z, iterations=2), iterations=4) & (C.a[q][..., 3] > 128) & ~(both & (e[k] + 7 < e[q])); lab, n = nd.label(z)
+            if n: z &= np.isin(lab, 1 + np.flatnonzero(1e4 * nd.sum(z, lab, range(1, n + 1)) / z.size > .6))
+            if z.any(): lift |= nd.binary_dilation(z, iterations=5) & ~((C.a[k][..., 3] > 128) & (d[k] < 30) & ~z) & (C.a[q][..., 3] > 0); top = k
+        if top is None: continue
+        a = rgba(cast.cels / f"{q}.png").copy(); m = cv2.resize(nd.gaussian_filter(lift.astype(np.float32), .8), (a.shape[1], a.shape[0]), interpolation=cv2.INTER_CUBIC); a[..., 3] = (a[..., 3] * np.clip((m - .5) * 6 + .5, 0, 1)).astype(np.uint8); a[a[..., 3] == 0] = 0; id = f"{q}_over"
+        Image.fromarray(a, "RGBA").save(cast.cels / f"{id}.png"); cast.parts[id] = dict(derived=q, part=f"{q} in front of {top}", hidden="", without="")
+        if id in out: out.remove(id)
+        out.insert(out.index(top) + 1, id); print(f"  {q} comes out in front of {top} in places: {id}")
+    return out
+
+def premul_resize(a, size):
+    p = a.astype(np.float32); p[..., :3] *= p[..., 3:] / 255; p = cv2.resize(p, size, interpolation=cv2.INTER_AREA); al = p[..., 3:]; return np.dstack([np.where(al > .5, p[..., :3] * 255 / np.maximum(al, .5), 0), al]).round().clip(0, 255).astype(np.uint8)
+
+
+def runs(mask, gap=3):
+    """thin marks -> [(length in pixels, box)], longest first"""
+    if not mask.any(): return []
+    lab, n = nd.label(nd.binary_dilation(mask, iterations=gap)); out = []
+    for i, s in enumerate(nd.find_objects(lab)):
+        z = mask[s] & (lab[s] == i + 1); out.append((int(z.sum()), (s[1].start, s[0].start, s[1].stop, s[0].stop)))
+    return sorted(out, reverse=True)
+
+
+def check_cels(cast, R, f=None):
+    C = Cels(cast); W, H = C.W, C.H; mil = lambda px: 1000 * px / W; area = lambda n: 1e4 * n / (W * H)                # permille of the width; hundredths of a percent of the canvas
+    inked = [(lambda e, i, s: (int((s & i).sum()), int(s.sum())))(*C.outline(k), C.outline(k)[0] & ~nd.binary_dilation(C.above(k), iterations=3)) for k in C.order if k not in FEATURES and not cast.parts[k].get("derived")]; q_ = np.sum(inked, 0) if inked else (0, 1); R.ink = C.ink = float(q_[0] / max(q_[1], 1)); C.inked = C.ink > .5
+    for k in C.order:
+        if cast.parts[k].get("derived"): continue
+        a = C.a[k]; al = a[..., 3]; nm = name(cast, k); shown = (al > 128) & ~C.above(k); vis = shown.sum() / max((al > 128).sum(), 1); j = json.loads((cast.cels / f"{k}.json").read_text()).get("place", {}) if (cast.cels / f"{k}.json").exists() else {}
+        # place: the cel sits on the master, all of it
+        if vis > .08 and k not in FEATURES:
+            d = j.get("drift"); ok = d is not None and d <= LIM["place_px"] and j.get("regions", 0) >= 2
+            R.add("place", k, d, LIM["place_px"], ok, ticket=f"{nm.capitalize()} came back at another size or place than in the master. Trace it: every line that is visible in the master lies on exactly the same pixel, at exactly the same size.")
+        # veil: paint is opaque
+        inner = nd.binary_erosion(al > 40, iterations=3); v = float((inner & (al < 235)).sum() / max(inner.sum(), 1)); R.add("veil", k, round(v, 3), LIM["veil"], v <= LIM["veil"] or k in ("glasses",), ticket=f"{nm.capitalize()} came back partly see-through. Its inside is fully opaque paint.")
+        if k in FEATURES or k == "glasses": continue
+        # cut: an edge of this cel that runs along the outline of something lying on it. Only what covered it ends there, not the thing itself.
+        e, ink = C.outline(k); under = np.zeros_like(e); src = C.order[C.order.index(k) + 1:]
+        worst = []
+        for q in [q for q in C.order if q != k]:                                           # also what lies below: hair that really belongs behind the neck ends at the neck
+            if q in FEATURES or cast.parts[q].get("derived") or (q not in src and k != "hair_front"): continue
+            b = C.a[q][..., 3] > 128; eb = b & ~nd.binary_erosion(b); near = nd.distance_transform_edt(~eb) <= 2.2; z = e & near & (nd.binary_dilation(b, iterations=2) if q in src else ~C.above(k))
+            def way(m): g = nd.gaussian_filter(m.astype(np.float32), 3); return np.arctan2(nd.sobel(g, 0), nd.sobel(g, 1))
+            t = np.abs(np.sin(way(al > 128) - way(b))); z &= t < .30; z &= ~ink if C.inked else True                                   # the two outlines run the same way, and no ink closes the cel there (in a drawing that has ink)
+            for n, bx in runs(z):
+                if mil(n) > LIM["cut_run"]:
+                    ys, xs = np.nonzero(z[bx[1]:bx[3], bx[0]:bx[2]]); p = np.abs(C.a[q][ys + bx[1], xs + bx[0], :3].astype(int) - C.M[ys + bx[1], xs + bx[0]]).max(-1)
+                    if q not in src or np.median(p) < 45: worst.append((mil(n), bx, q))
+        worst = [w for w in sorted(worst, key=lambda w: -w[0]) if not (k == "body" and f and w[1][3] * C.f < f["head"]["chin"])]
+        R.add("cut", k, round(worst[0][0], 1) if worst else 0, LIM["cut_run"], not worst, [pct(w[1], (W, H)) for w in worst[:4]], view=cast.parts[k].get("from", ""),
+              ticket=" ".join(f"{nm.capitalize()} holds something, {say(pct(_grow(w[1], W, H), (W, H)))}, that ends in a straight cut along {name(cast, w[2])}: it lies BEHIND {name(cast, w[2])} in the master and belongs to another cel. Take that piece away." if w[2] not in src else f"{nm.capitalize()}, {say(pct(_grow(w[1], W, H), (W, H)))}, ends in an unnatural clean cut along the line where {name(cast, w[2])} was, as if sliced with a knife. It does not end there: what stops at that line grows on in the same direction by another 8 to 15% of the canvas height, separates and narrows to its own natural, pointed, outlined ends. The cut line is gone." for w in worst[:2]))
+        # double: strokes that belong to a cel lying on it. At rest nothing shows; the moment she moves there are two.
+        grad = lambda i: np.hypot(nd.sobel(i, 0), nd.sobel(i, 1)); lum = lambda i: i[..., :3].astype(np.float32) @ [.3, .59, .11]; line = (grad(lum(a)) > 90) & nd.binary_erosion(al > 200, iterations=3)
+        for q in src:
+            if q in FEATURES or cast.parts[q].get("derived"): continue
+            z = line & (C.a[q][..., 3] > 250); n = int(z.sum())
+            if n < 400: continue
+            eq = z & (np.abs(a[..., :3].astype(int) - C.a[q][..., :3]).max(-1) < 26) & (grad(lum(C.a[q])) > 55); same = float(eq.sum() / n)
+            if same > LIM["double"]:
+                sp = runs(nd.binary_opening(nd.uniform_filter(eq.astype(np.float32), 9) > .15), 8)[:2]; w = [pct(x[1], (W, H)) for x in sp] or [pct(_box(eq), (W, H))]
+                R.add("double", k, round(same, 2), LIM["double"], False, w, ticket=f"The cel still holds a copy of {name(cast, q)}, which is another cel: the strands {' and '.join(say(x) for x in w)}. Take those strands away completely; underneath lies only {nm}, in its own quieter tone.")
+        # hole: a gap in this cel exactly where something lay on it
+        if vis > 0:                                                                  # spill: paint where the master shows empty background
+            z = nd.binary_opening((al > 128) & C.empty & ~C.above(k, 60), iterations=2); v = area(z.sum()); R.add("spill", k, round(v, 2), LIM["spill"], v <= LIM["spill"], [pct(_box(z), (W, H))] if v > LIM["spill"] else [], ticket=f"{nm.capitalize()} reaches out where the master shows only empty background, " + (say(pct(_box(z), (W, H))) if z.any() else "") + ". It is smaller than that: it stays inside the outline the character has in the master.")
+        if not cast.parts[k].get("solid"): continue
+        en = nd.binary_fill_holes(al > 128) & ~(al > 128) & C.above(k); lab, n = nd.label(en); big = [(area(s), o) for s, o in zip(nd.sum(en, lab, range(1, n + 1)), nd.find_objects(lab))] if n else []; big = [b for b in big if b[0] > LIM["hole"]]
+        R.add("hole", k, round(max([b[0] for b in big], default=0), 2), LIM["hole"], not big, [pct((o[1].start, o[0].start, o[1].stop, o[0].stop), (W, H)) for _, o in big[:4]], ticket=f"{nm.capitalize()} has a hole " + (say(pct((big[0][1][1].start, big[0][1][0].start, big[0][1][1].stop, big[0][1][0].stop), (W, H))) if big else "") + " where something lay on it. It is one closed surface: the hole is filled with its own material.")
+    # restack: the cels laid on each other are the master again
+    D = np.abs(C.stack() - C.M).max(-1); D = np.where(nd.minimum_filter(D, 5) > 0, D, 0); z = nd.binary_opening(nd.uniform_filter(D, 3) > 46, iterations=1); m = f and f.get("mouth")
+    if m: L = np.array(m["line"]) / C.f; z[int(L[:, 1].min() - 12):int(L[:, 1].max() + 14), int(L[:, 0].min() - 8):int(L[:, 0].max() + 8)] = False      # the mouth is drawn by the rig
+    lab, n = nd.label(nd.binary_dilation(z, iterations=2)); bl = sorted(((area(a_), o) for a_, o in zip(nd.sum(z, lab, range(1, n + 1)), nd.find_objects(lab))), key=lambda b: -b[0]) if n else []; tot = sum(b[0] for b in bl); w = [b for b in bl if b[0] > LIM["restack_blob"]]
+    R.add("restack", "all", round(tot, 2), LIM["restack_total"], tot <= LIM["restack_total"] and not w, [pct((o[1].start, o[0].start, o[1].stop, o[0].stop), (W, H)) for _, o in (w or bl)[:6]], note="something of the master is in no cel there, or a cel shows it differently")
+    Image.fromarray(np.hstack([C.M, C.stack().clip(0, 255).astype(np.uint8), np.repeat((D * 2).clip(0, 255).astype(np.uint8)[..., None], 3, 2)])).resize((int(W * 3 * 900 / H), 900)).save(cast.run / "restack.jpg", quality=90)
+    # pair: both sides of the face are there and of a size
+    if f:
+        from .face import sides
+        for k in FEATURES:
+            if k not in cast.parts or not (cast.cels / f"{k}.png").exists(): continue
+            a, box = load(cast, k); S = {s: v.sum() for s, v in sides(a, box, f["head"]["cx"]).items()}; q = min(S.values()) / max(max(S.values()), 1); R.add("pair", k, round(float(q), 2), LIM["pair"], q >= LIM["pair"], ticket=f"{nm_(cast, k)} must be there for both eyes, each complete, at the same size and place as in the master.")
+    return C
+
+
+def nm_(cast, k): return cast.parts[k]["part"].split(":")[0]
+
+
+def _grow(b, W, H): d = .02 * W; return max(b[0] - d, 0), max(b[1] - d, 0), min(b[2] + d, W), min(b[3] + d, H)
+
+
+def _box(z): ys, xs = np.nonzero(z); return xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
+
+
+def show(R, stage=""):
+    for r in R.rows:
+        if not r["ok"]: print(f"  FAIL {r['gate']:8} {r['part']:11} {r['value']} (limit {r['limit']}) {'at ' + str(r['where'][:3]) if r['where'] else ''} {r['note']}")
+    ok = sum(r["ok"] for r in R.rows); print(f"  {stage}{ok}/{len(R.rows)} gates passed")

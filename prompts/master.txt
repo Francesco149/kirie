@@ -1,0 +1,14 @@
+Redraw the character in the attached picture as the master drawing for a rigged 2D puppet. Same person, same design, same drawing style; only the pose and framing change.
+
+FRAMING: portrait canvas. Upper body from the top of the hair down to the waist. The figure is centred. Leave about 8% empty space above the highest point of hair or headwear, and empty space on both sides so that no hair, ear, horn, shoulder or sleeve touches the left or right edge. The figure is cut off only by the bottom edge, straight across the waist. The head (chin to crown) is about 38% of the canvas height.
+
+POSE: seen exactly from the front, orthographic, no perspective. Head upright and not tilted, nose and chin on the vertical centre line, shoulders level and relaxed. Both arms hang straight down at the sides and leave the picture at the bottom edge; no hands, no held objects, nothing in front of the body or face.
+
+FACE: both eyes open, looking straight at the viewer, iris fully drawn. Keep the character's own eye shape, lid height, lashes, brows and attitude. Mouth closed in the character's natural resting expression, drawn as a single clean line. Fringe in its own style, but the eyes are not covered by hair.
+
+KEEP: hairstyle, hair colours, eye colour, skin tone, marks, jewellery, headwear, glasses, clothes and their details, exactly as designed, on the same side of the body as in the picture. Asymmetric things stay asymmetric.
+
+STYLE: match the line work and colouring of the attached picture. Clean closed outlines, flat cel colours with hard-edged shadows, even front lighting. No cast shadow on the background, no glow, no texture, no gradient background.
+
+BACKGROUND: one flat even colour, {bg}, with nothing else in it. No text, no border.
+{notes}

@@ -1,0 +1,119 @@
+"""Gates on the exported model: its own points, in the poses that break models (see gates.py for the rules)."""
+import itertools, json
+import numpy as np
+from numba import njit
+from PIL import Image
+from scipy import ndimage as nd
+from .gates import LIM, Cels, name, pct, say
+from .look import Shot, _tri, sheet
+
+A = "ParamAngle"; B = "ParamBodyAngle"
+
+
+def poses(params):
+    P = [{}]
+    P += [{A + "X": x, A + "Y": y} for x, y in itertools.product((-30, 0, 30), repeat=2) if x or y] + [{A + "Z": z, A + "X": x} for z, x in ((-30, 0), (30, 0), (30, 30), (-30, -30), (30, -30), (-30, 30))]
+    P += [{B + "X": 10, A + "X": 30}, {B + "X": -10, A + "X": -30}, {B + "Z": 10, A + "Z": 30}, {B + "Z": -10, A + "Z": -30, A + "Y": 30}, {B + "Y": 10, "ParamBreath": 1, A + "Y": 30}, {B + "Y": -10, A + "Y": -30}]
+    sw = [p for p in params if p.startswith(("ParamHair", "ParamSwing", "ParamBust"))]; P += [{p: 1 for p in sw}, {p: -1 for p in sw}, {**{p: 1 for p in sw}, A + "X": 30, A + "Z": -30}, {**{p: -1 for p in sw}, A + "X": -30, A + "Z": 30}]; return P
+
+
+@njit(cache=True)
+def _index(buf, P, T, w, h):
+    for k in range(T.shape[0]):
+        a, b, c = T[k, 0], T[k, 1], T[k, 2]; ax, ay, bx, by, cx, cy = P[a, 0], P[a, 1], P[b, 0], P[b, 1], P[c, 0], P[c, 1]; D = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+        if abs(D) < 1e-9: continue
+        x0, x1 = max(int(np.floor(min(ax, bx, cx) - .5)), 0), min(int(np.ceil(max(ax, bx, cx) + .5)), w); y0, y1 = max(int(np.floor(min(ay, by, cy) - .5)), 0), min(int(np.ceil(max(ay, by, cy) + .5)), h)
+        for y in range(y0, y1):
+            for x in range(x0, x1):
+                px, py = x + .5, y + .5; v = ((px - ax) * (cy - ay) - (cx - ax) * (py - ay)) / D; q = ((bx - ax) * (py - ay) - (px - ax) * (by - ay)) / D
+                if v >= -1e-6 and q >= -1e-6 and v + q <= 1 + 1e-6: buf[y, x] = k
+
+
+def strain(P0, P1, T):
+    """per triangle: the largest and smallest stretch, negative when it is turned over"""
+    e0 = np.stack([P0[T[:, 1]] - P0[T[:, 0]], P0[T[:, 2]] - P0[T[:, 0]]], -1); e1 = np.stack([P1[T[:, 1]] - P1[T[:, 0]], P1[T[:, 2]] - P1[T[:, 0]]], -1); d = np.linalg.det(e0); ok = np.abs(d) > 1e-6; J = np.zeros_like(e0); J[ok] = e1[ok] @ np.linalg.inv(e0[ok]); s = np.linalg.svd(J, compute_uv=False); det = np.linalg.det(J); return s[:, 0], s[:, 1] * np.sign(det + (det == 0)), ok
+
+
+def track(S, k, part, pts):
+    """where points of the resting drawing are in pose k, carried by the mesh of that part"""
+    P0, P1, T = S.points(0, part), S.points(k, part), S.T[S.ids.index(part)]; out = []
+    for p in np.atleast_2d(pts):
+        a, b, c = P0[T[:, 0]], P0[T[:, 1]], P0[T[:, 2]]; D = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1]); D = np.where(np.abs(D) < 1e-9, 1e-9, D); v = ((p[0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (p[1] - a[:, 1])) / D; q = ((b[:, 0] - a[:, 0]) * (p[1] - a[:, 1]) - (p[0] - a[:, 0]) * (b[:, 1] - a[:, 1])) / D; i = np.argmax(np.minimum(np.minimum(v, q), 1 - v - q)); t = T[i]; out.append(P1[t[0]] * (1 - v[i] - q[i]) + P1[t[1]] * v[i] + P1[t[2]] * q[i])
+    return np.array(out)
+
+
+def check_model(cast, f, R, C=None, width=640):
+    m3 = next((cast.run / "model/export").glob("*.model3.json")); parts = json.loads((cast.run / "model/parts.json").read_text())["cels"]; S = Shot(m3, [{}]); ids = S.ids; PS = poses([p["id"] for p in S.j["params"]]); S = Shot(m3, PS); C = C or Cels(cast); W, H = S.W, S.H; fr = width / W; h = int(round(H * fr)); mil = 1000 / width; bare, folds, st = {}, {}, {}
+    # edges a cel has only because something covered it: no ink, hidden at rest
+    raw = {}
+    for k in C.order:
+        if k in ("eye_white", "iris", "lash_low", "crease", "lash_up", "brow", "glasses") or cast.parts[k].get("derived"): continue
+        e, ink = C.outline(k); z = e & ~ink & nd.binary_erosion(C.above(k), iterations=2); lab, n = nd.label(z, np.ones((3, 3))); z &= np.isin(lab, 1 + np.flatnonzero(nd.sum(z, lab, range(1, n + 1)) > .008 * C.W)) if n else z; raw[k] = np.repeat(nd.binary_dilation(z).astype(np.float32)[..., None], 4, 2)
+    for k in range(S.n):
+        L = S.layers(k, None, width); over = np.ones((h, width), np.float32)
+        for id, a in reversed(L):
+            see = a[..., 3] * over; d = ids.index(id); q = parts.get(id)
+            if q in raw and raw[q].any() and k:
+                b, c = np.zeros((h, width, 4), np.float32), np.zeros((h, width), np.uint8); _tri(b, c, S.points(k, id) * fr, S.points(0, id) / [W, H] * [C.W, C.H], S.T[d], raw[q], width, h); z = (b[..., 0] * over * (a[..., 3] > .2) > .45); lab, n = nd.label(z, np.ones((3, 3)))
+                if n:
+                    s = nd.sum(z, lab, range(1, n + 1)); i = int(np.argmax(s)); v = float(s[i]) * mil / 2.4                  # the marks are about two pixels wide
+                    if v > bare.get(q, (0,))[0]: o = nd.find_objects(lab)[i]; bare[q] = (v, k, (o[1].start, o[0].start, o[1].stop, o[0].stop))
+            if k and see.max() > .05 and not id.startswith(("Mouth", "Line", "Lip", "Teeth", "Tongue", "Hair Shadow", "Cheek")):
+                s1, s2, ok = strain(S.points(0, id), S.points(k, id), S.T[d]); ix = np.full((h, width), -1, np.int64); _index(ix, S.points(k, id) * fr, S.T[d], width, h); z = (ix >= 0) & (see > .3); t = ix[z]
+                if len(t):
+                    fl = np.zeros((h, width), bool); fl[z] = s2[t] < 0; v = 1e4 * fl.sum() / (width * h)
+                    if v > folds.get(id, (0,))[0]: folds[id] = (v, k, _b(fl))
+                    if len(t) > 80:
+                        hi, lo = float(np.percentile(s1[t], 99)), float(np.percentile(np.abs(s2[t]), 1)); w = max(hi / LIM["stretch"], LIM["squash"] / max(lo, 1e-3))
+                        if w > st.get(id, (0,))[0]: st[id] = (w, k, round(hi, 2), round(lo, 2))
+            over *= 1 - a[..., 3]
+    pv = lambda k: json.dumps({a.replace("Param", ""): b for a, b in PS[k].items()}).replace('"', "") if len(PS[k]) < 5 else f"pose {k}"
+    for q in raw:
+        v, k, b = bare.get(q, (0, 0, (0, 0, 0, 0))); ok = v <= LIM["bare_run"] or getattr(R, "ink", 1) < .5
+        R.add("bare", q, round(v, 1), LIM["bare_run"], ok, [] if ok else [pct(b, (width, h))], note="" if ok else f"an unfinished edge comes into view at {pv(k)}", ticket=f"{name(cast, q).capitalize()} has to go on further underneath what covers it: its edge there is not a drawn end. It continues by another 10% of the canvas and closes with its own ink outline.")
+    for id, (v, k, b) in folds.items(): R.add("fold", id, round(v, 2), LIM["fold"], v <= LIM["fold"], [pct(b, (width, h))] if v > LIM["fold"] else [], note=f"turned over at {pv(k)}" if v > LIM["fold"] else "")
+    for id, (w, k, hi, lo) in st.items(): R.add("stretch", id, [hi, lo], [LIM["stretch"], LIM["squash"]], w <= 1, note=f"at {pv(k)}" if w > 1 else "")
+    _turn(S, PS, f, R, fr); _eyes(m3, f, R); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
+    R.add("size", "moc3", [sum(S.j["verts"]), round(st_, 1)], [LIM["verts"], LIM["moc_mb"]], sum(S.j["verts"]) <= LIM["verts"] and st_ <= LIM["moc_mb"]); return S
+
+
+def _b(z): ys, xs = np.nonzero(z); return (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1) if len(xs) else (0, 0, 0, 0)
+
+
+def _turn(S, PS, f, R, fr):
+    h = f["head"]; fw = 2 * h["R"]; at = {(p.get(A + "X", 0), p.get(A + "Y", 0)): k for k, p in enumerate(PS) if set(p) <= {A + "X", A + "Y"}}; n0 = np.array(f["nose"]); d = [float(track(S, at[x, 0], "Head", n0)[0][0] - n0[0]) / fw for x in (30, -30)]; lo, hi = LIM["nose_turn"]
+    R.add("turn", "nose", [round(v, 3) for v in d], LIM["nose_turn"], lo <= d[0] <= hi and lo <= -d[1] <= hi and abs(d[0] + d[1]) < .03, note="how far the nose travels, in face widths, right and left")
+    for x, far, near in ((30, "EyeWhiteL", "EyeWhiteR"), (-30, "EyeWhiteR", "EyeWhiteL")):
+        w = [np.ptp(S.points(at[x, 0], e)[:, 0]) / np.ptp(S.points(0, e)[:, 0]) for e in (far, near)]; q = float(w[0] / w[1]); R.add("turn", f"far eye {x}", round(q, 2), LIM["far_eye"], LIM["far_eye"][0] <= q <= LIM["far_eye"][1], note="far eye's width against the near one's, both against rest")
+    worst = (0, 0)
+    for (x, y), k in at.items():
+        L = dict(S.layers(k, (h["cx"] - 1.6 * h["R"], h["crown"], h["cx"] + 1.6 * h["R"], h["chin"] + .3 * h["R"]), 500, only={"Head", "EyeWhiteL", "EyeWhiteR"})); off = sum(float((L[e][..., 3] * (L["Head"][..., 3] < .5)).sum()) for e in ("EyeWhiteL", "EyeWhiteR") if e in L); worst = max(worst, (off, k))
+    R.add("turn", "eyes on face", round(worst[0]), 6, worst[0] <= 6, note="eye white drawn beside the face" if worst[0] > 6 else "")
+
+
+def _eyes(m3, f, R):
+    O = lambda o, s: {f"ParamEye{x}Open": o for x in "LR"} | {f"ParamEye{x}Smile": s for x in "LR"}; P = [O(o, s) for s in (0, 1) for o in (0, .2, .4, .6, .8, 1)] + [{A + "X": 30, A + "Y": 30, **O(0, 0)}]; S = Shot(m3, P); h = f["head"]; ey = np.mean([e["bot"][1] for e in f["eyes"].values()]); box = (h["cx"] - h["R"], ey - .7 * h["R"], h["cx"] + h["R"], ey + .3 * h["R"]); wd = 1100; px = (box[2] - box[0]) / wd
+    shut, gap = 0.0, (0.0, "")
+    for k, p in enumerate(P):
+        L = S.layers(k, box, wd); over = np.ones(L[0][1].shape[:2], np.float32); see = {}
+        for id, a in reversed(L):
+            if id.startswith(("Hair", "Cord", "Swing")): continue
+            see[id] = a[..., 3] * over; over *= 1 - a[..., 3]
+        if p["ParamEyeLOpen"] == 0: shut = max(shut, sum(float(v.sum()) for i, v in see.items() if i.startswith(("EyeWhite", "Iris"))) * 100 / (wd * wd))
+        else:
+            for c in "LR":
+                w = (see.get(f"EyeWhite{c}", 0 * over) + see.get(f"Iris{c}", 0 * over)) > .5; l = dict(L).get(f"LashUp{c}"); cols = np.flatnonzero(w.any(0))
+                if l is None or len(cols) < 12: continue
+                g = []
+                for x in cols[len(cols) // 10: -max(1, len(cols) // 10)]:
+                    y = int(np.argmax(w[:, x])); u = np.flatnonzero(l[:y + 1, x, 3] > .4); g.append((y - u[-1] - 1) * px if len(u) else 0)
+                v = float(np.percentile(g, 92)) if g else 0.0; gap = max(gap, (v, f"open {p['ParamEyeLOpen']} smile {p['ParamEyeLSmile']}"))
+    R.add("shut", "eyes", round(shut, 3), LIM["shut_white"], shut <= LIM["shut_white"], note="eye white or iris showing in a shut eye" if shut > LIM["shut_white"] else ""); R.add("lid", "eyes", round(gap[0], 1), LIM["lid_gap_px"], gap[0] <= LIM["lid_gap_px"], note=f"skin between the lash and the white at {gap[1]}" if gap[0] > LIM["lid_gap_px"] else "")
+
+
+def _physics(m3, R):
+    n = 60; fr = [{A + "X": 25 * np.sin(t / n * 2 * np.pi * 1.1), A + "Z": 12 * np.sin(t / n * 2 * np.pi * .8), A + "Y": 15 * np.sin(t / n * 2 * np.pi * .9), B + "X": 6 * np.sin(t / n * 2 * np.pi * 1.1), B + "Y": 5 * np.sin(t / n * 2 * np.pi * .9)} for t in range(2 * n)] + [{A + "X": 0, A + "Z": 0, A + "Y": 0, B + "X": 0, B + "Y": 0}] * (4 * n)
+    S = Shot(m3, dict(clip=dict(fps=n, frames=[{k: float(v) for k, v in p.items()} for p in fr]))); rd = S.read
+    if not rd or not rd[0]: return R.add("physics", "all", None, LIM["alive"], False, note="the model has no physics outputs")
+    for k in rd[0]:
+        v = np.array([r[k] for r in rd]); mv, end = float(np.ptp(v[:2 * n])), float(np.abs(v[-n // 2:]).max()); sat = float((np.abs(v[:2 * n]) > .985).mean()); R.add("physics", k.replace("Param", ""), [round(mv, 2), round(end, 3), round(sat, 2)], [LIM["alive"], LIM["settle"], .35], mv >= LIM["alive"] and end <= LIM["settle"] and sat < .35, note="" if mv >= LIM["alive"] and end <= LIM["settle"] and sat < .35 else "does not move, does not come to rest, or hangs at its limit")

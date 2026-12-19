@@ -1,0 +1,9 @@
+# private: never published. Local config, private characters, notes about the owner's machines.
+/private/
+# everything a run makes; regenerable
+/runs/
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+node_modules/

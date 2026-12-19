@@ -1,0 +1,11 @@
+# Public defaults. Your own painters, keys (by environment variable) and machines go in private/kirie.local.toml.
+default_painter = "manual"
+max_credits_per_run = 120
+
+[painter.manual]
+kind = "manual"
+
+[painter.gemini]
+kind = "gemini"
+model = "nano-banana-3"
+key_env = "GEMINI_API_KEY"

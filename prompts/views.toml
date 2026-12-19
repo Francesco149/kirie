@@ -1,0 +1,24 @@
+# Views: whole, natural pictures of the character with something taken off, made from the master before any cel. A painter
+# draws a ponytail's missing end well when it sees a head of hair in front of an empty background, and badly when it sees a
+# jacket there (docs/METHOD.md "What lies behind").
+
+[nobody]
+of = "master"
+text = """
+CANVAS LOCK. Return the same canvas as the attached picture: same size, framing and scale, every line that stays at exactly the same pixel position. Do not move, rescale, recentre or restyle anything.
+
+Take the BODY out of the picture: the neck, shoulders, chest, arms and all clothes and necklaces are gone. What stays is the head with all of its hair and everything worn on the head, hanging in front of the empty flat background, exactly as it is.
+
+Where the body covered hair, that hair is now in plain view: every lock goes on to its own natural pointed end, drawn with the same ink outline, colours and shading as the rest. No lock ends in a straight cut or along the line where a shoulder, a collar or a sleeve was. Between the locks the flat background shows.
+
+The background stays the same flat light grey. No text.
+{extra}"""
+
+[repair]
+text = """
+CANVAS LOCK. Return the same canvas as the attached picture: same size, framing and scale, everything that is not named below at exactly the same pixel position, unchanged.
+
+REPAIR ONE THING. {what}
+
+The background stays the same flat light grey. No text.
+"""

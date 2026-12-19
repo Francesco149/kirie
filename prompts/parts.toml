@@ -1,0 +1,91 @@
+# What the painter is asked for, part by part. A character file (cast.toml) can change any line and add its own parts.
+# part: what is on the cel. hidden: what it must go on with underneath. without: what must be gone.
+
+[head]
+solid = true
+part = "the bare HEAD: the face skin and both human ears (with their earrings), bald, with no facial features at all"
+hidden = "The skull is a smooth bald dome of skin from ear to ear, rounded at the top, about as tall as the hair was minus its thickness. The face is blank, even skin: no eyes, no lashes, no eyelid lines, no eyebrows, no mouth, no blush; only the small line of the nose and any moles or freckles stay. The jaw and chin outline is one clean continuous line from ear to ear."
+without = "no hair, no neck, no body, no clothes, no glasses, no hair ornaments, no horns, no hats, no animal ears"
+
+[body]
+solid = true
+part = "the BODY: neck, shoulders, torso, arms and all clothes and necklaces"
+hidden = "The neck is complete: both side lines of the neck go straight up well behind where the chin and jaw were and end in a flat top edge at the height of the mouth, all of it skin colour with no chin line across it. Shoulders, collar and clothes are complete where hair lay over them."
+without = "no head, no face, no ears, no hair of any kind, no hair ornaments"
+
+# The inner side of the hair at the back of the head. Hair that hangs in plain view behind the neck or shoulders (a ponytail,
+# long loose hair) is a part of its own: hair_long below, and docs/CAST.md.
+[hair_back]
+solid = true
+from = "nobody"
+code = "hair_inside"
+part = "the INSIDE OF THE BACK HAIR"
+own = """
+CANVAS LOCK. Return the same canvas as the attached picture: same size, same framing, same scale. Do not move, rescale or recentre anything.
+
+Return ONE separated animation cel: the INSIDE OF THE BACK HAIR. Take away the face, the ears, the fringe, the parting, the top hair, every lock that hangs in front of or beside the face, and everything worn in the hair{without}, and look at what is left: the inner side of the hair at the back of the head, seen from the front.
+
+It is one single closed mass with no hole, in the deepest shadow tone of this character's own hair colour, clearly darker than the front hair, with a few quiet strand lines running from the top down into the tips. No highlights, no parting, no fringe, no light strands, no skin.
+
+Its outer outline follows the outer silhouette of the hair round the skull, staying just inside it, with the same ink line. At the bottom it ends in the hair's own pointed, outlined tips, closed across from one side to the other behind where the neck was.
+
+The inside is fully opaque. Everything outside is fully transparent: no background colour, no glow, no shadow, no specks, no checkerboard, no text.
+{notes}"""
+
+[hair_long]
+off = true
+from = "nobody"
+over = "hair_back"
+part = "the LONG BACK HAIR: the hair that hangs down behind the neck and shoulders, as wide and as long as it is in the picture"
+hidden = "At its top it goes on upwards behind the head, closed across; below, every lock runs to its own pointed, outlined tip. Where the neck and body were it is one continuous surface in its own shadow tone."
+without = "no face, no skin, no ears, no fringe, no top hair, no locks that hang in front of the ears or shoulders, no hair ornaments, no body, no clothes"
+
+[hair_front]
+part = "the FRONT HAIR: the fringe, the hair on top of the skull, and every lock that hangs in front of the face, ears or shoulders"
+hidden = "The top of the hair is a complete closed dome. Every lock is complete from its root to its tip. Between and below the locks the cel is transparent."
+without = "no face, no skin, no eyes or eyebrows showing through, no ears, no hair that lies behind the neck or shoulders, no body, no clothes"
+
+# The features are painted from the face tile: a magnified square of the master round the face, so they carry more pixels than the canvas.
+[eye_white]
+tile = "face"
+part = "the WHITES OF BOTH EYES: for each eye, the plain eyeball surface that fills the eye opening"
+hidden = "Each white is one solid almond shape with no hole: it goes on under the iris, and it runs on a little under the upper and the lower lashes. Keep the soft shadow the upper lid casts on it. It has no outline of its own."
+without = "no iris, no pupil, no lashes, no lid lines, no skin, no eyebrows, no hair, no glasses"
+
+[iris]
+tile = "face"
+part = "BOTH IRISES with their pupils, inner shading and highlights"
+hidden = "Each iris is a complete round disc, top and bottom included, where the eyelids cover it in the master: same centre, same width as in the master. Pupil, shading and every highlight sit exactly where the master has them."
+without = "no eye white, no lashes, no lid lines, no skin, no hair, no glasses"
+
+[lash_up]
+tile = "face"
+part = "the UPPER LASH LINES of both eyes: for each eye the thick dark upper lid line with its lashes and outer wing"
+hidden = "Each is one unbroken shape from the inner corner to the tip of the outer wing, also where hair crosses it in the master."
+without = "no crease line above the lash line, no lower lashes, no eye white, no iris, no skin, no eyebrows, no hair, no glasses"
+
+[lash_low]
+tile = "face"
+part = "the LOWER LASH LINES of both eyes: the lower lid line with its small lashes, together with any eyeliner, dark shading or eyeshadow colour the master has along the lower lid"
+hidden = "Complete from corner to corner, also where hair crosses it in the master."
+without = "no upper lash line, no outer wing, no eye white, no iris, no skin, no hair, no glasses"
+
+[crease]
+tile = "face"
+part = "the EYELID CREASES: the thin fold line above each upper lash line"
+hidden = "Complete, also where hair crosses it in the master."
+without = "no lash lines, no lashes, no eye white, no iris, no skin, no eyebrows, no hair, no glasses"
+
+[brow]
+tile = "face"
+part = "BOTH EYEBROWS"
+hidden = "Each brow is complete from end to end, also where the fringe covers it in the master."
+without = "no eyes, no lashes, no lid lines, no skin, no hair, no glasses"
+
+# Drawn new, not taken from the master: only its shape along the lid line is used, the rig puts it where the lids meet.
+[lash_shut]
+tile = "face"
+new = true
+part = "BOTH EYES CLOSED, peacefully asleep: for each eye only the one thick lid line where the lids meet, with its lashes"
+hidden = "Each line is a shallow bowl, its middle lower than its two ends, as wide as the open eye is in the master, thin at the inner corner and thicker towards the outer corner, ending in the character's own outer wing. The lashes grow from its lower side and point down and outwards. It lies at the height of the lower lid of the open eye. It is not a smiling arch."
+without = "no open eye, no eye white, no iris, no upper lid fold, no skin, no eyebrows, no hair, no glasses"

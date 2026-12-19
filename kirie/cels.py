@@ -1,0 +1,184 @@
+"""Painting the cels: each part is one picture of its own, drawn whole by the painter from the master, then cleaned and put
+in its place. Nothing of the master is ever pasted into a cel and no cel is cut out of another picture: that is where
+halos, seams, and holes shaped like whatever lay on top come from (docs/METHOD.md)."""
+import json, tomllib
+from concurrent.futures import ThreadPoolExecutor
+import cv2
+import numpy as np
+from PIL import Image
+from scipy import ndimage as nd
+from .cast import ROOT
+from .painter import Painter
+
+PROMPT, DRAW = ((ROOT / f"prompts/{n}.txt").read_text() for n in ("part", "draw"))
+VIEWS = tomllib.loads((ROOT / "prompts/views.toml").read_text())
+
+
+def rgba(p): return np.asarray(Image.open(p).convert("RGBA"))
+
+
+def prompt(cast, k, ticket=""):
+    p = cast.parts[k]
+    note = "\n".join(x for x in (p.get("note", ""), f"THE LAST TRY WAS REJECTED. {ticket}" if ticket else "") if x)
+    if p.get("own"): return p["own"].format(without=p["without"], notes=note).strip()
+    return (DRAW if p.get("new") else PROMPT).format(part=p["part"], hidden=p["hidden"], without=p["without"], notes=note).strip()
+
+
+def face_box(cast):
+    """the face tile: a square of the master round the features, found from the bald head (without its ears: the widest run at the height of the cheeks would hold them)"""
+    if (b := cast.opt("face_box")):
+        return tuple(b)
+    a = rgba(cast.cels / "head.png")[..., 3] > 128
+    ys = np.flatnonzero(a.any(1)); top, bot = ys[0], ys[-1]
+    lab, n = nd.label(a[top:bot]); xs = np.flatnonzero((lab == 1 + np.argmax(nd.sum(a[top:bot], lab, range(1, n + 1)))).any(0))
+    w = xs[-1] - xs[0]; cx = (xs[0] + xs[-1]) / 2; s = int(w * 1.06); y1 = int(bot + .03 * w)
+    return int(cx - s / 2), y1 - s, int(cx - s / 2) + s, y1
+
+
+def clean(a, speck=48):
+    """what a cel must be before anything measures it: no faint veil, no specks, no colour where nothing is drawn"""
+    a = a.copy(); al = a[..., 3]
+    al[al < 12] = 0; al[al > 246] = 255
+    lab, n = nd.label(al > 0, np.ones((3, 3)))
+    if n > 1:
+        sz = np.bincount(lab.ravel(), minlength=n + 1); pk = nd.maximum(al, lab, range(n + 1))
+        drop = np.flatnonzero((sz < speck) | (np.asarray(pk) < 90)); drop = drop[drop > 0]
+        al[np.isin(lab, drop)] = 0
+    a[al == 0] = 0
+    return a
+
+
+def bleed(a, r=12):
+    """the colour of the edge runs on a little into the empty pixels round it, so no sampler ever mixes black or white into an outline"""
+    al = a[..., 3]
+    solid = al > 24
+    if not solid.any(): return a
+    d, i = nd.distance_transform_edt(~solid, return_indices=True)
+    o = a.copy(); z = ~solid & (d <= r)
+    o[..., :3][z] = a[..., :3][i[0][z], i[1][z]]
+    return o
+
+
+def drift(a, m, cells=7, reach=24):
+    """How far the cel sits from the master, region by region. In each cell the pixels that carry lines are matched at every
+    small shift; a pixel that something else covers in the master costs no more than `cap`, so covered parts do not vote.
+    -> [(x, y, dx, dy, gain)] : the cel at (x, y) belongs dx, dy further; gain: how much better that fits (0..1)"""
+    h, w = a.shape[:2]; cap = 70.0; f = max(1, round(max(h, w) / 1800))                    # work at about 1800 px
+    A, M = (cv2.resize(i, (w // f, h // f), interpolation=cv2.INTER_AREA).astype(np.float32) for i in (a, m))
+    al = cv2.erode((A[..., 3] > 250).astype(np.uint8), np.ones((3, 3))) > 0
+    g = cv2.cvtColor(A[..., :3], cv2.COLOR_RGB2GRAY); e = np.hypot(cv2.Sobel(g, cv2.CV_32F, 1, 0), cv2.Sobel(g, cv2.CV_32F, 0, 1)) * al
+    if not al.any(): return []
+    ys, xs = np.nonzero(al); y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+    st = max(48, int(max(y1 - y0, x1 - x0) / cells)); out = []; r = max(2, int(np.ceil(reach / f))); rng = np.random.default_rng(1)
+    S = [(dx, dy) for dy in range(-r, r + 1) for dx in range(-r, r + 1)]
+    for cy in range(y0, y1, st):
+        for cx in range(x0, x1, st):
+            E = e[cy:cy + st, cx:cx + st]; q = np.argwhere(E > 60)
+            if len(q) < 60: continue
+            q = q[rng.permutation(len(q))[:500]] + [cy, cx]; c = A[q[:, 0], q[:, 1], :3]
+            cost = np.array([np.minimum(np.abs(M[np.clip(q[:, 0] + dy, 0, M.shape[0] - 1), np.clip(q[:, 1] + dx, 0, M.shape[1] - 1), :3] - c).max(-1), cap).mean() for dx, dy in S]).reshape(2 * r + 1, 2 * r + 1)
+            j, i = np.unravel_index(cost.argmin(), cost.shape); best, here = cost[j, i], cost[r, r]
+            if best > .62 * np.median(cost) or i in (0, 2 * r) or j in (0, 2 * r): continue                                       # nothing in the master looks like it: covered, or redrawn
+            sub = lambda l, c0, u: 0 if l + u - 2 * c0 <= 1e-6 else .5 * (l - u) / (l + u - 2 * c0)
+            dx = i - r + (sub(cost[j, i - 1], best, cost[j, i + 1]) if 0 < i < 2 * r else 0); dy = j - r + (sub(cost[j - 1, i], best, cost[j + 1, i]) if 0 < j < 2 * r else 0)
+            out.append((float(q[:, 1].mean() * f), float(q[:, 0].mean() * f), float(dx * f), float(dy * f), float(1 - best / max(here, 1e-6))))
+    return out
+
+
+def place(a, m):
+    """the cel put where the master has it: a shift and scale through the regions' drift, only when they agree that it is off"""
+    h, w = a.shape[:2]; d = np.array(drift(a, m)).reshape(-1, 5)
+    info = dict(regions=len(d), drift=None, fitted=False)
+    if not len(d): return a, info
+    off = lambda q: round(float(np.percentile(np.hypot(q[:, 2], q[:, 3]), 80)), 2)
+    info["drift"] = off(d)
+    if info["drift"] > 1.2 and len(d) >= 2:
+        x, y, u, v = d[:, 0], d[:, 1], d[:, 0] + d[:, 2], d[:, 1] + d[:, 3]; k = np.ones(len(d))
+        for _ in range(8):                                                                  # u = s x + tx, v = s y + ty, regions that disagree lose their vote
+            W = k / k.sum(); mx, my, mu, mv = (W * x).sum(), (W * y).sum(), (W * u).sum(), (W * v).sum(); den = (W * ((x - mx) ** 2 + (y - my) ** 2)).sum()
+            s = (W * ((x - mx) * (u - mu) + (y - my) * (v - mv))).sum() / den if den > (.04 * w) ** 2 and len(d) > 3 else 1.0
+            tx, ty = mu - s * mx, mv - s * my; r = np.hypot(s * x + tx - u, s * y + ty - v); k = 1 / (1 + (r / 1.5) ** 2)
+        if .92 < s < 1.08:
+            T = np.array([[s, 0, tx], [0, s, ty]], np.float32); p = a.astype(np.float32); p[..., :3] *= p[..., 3:] / 255
+            q = cv2.warpAffine(p, T, (w, h), flags=cv2.INTER_CUBIC); al = q[..., 3:].clip(0, 255)
+            q = np.dstack([np.where(al > 1, q[..., :3] * 255 / np.maximum(al, 1), 0), al]).round().clip(0, 255).astype(np.uint8)
+            d2 = np.array(drift(q, m)).reshape(-1, 5)
+            if len(d2) and off(d2) < .75 * info["drift"]:
+                info.update(fitted=True, scale=round(float(s), 4), shift=[round(float(tx + (s - 1) * mx), 1), round(float(ty + (s - 1) * my), 1)], before=info["drift"], drift=off(d2)); a, d = q, d2
+    bad = [[round(float(v), 1) for v in q[:4]] for q in d if np.hypot(q[2], q[3]) > 4 and q[4] > .25]
+    if bad: info["moved"] = bad                                                              # regions that still sit elsewhere than in the master: [x, y, dx, dy]
+    return a, info
+
+
+def view(cast, name, painter=None, repair="", take=0):
+    """a whole picture of the character with something taken off -> runs/<name>/views/<view>.png. `repair`: one thing to mend in it, said with its place."""
+    P = Painter(painter, cast.run); d = cast.run / "views"; d.mkdir(exist_ok=True); f = d / f"{name}.png"; m = Image.open(cast.master).convert("RGB"); v = {**VIEWS.get(name, {}), **cast.opt("views", {}).get(name, {})}
+    if f.exists() and not repair: return f
+    src = f if repair else cast.master if v.get("of", "master") == "master" else view(cast, v["of"], painter)
+    if repair: keep = d / f"{name}.before.png"; keep.write_bytes(f.read_bytes()); src = keep
+    t = VIEWS["repair"]["text"].format(what=repair) if repair else v["text"].format(extra=v.get("extra", "")); p = P.paint(t.strip(), [src], size="4k", aspect=aspect(m), take=take, label=f"view_{name}"); im = Image.open(p).convert("RGB")
+    if im.size != m.size: im = im.resize(m.size, Image.LANCZOS)
+    im.save(f); print(f"  view {name}{': repaired' if repair else ''}", flush=True); return f
+
+
+def own_view(cast, k):
+    """a view mended for this part alone, if the loop made one"""
+    v = f'{cast.parts[k].get("from", "")}@{k}'; return v if (cast.run / "views" / f"{v}.png").exists() else None
+
+
+def mend(cast, k, what, painter=None, take=0):
+    """a ticket for a part that lies behind: first the view it is painted from is put right (for this part only), then the part is painted again from it"""
+    v = cast.parts[k]["from"]; own = f"{v}@{k}"; f = cast.run / "views" / f"{own}.png"
+    if not f.exists(): f.write_bytes(view(cast, v, painter).read_bytes())
+    view(cast, own, painter, repair=what, take=take)
+
+
+def aspect(m): return min(("3:4", "2:3", "4:5", "1:1", "9:16"), key=lambda a: abs(int(a.split(":")[0]) / int(a.split(":")[1]) - m.width / m.height))
+
+
+def hair_inside(cast, k):
+    """the inner back hair drawn in code: the silhouette of the hair that lies in front of it, a little smaller, closed behind the neck, in the hair's own shadow tone with quiet strands and an ink line. Plainer than a painted one, and never wrong; nobody sees it at rest."""
+    h, f = rgba(cast.cels / "hair_front.png"), rgba(cast.cels / "head.png"); H, W = h.shape[:2]; q = 4; S = lambda a: cv2.resize(a, (W // q, H // q), interpolation=cv2.INTER_AREA); hs, fs = S(h), S(f); al = hs[..., 3] > 128; hd = fs[..., 3] > 128
+    ys, xs = np.flatnonzero(hd.any(1)), np.flatnonzero(hd.any(0)); chin, w = ys[-1], np.ptp(xs); z = nd.binary_fill_holes((cv2.morphologyEx(np.pad(al | hd, 60).astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (81, 81))) > 0)[60:-60, 60:-60] | al | hd); yy, xx = np.mgrid[:z.shape[0], :z.shape[1]]
+    cx = xs.mean(); low = chin + .10 * w + .035 * w * np.abs((xx / (w / 9)) % 2 - 1) - .10 * w * ((xx - cx) / (.6 * w)) ** 2; z &= yy < low; z = nd.binary_erosion(z, iterations=max(2, int(.018 * w))); z = nd.gaussian_filter(z.astype(float), 1.5) > .5
+    px = hs[al][:, :3].astype(float); lum = px.mean(1); ink = np.percentile(px, 2, 0); base = np.median(px[(lum > np.percentile(lum, 15)) & (lum < np.percentile(lum, 50))], 0) * .70; rng = np.random.default_rng(3); r = (xx - cx) / np.maximum(40, .35 * w + .25 * (yy - ys[0])); s = nd.gaussian_filter1d(rng.normal(size=400), 2.2); t = np.interp(r * 60 + 200, np.arange(400), s); t = t / (np.abs(s).max() + 1e-6)
+    c = base * (1 + .05 * t[..., None] - .12 * np.clip((yy - ys[0]) / (chin - ys[0]), 0, 1)[..., None]); c = np.where((np.abs(t) < .03)[..., None] & (yy > ys[0] + .4 * (chin - ys[0]))[..., None], c * .78, c); e = nd.distance_transform_edt(z) <= max(1.5, .0045 * w); c = np.where(e[..., None], ink, c)
+    o = np.dstack([c, z * 255.0]).clip(0, 255).astype(np.uint8); o = cv2.resize(premul(o), (W, H), interpolation=cv2.INTER_CUBIC); a = o[..., 3:].clip(0, 255); return np.dstack([np.where(a > 1, o[..., :3] * 255 / np.maximum(a, 1), 0), a]).round().clip(0, 255).astype(np.uint8)
+
+
+def premul(a): p = a.astype(np.float32); p[..., :3] *= p[..., 3:] / 255; return p
+
+
+CODE = {"hair_inside": hair_inside}                                                       # cels that can be drawn without a painter (parts.toml: code = ...)
+
+
+def tile(cast):
+    b = face_box(cast); t = cast.run / "tile_face.png"
+    im = Image.open(cast.master).convert("RGB").crop(b).resize((2048, 2048), Image.LANCZOS); im.save(t)
+    (cast.run / "face_box.json").write_text(json.dumps(b)); return t
+
+
+def paint(cast, keys=None, tickets=None, takes=None, painter=None, sizes=("4k", "2k"), parallel=6):
+    """paints the parts (all, or `keys`), cleans and places them -> cels/<part>.png, cels/<part>.json"""
+    P = Painter(painter, cast.run); cast.cels.mkdir(exist_ok=True); tickets, takes = tickets or {}, takes or {}; ar = aspect(Image.open(cast.master))
+
+    def one(k):
+        t = cast.parts[k].get("tile"); src = cast.run / "tile_face.png" if t else cast.run / "views" / f"{v}.png" if (v := own_view(cast, k) or cast.parts[k].get("from")) else cast.master
+        f = P.paint(prompt(cast, k, tickets.get(k, "")), [src], size=sizes[1] if t else cast.parts[k].get("size", sizes[0]), aspect="1:1" if t else ar, transparent=True, take=takes.get(k, 0), label=k)
+        a = rgba(f); M = np.asarray(Image.open(src if t else cast.master).convert("RGB"))
+        if a.shape[:2] != M.shape[:2]: a = cv2.resize(a, (M.shape[1], M.shape[0]), interpolation=cv2.INTER_AREA)
+        a = clean(a); a, info = (a, dict(new=True)) if cast.parts[k].get("new") else place(a, M); a = clean(a); Image.fromarray(a, "RGBA").save(cast.cels / f"{k}.png")
+        (cast.cels / f"{k}.json").write_text(json.dumps(dict(source=f.name, take=takes.get(k, 0), ticket=tickets.get(k, ""), place=info, view=own_view(cast, k))))
+        print(f"  {k}: {info}", flush=True)
+
+    keys = [k for k in (keys or cast.parts) if k in cast.parts and not cast.parts[k].get("derived")]
+    late = [k for k in keys if cast.parts[k].get("tile")]; early = [k for k in keys if k not in late]; need = {cast.parts[k]["from"] for k in early if cast.parts[k].get("from")}
+    with ThreadPoolExecutor(parallel) as ex:
+        vs = {v: ex.submit(view, cast, v, painter) for v in need}; first = [ex.submit(one, k) for k in early if not cast.parts[k].get("from")]
+        for v in vs.values(): v.result()
+        first += [ex.submit(one, k) for k in early if cast.parts[k].get("from")]
+        for x in first: x.result()
+    if late:                                                                              # the face tile needs the head: it says where the face is
+        tile(cast)
+        with ThreadPoolExecutor(parallel) as ex: list(ex.map(one, late))
+    print(f"  {P.spent():.1f} credits spent in this run")
