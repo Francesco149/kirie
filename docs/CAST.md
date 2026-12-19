@@ -50,3 +50,12 @@ Go from back to front. A thing is a part when one of these is true:
 
 A small clip that sits flat on the hair is not a part: name it in `hair_front`. Fewer parts make a better model; every part is one more
 picture that has to be right.
+
+## Three things that go wrong most
+
+- **Long loose hair.** Say which lock is front and which is back, or the painter puts the outer locks on both cels and cuts one copy off at the
+  shoulder: `hair_front` is "the fringe, and on each side only the one long lock that falls in front of the shoulder", `without` "+, none of the hair further
+  out that passes behind the shoulders". The rest is `hair_long`.
+- **Hair under a hat, a headscarf, a hood.** The front hair ends under the band. Ask for "a closed dome" only when nothing is worn on the head: otherwise
+  there are two crowns when she looks up.
+- **Two halves of one stiff thing** (a hat and the underside of its brim) need the same `depth`, or they come apart when she nods.

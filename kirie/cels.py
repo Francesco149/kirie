@@ -146,9 +146,12 @@ def hair_inside(cast, k):
     """the inner back hair drawn in code: the silhouette of the hair that lies in front of it, a little smaller, closed behind the neck, in the hair's own shadow tone with quiet strands and an ink line. Plainer than a painted one, and never wrong; nobody sees it at rest."""
     h, f = rgba(cast.cels / "hair_front.png"), rgba(cast.cels / "head.png"); H, W = h.shape[:2]; q = 4; S = lambda a: cv2.resize(a, (W // q, H // q), interpolation=cv2.INTER_AREA); hs, fs = S(h), S(f); al = hs[..., 3] > 128; hd = fs[..., 3] > 128
     ys, xs = np.flatnonzero(hd.any(1)), np.flatnonzero(hd.any(0)); chin, w = ys[-1], np.ptp(xs); z = nd.binary_fill_holes((cv2.morphologyEx(np.pad(al | hd, 60).astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (81, 81))) > 0)[60:-60, 60:-60] | al | hd); yy, xx = np.mgrid[:z.shape[0], :z.shape[1]]
-    cx = xs.mean(); n = 9; f = (xx - cx) / w * n + .5; i = np.floor(f).astype(int); ln = np.array([.07, .13, .09, .15, .10, .14, .08, .12])[i % 8]; low = chin + w * (ln * (1 - np.abs(2 * (f - i) - 1 + .25 * np.sign(xx - cx)).clip(0, 1) ** 1.6) + .02) - .10 * w * ((xx - cx) / (.6 * w)) ** 2; z &= yy < low; z = nd.binary_erosion(z, iterations=max(2, int(.018 * w))); soft = nd.gaussian_filter(z.astype(np.float32), 2.0); z = soft > .5
+    cx = xs.mean(); n = 9; f = (xx - cx) / w * n + .5; i = np.floor(f).astype(int); ln = np.array([.07, .13, .09, .15, .10, .14, .08, .12])[i % 8]; low = chin + w * (ln * (1 - np.abs(2 * (f - i) - 1 + .25 * np.sign(xx - cx)).clip(0, 1) ** 1.6) + .02) - .10 * w * ((xx - cx) / (.6 * w)) ** 2; lf = cast.cels / "hair_long.png"
+    if lf.exists() and "hair_long" in cast.parts:                                          # long hair hangs on both sides: the inside goes on down between them and behind the body, and ends nowhere in sight
+        g = S(rgba(lf))[..., 3] > 128; bd = S(rgba(cast.cels / "body.png"))[..., 3] > 128 if (cast.cels / "body.png").exists() else g; row = np.maximum.accumulate(g, 1) & np.maximum.accumulate(g[:, ::-1], 1)[:, ::-1]; row = cv2.erode(row.astype(np.uint8), np.ones((1, 2 * int(.13 * w) + 1), np.uint8)) > 0; z = np.where(yy > chin - .5 * w, row | hd, z); low = np.where(bd | g, chin + .9 * w, np.maximum(low, np.where(np.maximum.accumulate(bd[::-1], 0)[::-1], chin + .9 * w, low)))
+    z &= yy < low; z = nd.binary_erosion(z, iterations=max(2, int(.018 * w))); soft = nd.gaussian_filter(z.astype(np.float32), 2.0); z = soft > .5
     px = hs[al][:, :3].astype(float); lum = px.mean(1); ink = np.percentile(px, 2, 0); base = np.median(px[(lum > np.percentile(lum, 15)) & (lum < np.percentile(lum, 50))], 0) * .70; rng = np.random.default_rng(3); r = (xx - cx) / np.maximum(40, .35 * w + .25 * (yy - ys[0])); s = nd.gaussian_filter1d(rng.normal(size=400), 2.2); t = np.interp(r * 60 + 200, np.arange(400), s); t = t / (np.abs(s).max() + 1e-6)
-    c = base * (1 + .05 * t[..., None] - .12 * np.clip((yy - ys[0]) / (chin - ys[0]), 0, 1)[..., None]); c = np.where((np.abs(t) < .03)[..., None] & (yy > ys[0] + .4 * (chin - ys[0]))[..., None], c * .78, c); e = nd.distance_transform_edt(z) <= max(1.5, .0045 * w); c = np.where(e[..., None], ink, c)
+    c = base * (1 + .05 * t[..., None] - .12 * np.clip((yy - ys[0]) / (chin - ys[0]), 0, 1)[..., None]); e = nd.distance_transform_edt(z) <= max(1.5, .0045 * w); c = np.where(e[..., None], ink, c)
     i = nd.distance_transform_edt(~z, return_distances=False, return_indices=True); c = c[i[0], i[1]]; a = np.clip((cv2.resize(soft, (W, H), interpolation=cv2.INTER_CUBIC) - .5) * 5 + .5, 0, 1); o = np.dstack([cv2.resize(c.astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR), a * 255]).round().clip(0, 255).astype(np.uint8); o[o[..., 3] == 0] = 0; return o
 
 
@@ -168,6 +171,25 @@ def trim(cast, k, seed):
     m = cv2.resize(nd.gaussian_filter(gone.astype(np.float32), .7), (W, H), interpolation=cv2.INTER_CUBIC); was = a.copy(); a[..., 3] = (a[..., 3] * (1 - np.clip((m - .5) * 5 + .5, 0, 1))).astype(np.uint8); was[..., 3] -= a[..., 3]; was[was[..., 3] == 0] = 0
     lab, n = nd.label(a[..., 3] > 0, np.ones((3, 3))); sz = np.bincount(lab.ravel()); z = np.isin(lab, np.flatnonzero(sz < 4e-4 * W * H)) & (lab > 0) & cv2.resize(nd.binary_dilation(gone, iterations=12).astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST).astype(bool); was[z] = a[z]; a[z] = 0      # crumbs of ink left along the cut go with the piece
     Image.fromarray(clean(was), "RGBA").save(cast.cels / ".behind.png"); Image.fromarray(clean(a), "RGBA").save(cast.cels / f"{k}.png"); return float(gone.sum() / al.sum())      # the piece is good paint, in its place: the inner back hair gets it (finish.py)
+
+
+def hand_back(cast, C, k="hair_front", low="hair_long"):
+    """Locks that belong to the long hair and were painted along with the front hair: they come out raw (an outer edge with no ink) right on top of the same paint. From that edge to the next ink line the cel below has them already, so the front hair gives them back. C: gates.Cels. -> how much went, in parts of the cel"""
+    if k not in C.a or low not in C.a: return 0.0
+    a, b = C.a[k], C.a[low]; al, bl = a[..., 3] > 128, b[..., 3] > 128; e, ink = C.outline(k); f = lambda i: cv2.GaussianBlur(i[..., :3].astype(np.float32), (0, 0), 2.0); lum = a[..., :3].astype(np.float32) @ [.3, .59, .11]; dark = lum < .62 * np.median(lum[al]); same = al & bl & (np.abs(f(a) - f(b)).max(-1) < 34)
+    raw = e & ~ink & nd.binary_erosion(bl, iterations=2) & nd.binary_dilation(same, iterations=3); lab, n = nd.label(nd.binary_dilation(raw, iterations=3)); gone = np.zeros(al.shape, np.float32); q = C.W / 1168; hd = nd.binary_dilation(C.a["head"][..., 3] > 60, iterations=int(10 * q)) if "head" in C.a else np.zeros_like(al)
+    for i, o in enumerate(nd.find_objects(lab), 1):
+        z = (lab == i) & raw
+        if z.sum() < 16 * q: continue
+        ys = np.flatnonzero(z.any(1)); y0, y1 = ys[0], ys[-1]; rows = np.zeros_like(al); rows[y0:min(y1 + int(14 * q), C.H)] = True; free = al & rows & ~dark & (same | nd.binary_dilation(z, iterations=4)); l2, _ = nd.label(free); ids = np.unique(l2[nd.binary_dilation(z, iterations=4) & free]); r = np.isin(l2, ids[ids > 0])
+        over = np.flatnonzero((r & hd).any(1))                                            # what lies over the head stays: an ear may be under it
+        if len(over): y0 = over[-1] + 1; r[:y0] = False
+        if not 16 * q < r.sum() < .25 * al.sum(): continue
+        ramp = np.clip((np.arange(C.H) - y0) / (22 * q), 0, 1)[:, None]; gone = np.maximum(gone, r * ramp)
+    if not gone.any(): return 0.0
+    g = gone > .5; line = al & dark & nd.binary_dilation(g, iterations=5) & ~nd.binary_dilation(al & ~dark & ~g, iterations=3); gone = np.maximum(gone, line); rest = al & (gone < .5); lab, n = nd.label(rest); sz = np.bincount(lab.ravel()); gone[(lab > 0) & np.isin(lab, np.flatnonzero(sz < .012 * al.sum()))] = 1      # the ink that closed the piece on its far side, and crumbs
+    gone = np.maximum(gone, nd.binary_dilation(gone > .5, iterations=4) & ~nd.binary_dilation(al & (gone < .5), iterations=1))      # its soft rim too
+    o = rgba(cast.cels / f"{k}.png").copy(); m = np.clip(cv2.resize(nd.gaussian_filter(gone, .8), (o.shape[1], o.shape[0]), interpolation=cv2.INTER_CUBIC), 0, 1); o[..., 3] = (o[..., 3] * np.clip(1 - m * 1.15, 0, 1)).astype(np.uint8); o[o[..., 3] == 0] = 0; Image.fromarray(clean(o), "RGBA").save(cast.cels / f"{k}.png"); return float((gone > .5).sum() / al.sum())
 
 
 def uncopy(cast, k, others):

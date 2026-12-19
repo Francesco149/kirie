@@ -224,7 +224,7 @@ def check_cels(cast, R, f=None, only=None):
         for k in reversed(C.order):
             al = C.a[k][o][..., 3] > 128; n_ = int((al & zz).sum())
             if n_ > .5 * zz.sum() and not cast.parts[k].get("derived"): best = (n_, k); break
-        miss = best[1] is None or (best[1] in ("body", "hair_back") and np.abs(np.median(C.M[o][zz].astype(float), 0) - np.median(C.a[best[1]][o][..., :3][zz].astype(float), 0)).max() > 60)
+        miss = best[1] is None or (best[1] in ("body", "hair_back") and np.abs(np.median(C.M[o][zz].astype(float), 0) - np.median(C.a[best[1]][o][..., :3][zz].astype(float), 0)).max() > 60 and np.median(C.M[o][zz].astype(float), 0).max() > 60)      # ink and black shadow are every part's colour: they belong to the cel they lie on
         if miss:                                                                            # something of the master is not there: whose colour is it?
             t = np.median(C.M[o][zz].astype(float), 0); g = [slice(max(x.start - 60, 0), x.stop + 60) for x in o]; c = []
             for k in C.order:

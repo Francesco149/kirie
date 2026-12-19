@@ -58,6 +58,12 @@ def _trim(cast, R, tries):
             C = gates.Cels(cast); e, ink = C.outline("hair_front"); z = np.zeros_like(e)
             for x0, y0, x1, y1 in r["where"]: z[int(y0 * C.H / 100):int(y1 * C.H / 100) + 1, int(x0 * C.W / 100):int(x1 * C.W / 100) + 1] = True
             keep = tries / "hair_front.0.png"; shutil.copy(cast.cels / "hair_front.png", keep); t = cels.trim(cast, "hair_front", z & e & ~ink); print(f"  hair_front: {100 * t:.1f}% of it, flat pieces that lie behind the neck, trimmed off")
+    if "hair_long" in cast.parts:
+        keep = tries / "hair_front.whole.png"; shutil.copy(cast.cels / "hair_front.png", keep); was = badness(R, "hair_front"); h = cels.hand_back(cast, gates.Cels(cast))
+        if h:
+            Q = look(cast); now = badness(Q, "hair_front"); print(f"  hair_front: {100 * h:.1f}% of it, locks that the long hair has already, handed back{'' if now <= was else ', no better: put back'}")
+            if now <= was: return Q
+            shutil.copy(keep, cast.cels / "hair_front.png"); return look(cast)
     return look(cast) if t else R
 
 
