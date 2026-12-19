@@ -1,7 +1,11 @@
 # The whole figure (kirie/whole.py): two more pictures as large as the master, each with parts of its own. A character file changes or adds
 # parts in sections named after the sheet: [body.arm_l], [body.skirt], [legs.legs].
 
+# short: the same request for local models (docs/LOCAL.md), in as many steps as it takes: they do one thing at a time
 [body.view]
+short = ["""
+The lower part of this picture was enlarged and is soft. Draw the picture again sharp and clean, with the same black ink lines and the same flat colours. Remove all of the hair: every lock in front of the body and beside it is gone, with everything worn in it, and the body and the clothes are complete there. Keep the chin, the neck, the body and everything worn on it{keep}, the arms and the hands exactly as they are, at the same position. Flat grey background. {notes}""", """
+Remove the chin and the face: above the neck there is only the flat grey background. The neck is complete: it goes straight up, as wide as it is, and ends in a flat edge close to the top of the picture, in the same light skin colour as the shoulders, without any shadow. Keep everything else exactly as it is, at the same position."""]
 text = """
 CANVAS LOCK. Return the same canvas as the attached picture: same size, same framing, same scale, every line that stays at exactly the same pixel position. Do not move, rescale, recentre or restyle anything.
 
@@ -35,6 +39,8 @@ hidden = "At the top the arm goes on up to the shoulder joint, also where the to
 without = "no other arm, no torso, no shoulder skin beyond the joint, no neck, no skirt, no legs, no hair"
 
 [legs.view]
+short = ["""
+This picture was enlarged and is soft. Draw it again sharp and clean, with crisp black ink outlines and flat colours. Remove the hands, the sleeves, the hair and the clothes of the upper body. Keep the figure from the hips down to the soles{keep}, exactly as it is, at the same position and the same size. Where something covered it, it goes on underneath, drawn in full. Flat grey background, no floor. {notes}"""]
 text = """
 CANVAS LOCK. Return the same canvas as the attached picture: same size, same framing, same scale, every line that stays at exactly the same pixel position. Do not move, rescale, recentre or restyle anything.
 

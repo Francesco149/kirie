@@ -60,6 +60,7 @@ def paint(cast, keys, takes, P):
     src = dict(master=cast.master, tile=cast.run / "tile_face.png"); want = {makes[k] for k in keys}; again = {makes[k]: takes.get(k, 0) for k in keys}
     for k, n in list(again.items()):                                                       # a step that only this part stands on is painted again with it
         if n and S[k]["of"] in S and sum(q["of"] == S[k]["of"] for q in S.values()) == 1: again[S[k]["of"]] = n
+    if any(S[k].get("top") for k in want): want.add("hairless")
     while (more := {S[k]["of"] for k in want if S[k]["of"] not in src} - want): want |= more
     root = lambda k: S[k]["of"] if S[k]["of"] in src else root(S[k]["of"]); M = [m if isinstance(m, dict) else dict(url=m) for m in P.spec.get("servers", ["http://127.0.0.1:8188"])]; done, busy, errs, lock = {}, set(), [], threading.Lock(); files = P.spec.get("files", {}); other = dict(klein3="qwen21", qwen21="klein3", qwen2511="klein3"); two = ("klein3", "qwen21"); third = any("qwen2511" in m.get("models", ()) for m in M)
     for s in S.values():
@@ -70,11 +71,11 @@ def paint(cast, keys, takes, P):
     def step(k, m):
         s = S[k]; ref = src.get(s["of"]) or done[s["of"]]; best = None
         if s.get("same"): return ref
-        own = s.get("alpha") == "own"; face = root(k) == "tile"; whole = not s.get("alpha") and not face; mp = size(k); t0 = again.get(k, 0); big = Image.open(ref).size; box = [round(v * big[i % 2]) for i, v in enumerate(s["window"])] if s.get("window") else None
+        own = s.get("alpha") == "own"; face = root(k) == "tile"; whole = not s.get("alpha") and not face; mp = size(k); t0 = int(s.get("seed", 0)) + again.get(k, 0); big = Image.open(ref).size; box = [round(v * big[i % 2]) for i, v in enumerate(s["window"])] if s.get("window") else None
         if box: c = P.cache / f"step_{k}.window.png"; Image.open(ref).convert("RGB").crop(box).save(c); ref = c      # a part of the picture, enlarged: what is small in the whole is large here, and stays where it is
         first = Image.open(src[root(k)]).convert("RGB"); first = first.crop(box) if box else first
         for n in range(t0, t0 + (TRIES if whole or own else 1)):
-            by = other[s["by"]] if n % 2 and whole and other[s["by"]] in m.get("models", two) else s["by"]; alpha = s.get("alpha") if by in comfy.ALPHA else "key" if s.get("alpha") else None
+            by = other[s["by"]] if (n - int(s.get("seed", 0))) % 2 and whole and other[s["by"]] in m.get("models", two) else s["by"]; alpha = s.get("alpha") if by in comfy.ALPHA else "key" if s.get("alpha") else None
             say = s["say"] + ("" if alpha != "own" else " Remove the background, and output a PNG image."); f_ = {**files.get(by, {}), **m.get("files", {}).get(by, {})}
             h = hashlib.sha256(json.dumps([6 if own or face else 3 if box else 2, by, f_.get("unet"), say, mp, n, s.get("window"), alpha]).encode() + pathlib.Path(ref).read_bytes()).hexdigest()[:16]; f = P.cache / f"step_{k}-{h}.png"; j = f.with_suffix(".json")
             if not f.exists():
@@ -109,6 +110,10 @@ def paint(cast, keys, takes, P):
     for c in keys:
         s = S[makes[c]]; f = pathlib.Path(done[makes[c]]); im = Image.open(f)
         if im.mode != "RGBA": im = comfy.key(comfy.unshade(im))
+        if s.get("top"):                                                                   # the hair in front: what the picture before did not show of it, or shows without any hair as well, is not it
+            up = makes[c]
+            while S[up].get("same") or S[up]["of"] in ("hair", "hair_bare"): up = S[up]["of"]
+            before = src.get(S[up]["of"]) or done[S[up]["of"]]; im = comfy.seen(im, Image.open(before), Image.open(done["hairless"]))
         if cast.parts[c].get("solid"): im = comfy.threads(im)
         if c == "eye_white": im = comfy.noink(im)
         if c in s.get("cels", {}): im = half(im, s["cels"][c])

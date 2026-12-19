@@ -169,6 +169,17 @@ def threads(im):
     a = np.asarray(im).copy(); al = (a[..., 3] > 60).astype(np.uint8); r = max(3, round(min(al.shape) / 260)); k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)); core = cv2.dilate(cv2.morphologyEx(al, cv2.MORPH_OPEN, k), k); lab, _ = nd.label((al > 0) & (core == 0)); n = np.bincount(lab.ravel()); a[np.isin(lab, np.flatnonzero(n > 8 * r * r)) & (lab > 0)] = 0; return Image.fromarray(a, "RGBA")
 
 
+def seen(im, ref, bare=None):
+    """for a part on which nothing lies: all of it shows in the picture it came from. What does not (the inside of the hair, drawn where the face was) is no part of it. bare: the same picture without the part; where the two are the same (lashes, the line of the jaw) it is not there either"""
+    a = np.asarray(im).copy(); H, W = a.shape[:2]; f = max(1, round(max(H, W) / 1560)); S = lambda i: cv2.GaussianBlur(cv2.resize(i, (W // f, H // f), interpolation=cv2.INTER_AREA), (0, 0), .8).astype(np.int16); al = cv2.resize(a[..., 3], (W // f, H // f), interpolation=cv2.INTER_AREA) > 128; A, M = S(a[..., :3]), S(np.asarray(ref.convert("RGB").resize((W, H)) if ref.size != (W, H) else ref.convert("RGB"))); k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+    def off(x, y): return np.min([np.abs(x - np.roll(y, (dy, dx), (0, 1))).max(-1) for dy in (-2, -1, 0, 1, 2) for dx in (-2, -1, 0, 1, 2)], 0)
+    same = al & (off(A, M) < 30)
+    if bare is not None: B = S(np.asarray(bare.convert("RGB"))); over = cv2.morphologyEx((off(M, B) > 22).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)); same &= cv2.morphologyEx(over, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))) > 0      # (wide enough for a lash that a lock crosses)
+    same = nd.uniform_filter(same.astype(np.float32), 5) > .5; same = cv2.morphologyEx(same.astype(np.uint8), cv2.MORPH_CLOSE, k) > 0; gone = al & ~same; lab, _ = nd.label(gone); n = np.bincount(lab.ravel()); gone = np.isin(lab, np.flatnonzero(n > 4e-4 * al.size)) & (lab > 0)      # small differences are drawing, not inside
+    if not gone.any(): return im
+    rest = al & ~gone; lab, _ = nd.label(rest); n = np.bincount(lab.ravel()); n[0] = 0; gone |= np.isin(lab, np.flatnonzero(n < 1.2e-4 * al.size)) & (lab > 0); z = np.clip((cv2.resize(cv2.GaussianBlur(gone.astype(np.float32), (0, 0), .9), (W, H), interpolation=cv2.INTER_CUBIC) - .5) * 5 + .5, 0, 1); a[..., 3] = (a[..., 3] * (1 - z)).astype(np.uint8); a[a[..., 3] == 0] = 0; return Image.fromarray(a, "RGBA")
+
+
 def noink(im):
     """an eye white has no outline of its own: the lashes are that. Ink round it would stay standing when the lid comes down"""
     a = np.asarray(im).copy(); z = a[..., 3] > 100; l = a[..., :3].astype(np.float32) @ np.float32([.3, .59, .11])
@@ -238,6 +249,8 @@ def paint(server, model, prompt, refs, mp=1.77, seed=0, files=None, alpha=None, 
     return back(key(im) if alpha == "key" else im if alpha and im.mode == "RGBA" else flat(im.convert("RGB")), size)
 
 
-if __name__ == "__main__":                                                                 # by hand: python -m kirie.comfy --model klein3 --out x.png "Make her completely bald ..." master.png
-    p = argparse.ArgumentParser(); a = p.add_argument; a("prompt"); a("refs", nargs="+"); a("--server", default="http://127.0.0.1:8188"); a("--model", default="klein3", choices=FILES); a("--out", required=True); a("--mp", type=float, default=1.77); a("--seed", type=int, default=0); a("--alpha", choices=("own", "key")); o = p.parse_args()
-    paint(o.server, o.model, pathlib.Path(o.prompt).read_text() if pathlib.Path(o.prompt).is_file() else o.prompt, o.refs, o.mp, o.seed, alpha=o.alpha).save(o.out)
+if __name__ == "__main__":                                                                 # by hand, with the servers and file names of the first painter of this kind: python -m kirie.comfy --model klein3 --out x.png "Make her completely bald ..." master.png
+    from .painter import config
+    c = next((s for s in config().get("painter", {}).values() if s.get("kind") == "comfy"), {}); p = argparse.ArgumentParser(); a = p.add_argument; a("prompt", help="the request, or a .txt file with it"); a("refs", nargs="+"); a("--server"); a("--model", default="klein3", choices=FILES); a("--out", required=True); a("--mp", type=float, default=1.77); a("--seed", type=int, default=0); a("--alpha", choices=("own", "key")); o = p.parse_args()
+    M = [m if isinstance(m, dict) else dict(url=m) for m in c.get("servers", ["http://127.0.0.1:8188"])]; m = next((m for m in M if m["url"] == o.server), None) or (dict(url=o.server) if o.server else next((m for m in M if o.model in m.get("models", ("klein3", "qwen21"))), M[0]))
+    paint(m["url"], o.model, pathlib.Path(o.prompt).read_text() if o.prompt.endswith(".txt") else o.prompt, o.refs, o.mp, o.seed, {**c.get("files", {}).get(o.model, {}), **m.get("files", {}).get(o.model, {})}, o.alpha).save(o.out)

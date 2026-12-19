@@ -39,7 +39,7 @@ def unfinished(M, bg, f, size=SIZE):
 def draw(cast, takes=2, notes="", painter=None):
     t = cast.opt("whole", {}); size = tuple(t.get("canvas", SIZE)); M, bg, f = frame(cast, float(t.get("heads", 6.5)), size); src = cast.run / "whole_start.png"; Image.fromarray(unfinished(M, bg, f, size)).save(src); refs = [src]; second = ""
     if t.get("ref") and (cast.run / "ref.png").exists(): refs.append(cast.run / "ref.png"); second = "\nTHE SECOND PICTURE shows the same character in the original illustration. Take from it what she wears below the waist, how her legs, hands and shoes are drawn, and how the artist sets hard black shadows. Not its pose, not its background.\n"
-    P = Painter(painter, cast.run); p = (ROOT / "prompts/whole.txt").read_text().format(wear=t.get("wear", ""), build=t.get("build", "an adult"), feet=round(100 * f["feet"]), second=second, notes=notes).strip()
+    P = Painter(painter, cast.run); local = P.spec["kind"] == "comfy"; refs = refs[:1] if local else refs; p = (ROOT / f"prompts/whole{'_short' if local else ''}.txt").read_text().format(wear=t.get("wear", ""), build=t.get("build", "an adult"), feet=round(100 * f["feet"]), second=second, notes=notes).strip()
     def one(i): shutil.copy(P.paint(p, refs, size="4k", aspect="9:16", take=i, label="whole"), cast.run / f"whole_{i}.png"); print(f"  whole_{i}.png {Image.open(cast.run / f'whole_{i}.png').size}", flush=True)
     with ThreadPoolExecutor(4) as ex: list(ex.map(one, range(takes)))
     for i in range(takes): print(f"  whole_{i}: {fit(cast, cast.run / f'whole_{i}.png')['note']}")
@@ -55,7 +55,7 @@ def fit(cast, f):
     from .cels import drift
     M = rgb(cast.master); w = rgb(f); H, W = w.shape[:2]; _, bg, g = frame(cast, float(cast.opt("whole", {}).get("heads", 6.5)), tuple(cast.opt("whole", {}).get("canvas", SIZE))); sx = g["px"] * tuple(cast.opt("whole", {}).get("canvas", SIZE))[0] / W; sy = g["px"] * tuple(cast.opt("whole", {}).get("canvas", SIZE))[1] / H      # master pixels to one of its own
     h = int(M.shape[0] * .97 / sy); T = np.array([[1 / sx, 0, -g["at"][0] / sx], [0, 1 / sy, -g["at"][1] / sy]], np.float32); m = cv2.warpAffine(cv2.GaussianBlur(M, (0, 0), .45 * sx), T, (W, h), flags=cv2.INTER_LINEAR, borderValue=tuple(float(v) for v in bg)); a = np.dstack([m, np.where(np.abs(m.astype(int) - bg).max(-1) > 10, 255, 0).astype(np.uint8)])
-    g4 = lambda i: nd.gaussian_filter(cv2.resize(cv2.cvtColor(i, cv2.COLOR_RGB2GRAY), None, fx=.25, fy=.25, interpolation=cv2.INTER_AREA).astype(np.float32), 1); (ox, oy), _ = cv2.phaseCorrelate(g4(m), g4(w[:h]), cv2.createHanningWindow((W // 4, h // 4), cv2.CV_32F)); ox, oy = round(4 * ox), round(4 * oy)      # the whole drawing may have slipped by more than the fine measure can see
+    g4 = lambda i: nd.gaussian_filter(cv2.resize(cv2.cvtColor(i, cv2.COLOR_RGB2GRAY), (W // 4, h // 4), interpolation=cv2.INTER_AREA).astype(np.float32), 1); (ox, oy), _ = cv2.phaseCorrelate(g4(m), g4(w[:h]), cv2.createHanningWindow((W // 4, h // 4), cv2.CV_32F)); ox, oy = round(4 * ox), round(4 * oy)      # the whole drawing may have slipped by more than the fine measure can see
     if max(abs(ox), abs(oy)) > 6: a = cv2.warpAffine(a, np.float32([[1, 0, ox], [0, 1, oy]]), (W, h)); print(f"  the figure slipped by {ox}, {oy} px")
     else: ox = oy = 0
     d = np.array(drift(a, w[:h])).reshape(-1, 5)
@@ -104,7 +104,9 @@ VIEWS = tomllib.loads((ROOT / "prompts/figure.toml").read_text())
 
 def view(cast, sheet, painter=None, take=0, notes=""):
     """the picture a sheet's cels are painted from, and measured against -> runs/<name>/<sheet>/master.png"""
-    w = json.loads((cast.run / "whole.json").read_text()); s = w["sheets"][sheet]; c = Cast(cast.run, sheet); c.run.mkdir(exist_ok=True); src = c.run / "soft.png"; Image.fromarray(soft(cast, w, s)).save(src); v = VIEWS[sheet]["view"]; t = v["text"].format(keep=cast.t.get(sheet, {}).get("keep", v.get("keep", "")), notes=notes).strip(); p = Painter(painter, cast.run).paint(t, [src], size="4k", aspect=s["aspect"], take=take, label=f"sheet_{sheet}"); im = Image.open(p).convert("RGB")
+    w = json.loads((cast.run / "whole.json").read_text()); s = w["sheets"][sheet]; c = Cast(cast.run, sheet); c.run.mkdir(exist_ok=True); src = c.run / "soft.png"; Image.fromarray(soft(cast, w, s)).save(src); v = VIEWS[sheet]["view"]; P = Painter(painter, cast.run); p = src
+    for i, t in enumerate(v["short"] if P.spec["kind"] == "comfy" else [v["text"]]): p = P.paint(t.format(keep=cast.t.get(sheet, {}).get("keep", v.get("keep", "")), notes=notes).strip(), [p], size="4k", aspect=s["aspect"], take=take, label=f"sheet_{sheet}" + f"_{i + 1}" * (i > 0))
+    im = Image.open(p).convert("RGB")
     if im.size != tuple(s["size"]): im = im.resize(s["size"], Image.LANCZOS)
     im.save(c.master); (c.run / "sheet.json").write_text(json.dumps(s)); print(f"  {sheet}: {c.master}", flush=True); return c
 

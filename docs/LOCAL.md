@@ -1,7 +1,8 @@
 # Painting on your own graphics card
 
-A character can be painted without any account, by two open models on an ordinary graphics card. It costs electricity and about ten minutes a whole figure on one good card,
-and the pictures stay on your machine. The first drawing is the exception: see "What stays with the large models".
+A character can be painted without any account, by two open models on an ordinary graphics card. It costs electricity and about a quarter of an hour for a whole figure on one RTX 3080,
+repairs not counted, and the pictures stay on your machine. The one exception is the first drawing: the models we tried keep the hand of the artist but make the body stiff and flat. It decides everything after it and it is one picture, so buy that one, or draw it yourself:
+`kirie new`, `kirie master` with a large model, everything else with `--painter local`.
 
 ## What you need
 
@@ -29,7 +30,10 @@ unet = "flux3_image_klein_sd-Q8_0.gguf"
 A machine that can do less says so: `servers = [{url = "http://127.0.0.1:8188"}, {url = "http://10.0.0.7:8188", models = ["qwen21"], mp = 1.1, files = {qwen21 = {kv_dtype = "int8"}}}]`.
 With 16 GB of memory beside an 8 GB card, `mp = 1.1` and `kv_dtype = "int8"` are needed: Qwen keeps a cache that grows with the picture.
 
-Then everything goes as always: `kirie paint NAME`, `kirie fix NAME`, `kirie rig NAME`. `kirie doctor` says what is missing.
+Then everything goes as always: `kirie paint`, `kirie fix`, `kirie whole`, `kirie rig`. `kirie doctor` says what is missing.
+
+With room for a third model (20B, 16 GB of graphics memory, or patience) add Qwen-Image-Edit-2511 and its 4-step LoRA ([files](https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI), Apache 2.0) and name it: `models = ["klein3", "qwen21", "qwen2511"]`.
+It takes the hair, the face and the head off without moving anything else by more than a third of a pixel.
 
 ## How it works: the character is peeled
 
@@ -59,7 +63,9 @@ What we learned, in the order in which it cost us time:
 6. **The reference goes in at the size that comes out.** Nodes that resize it silently are why people say that these models shift a picture by 8 px.
 7. **Mend after every step, not at the end.** Each pass leaves a little grain, bends the colours by 5 to 20 levels and moves the drawing by a pixel or two, and the next pass makes more of it. Code puts all three right
    against the picture the step came from (`comfy.calm`, `flat`, `onto`, `tone`).
-8. **A new picture is free.** A step that does not lie on its picture is painted again, by the other model, then with another seed, and the best one stays.
+8. **The front hair is what you could see before.** Asked for the hair alone, every model also draws the inside of it, right where the face belongs. Nothing lies on the front hair, so all of it shows in the picture before: what does not, goes (`comfy.seen`).
+9. **A number is not a look.** Our first Toba had no face: hair was painted over it, and 66 of 75 gates passed all the same. Look at the sheets.
+10. **A new picture is free.** A step that does not lie on its picture is painted again, by the other model, then with another seed, and the best one stays.
 
 ## Your own steps
 
@@ -69,6 +75,9 @@ A character file can change any step and add others. Most characters need only t
 [peel]
 who = "the girl"                    # how the requests speak of the character
 her = "her"
+
+[peel.bald]                         # name what is special about the face: "marks on the skin" lost a blush, "dark colour" made magenta eyes brown
+say = "... keep the pink hatched blush lines on both cheeks ..."
 
 [parts.bows]
 window = [0.12, 0.03, 0.88, 0.42]   # where the bows are
