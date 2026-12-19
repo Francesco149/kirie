@@ -1,11 +1,12 @@
 """The loop: check the cels, send every failure back to the painter as a ticket that says what is wrong and where, keep the
 better of the two pictures, until nothing fails or the rounds are used up. Nobody looks at anything here; a person is asked
 only about what is left over (kirie check, the sheets)."""
-import json, shutil
+import contextlib, io, json, pathlib, shutil, tempfile
 import numpy as np
 from PIL import Image
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from . import cels, face, gates
+from .cast import Cast
 
 VIEWED = ("cut", "double", "hole")
 
@@ -26,18 +27,48 @@ def look(cast):
     gates.check_cels(cast, R, f); return R
 
 
-def run(cast, rounds=3, painter=None):
-    tries = cast.run / "tries"; tries.mkdir(exist_ok=True); log = []; R = look(cast); n0 = len(R.bad()); t = False
-    for r in R.bad():                                                                      # what code can put right needs no painter
+def _alone(job):
+    """how bad part k is with its new picture and every other cel as it was"""
+    run, k, n = job; run = pathlib.Path(run)
+    with tempfile.TemporaryDirectory() as t:
+        d = pathlib.Path(t) / run.name; d.mkdir()
+        for f in run.iterdir():
+            if f.is_file() and f.suffix in (".toml", ".json", ".png"): shutil.copy(f, d / f.name)
+        shutil.copytree(run / "cels", d / "cels", ignore=shutil.ignore_patterns(".final"))
+        for x in ("png", "json"): shutil.copy(run / "tries" / f"{k}.{n}.new.{x}", d / "cels" / f"{k}.{x}")
+        with contextlib.redirect_stdout(io.StringIO()): return badness(look(Cast(d)), k)
+
+
+def _code(cast, k, R, tries, log):
+    """the same cel drawn in code; kept when the gates like it better than the painted one"""
+    was = badness(R, k); png, js = cast.cels / f"{k}.png", cast.cels / f"{k}.json"; j = json.loads(js.read_text())
+    if j.get("source") == "code": return R
+    for x in (png, js): shutil.copy(x, tries / f"{k}.painted{x.suffix}")
+    Image.fromarray(cels.clean(cels.CODE[cast.parts[k]["code"]](cast, k)), "RGBA").save(png); js.write_text(json.dumps({**j, "source": "code", "place": {}})); Q = look(cast); now = badness(Q, k); log.append(dict(part=k, before=round(was, 2), after=round(now, 2), kept="code" if now < was else "old")); print(f"  {k}: {was:.2f} -> {now:.2f} drawn in code{'' if now < was else ' (kept the painted one)'}", flush=True)
+    if now < was: return Q
+    for x in (png, js): shutil.copy(tries / f"{k}.painted{x.suffix}", x)
+    return look(cast)
+
+
+def _trim(cast, R, tries):
+    """flat pieces of the front hair that really lie behind the neck: code takes them off, no painter needed"""
+    t = False
+    for r in R.bad():
         if r["gate"] == "cut" and r["part"] == "hair_front" and "BEHIND" in r["ticket"]:
             C = gates.Cels(cast); e, ink = C.outline("hair_front"); z = np.zeros_like(e)
             for x0, y0, x1, y1 in r["where"]: z[int(y0 * C.H / 100):int(y1 * C.H / 100) + 1, int(x0 * C.W / 100):int(x1 * C.W / 100) + 1] = True
             keep = tries / "hair_front.0.png"; shutil.copy(cast.cels / "hair_front.png", keep); t = cels.trim(cast, "hair_front", z & e & ~ink); print(f"  hair_front: {100 * t:.1f}% of it, flat pieces that lie behind the neck, trimmed off")
-    if t: R = look(cast)
+    return look(cast) if t else R
+
+
+def run(cast, rounds=3, painter=None):
+    tries = cast.run / "tries"; tries.mkdir(exist_ok=True); log = []; done = set(); R = look(cast); n0 = len(R.bad())
+    R = _trim(cast, R, tries)
+    for k in [k for k in cast.parts if cast.parts[k].get("code") and badness(R, k)]: R = _code(cast, k, R, tries, log)      # a surface nobody sees at rest: code first, it costs nothing
     for n in range(1, rounds + 1):
         T = {}
         for r in R.bad():
-            if r["part"] in cast.parts and r["ticket"]: T.setdefault(r["part"], []).append(r)
+            if r["part"] in cast.parts and r["ticket"] and r["part"] not in done: T.setdefault(r["part"], []).append(r)
         if not T: break
         print(f"round {n}: " + "; ".join(f"{k} ({', '.join(x['gate'] for x in v)})" for k, v in T.items()), flush=True)
         with ThreadPoolExecutor(4) as ex:                                                  # a part behind others: its own view is mended first
@@ -48,15 +79,16 @@ def run(cast, rounds=3, painter=None):
             j = json.loads((cast.cels / f"{k}.json").read_text()); take[k] = int(j.get("take") or 0) + 1
             for x in ("png", "json"): shutil.copy(cast.cels / f"{k}.{x}", tries / f"{k}.{n}.{x}")
         if "hair_front" in T: (cast.cels / ".behind.png").unlink(missing_ok=True)
-        cels.paint(cast, list(T), tickets={k: " ".join(dict.fromkeys(t)) for k, t in T.items()}, takes=take, painter=painter); Q = look(cast)
+        cels.paint(cast, list(T), tickets={k: " ".join(dict.fromkeys(t)) for k, t in T.items()}, takes=take, painter=painter)
+        for k in T:                                                                        # every new picture is judged alone, among the old others: a head that went wrong must not cost the hair its place
+            for x in ("png", "json"): shutil.copy(cast.cels / f"{k}.{x}", tries / f"{k}.{n}.new.{x}"); shutil.copy(tries / f"{k}.{n}.{x}", cast.cels / f"{k}.{x}")
+        with ProcessPoolExecutor(min(3, len(T))) as ex: now_ = dict(zip(T, ex.map(_alone, [(str(cast.run), k, n) for k in T])))
         for k in T:
-            now = badness(Q, k); better = now < was[k]; log.append(dict(round=n, part=k, gates=[r["gate"] for r in R.bad() if r["part"] == k], before=round(was[k], 2), after=round(now, 2), kept="new" if better else "old")); print(f"  {k}: {was[k]:.2f} -> {now:.2f}{'' if better else ' (kept the old one)'}", flush=True)
-            if not better:
-                for x in ("png", "json"): shutil.copy(tries / f"{k}.{n}.{x}", cast.cels / f"{k}.{x}")
-                j = json.loads((cast.cels / f"{k}.json").read_text()); j["take"] = take[k]; (cast.cels / f"{k}.json").write_text(json.dumps(j))
-        R = look(cast)
-    for k in {r["part"] for r in R.bad() if r["part"] in cast.parts and cast.parts[r["part"]].get("code")}:      # the painter did not manage: code draws it
-        Image.fromarray(cels.clean(cels.CODE[cast.parts[k]["code"]](cast, k)), "RGBA").save(cast.cels / f"{k}.png"); j = json.loads((cast.cels / f"{k}.json").read_text()); j.update(source="code", place={}); (cast.cels / f"{k}.json").write_text(json.dumps(j)); log.append(dict(part=k, kept="code")); print(f"  {k}: drawn in code"); R = look(cast)
+            now = now_[k]; better = now < was[k]; done |= {k} if now > was[k] - .15 and now else set(); log.append(dict(round=n, part=k, gates=[r["gate"] for r in R.bad() if r["part"] == k], before=round(was[k], 2), after=round(now, 2), kept="new" if better else "old")); print(f"  {k}: {was[k]:.2f} -> {now:.2f}{'' if better else ' (kept the old one)'}{'; no third picture' if k in done else ''}", flush=True)
+            if better:
+                for x in ("png", "json"): shutil.copy(tries / f"{k}.{n}.new.{x}", cast.cels / f"{k}.{x}")
+            else: j = json.loads((cast.cels / f"{k}.json").read_text()); j["take"] = take[k]; (cast.cels / f"{k}.json").write_text(json.dumps(j))
+        R = _trim(cast, look(cast), tries)
     for k in dict.fromkeys(r["part"] for r in R.bad() if r["gate"] == "double" and r["part"] in cast.parts and not cast.parts[r["part"]].get("code")):
         shutil.copy(cast.cels / f"{k}.png", tries / f"{k}.copies.png"); t = cels.uncopy(cast, k, [q for q in cast.order[cast.order.index(k) + 1:] if not cast.parts[q].get("tile") and not cast.parts[q].get("derived")]); log.append(dict(part=k, kept="copies taken out")); print(f"  {k}: copies of what lies on it taken out in code ({100 * t:.1f}% of it)"); R = look(cast)
     f = cast.run / "fix.json"; f.write_text(json.dumps(dict(failures_before=n0, failures_after=len(R.bad()), log=log), indent=1)); gates.show(R, "cels: "); return R
