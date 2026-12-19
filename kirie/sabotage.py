@@ -39,7 +39,8 @@ def flat(): pose.YAW = np.radians(1.5)
 def wild(): pose.YAW = np.radians(48)
 def loose_back(): pose.Head.back = lambda s, x, y: np.full(np.broadcast(np.asarray(x, float), np.asarray(y, float)).shape, 1.05)      # the hair behind the head as deep as the tip of the nose
 def corner():
-    t = pose.Head.hair; pose.Head.hair = lambda s, x, y, lift=.1: np.minimum(t(s, x, y, lift), np.interp(y, [s.crown, s.crown + .22 * s.H, s.eye], [.10, .88, 1.1]))      # the hair's depth in straight pieces: a bend in every strand at one height
+    def hair(s, x, y, lift=.1): e = s.chin - s.eye; u = np.clip(np.abs(np.asarray(x, float) - s.cx) / (1.12 * s.R), 0, 1); m = np.interp(y, [s.crown - .12 * s.H, s.crown + .04 * s.H, s.crown + .22 * s.H, s.eye - .4 * e], [-.06, .10, .85, 1.1]); return .3 + (m - .3) * (1 - u ** 2.4)
+    pose.Head.hair = hair                                                                  # the hair's depth in straight pieces, as it once was: a bend in every strand at one height
 def sticker(): worn.Solid.z = lambda s, x, y, Z=None: np.full(np.broadcast(np.asarray(x, float), np.asarray(y, float)).shape, .15 * s.H.R if Z is None else 0.0); worn.Solid.carried = lambda s, A, ax, ay: s.H.turn(np.array([A]), .15, ax, ay)[0]      # one depth for all of a hat, a mask, an ear
 def sliding():
     t = pose.Figure.sway; pose.Figure.sway = lambda s, P, x, y, z: t(s, P, x, y, z) + [.08 * s.R * x / 10, 0]                          # she skates instead of turning
