@@ -16,6 +16,8 @@ def main():
     p = s.add_parser("sabotage", help="break a good character on purpose and see whether the gates notice"); p.add_argument("name"); p.add_argument("--workers", type=int, default=5)
     p = s.add_parser("sheet", help="pictures and a film of the exported model, to look at"); p.add_argument("name"); p.add_argument("--no-film", action="store_true")
     p = s.add_parser("review", help="a blind review of the sheets by a fresh pair of eyes"); p.add_argument("name")
+    p = s.add_parser("story", help="how this character was made, every picture of the run in order, as one page"); p.add_argument("name"); p.add_argument("--no-open", action="store_true")
+    p = s.add_parser("vts", help="models ready for VTube Studio, with mapping, hotkeys and instructions, as one zip"); p.add_argument("names", nargs="+"); p.add_argument("--out")
     s.add_parser("setup", help="fetch and build the rig backend (once)")
     p = s.add_parser("psd", help="the cels as a layered Photoshop file"); p.add_argument("name")
     p = s.add_parser("best", help="try every picture of a part that was already painted, keep the best"); p.add_argument("name"); p.add_argument("parts", nargs="+")
@@ -53,6 +55,13 @@ def main():
     elif a.cmd == "sheet":
         from . import sheets
         sheets.make(Cast(a.name), not a.no_film)
+    elif a.cmd == "story":
+        import webbrowser
+        from . import story
+        o = story.make(Cast(a.name)); a.no_open or webbrowser.open(o.as_uri())
+    elif a.cmd == "vts":
+        from . import vts
+        vts.pack(a.names, a.out)
     elif a.cmd == "review":
         from . import review
         review.run(Cast(a.name))

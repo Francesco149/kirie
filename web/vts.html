@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Trying the models in VTube Studio</title>
+<style>
+:root{color-scheme:dark;--bg:#17110f;--card:#231a17;--ink:#f4ebdf;--dim:#b9a99b;--line:#3f312b;--red:#e0442f;--gold:#e3a64b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Segoe UI","Avenir Next",system-ui,sans-serif}main{max-width:900px;margin:0 auto;padding:56px 24px 100px}
+h1{font-size:44px;line-height:1.05;margin:0 0 10px;letter-spacing:-.02em}h2{font-size:26px;margin:54px 0 10px}p{margin:0 0 14px}.dim{color:var(--dim)}
+.models{display:flex;flex-wrap:wrap;gap:16px;margin:26px 0 0}.models figure{margin:0;width:156px}.models img{width:156px;display:block;border-radius:6px}.models figcaption{font-size:14px;line-height:1.45;color:var(--dim);padding-top:7px}.models b{display:block;color:var(--ink);font-size:17px}
+code{font:14px ui-monospace,Consolas,monospace;background:var(--card);padding:2px 6px;border-radius:4px;overflow-wrap:anywhere}.models code{display:inline-block;font-size:12px;margin-top:3px}kbd{font:600 14px "Segoe UI",system-ui;border:1px solid #6a564c;border-bottom-width:3px;border-radius:5px;padding:1px 9px;background:var(--card)}
+ol{padding-left:26px;margin:0}ol>li{margin:0 0 12px;padding-left:6px}ol>li::marker{color:var(--red);font-weight:800}.path{display:block;margin:8px 0;padding:10px 14px}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;vertical-align:top;padding:9px 14px 9px 0;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:600;font-size:14px}.keys{max-width:420px}.check td:first-child{width:38%;font-weight:600}.fix td:first-child{width:42%}
+</style><main>
+<h1>Trying the models in VTube Studio</h1><p class="dim">About ten minutes. Tracking and hotkeys are already set up in each folder.</p><div class="models"><!--MODELS--></div>
+<h2>Put them in</h2><ol>
+<li>Install <b>VTube Studio</b> from Steam if it is not there (free), start it once, then close it.</li>
+<li>In Steam, right-click VTube Studio, then <b>Manage</b>, then <b>Browse local files</b>. From there open<code class="path">VTube Studio_Data\StreamingAssets\Live2DModels</code></li>
+<li>Copy the folders from <code>Live2DModels</code> in this package into it. Each model keeps its own folder, not one folder deeper.</li>
+<li>Start VTube Studio. Double-click the background if no buttons show, click the <b>person</b> icon at the top left, and pick a model.</li>
+<li>If it offers <b>Auto-Setup</b>, say no: the mapping is already there.</li></ol>
+<h2>Connect your face</h2><ol>
+<li>Open the settings (gear), then the <b>camera</b> tab. Choose your webcam and switch the camera on. An iPhone with the VTube Studio app tracks eyes and mouth better.</li>
+<li>Sit as you do on stream, look straight ahead with a calm face and open eyes, and press <b>Calibrate</b>.</li>
+<li>Drag to move her, mouse wheel to change her size, <kbd>Ctrl</kbd> + wheel to turn her.</li></ol>
+<h2>Expressions</h2><table class="keys"><!--KEYS--></table><p class="dim" style="margin-top:10px">The same keys again switch them off. If nothing happens, check that hotkeys are switched on in the hotkey tab.</p>
+<h2>What to look at</h2><table class="check">
+<tr><td>Look slowly left and right</td><td>The fringe bends in one soft curve. The hat's jewel, the mask, the bows and the ears go with the hair they sit on.</td></tr>
+<tr><td>Look up, then down</td><td>A hat's brim opens and shows its underside, then closes and shows its top. No gap at the ears or under the chin.</td></tr>
+<tr><td>Tilt your head</td><td>Long hair, tassels and earrings keep hanging down.</td></tr>
+<tr><td>Blink, then wink</td><td>Eyes shut all the way. Open eyes are really open.</td></tr>
+<tr><td>Talk, then grin</td><td>The mouth follows without popping.</td></tr>
+<tr><td>Shake your head and stop</td><td>Hair swings and settles in about a second.</td></tr>
+<tr><td>Lean with your whole body</td><td>The full figures lean from the hips and their feet stay put.</td></tr></table>
+<h2>If something is off</h2><table class="fix">
+<tr><td>The model does not show up, or stands still</td><td>Close VTube Studio, delete the file that ends in <code>.vtube.json</code> in that model's folder, start again and accept <b>Auto-Setup</b>. It finds everything by itself; only the hotkeys have to be made again.</td></tr>
+<tr><td>Eyes stay half shut</td><td>Calibrate again with open eyes. Still half shut: model settings, <i>Eye Open Left</i> and <i>Right</i>, lower the upper input number from 1 to about 0.7.</td></tr>
+<tr><td>Hair swings too little or too much</td><td>Model settings, physics strength. 50 is the starting point, 60 to 70 is livelier.</td></tr>
+<tr><td>She moves less than you do</td><td>Model settings, <i>Face Left/Right Rotation</i>: input from -20 to 20 instead of -30 to 30.</td></tr>
+<tr><td>One eye closes the other one too</td><td>Camera settings: switch off the option that links both eyes.</td></tr></table>
+<h2>Into OBS</h2><ol><li>In VTube Studio choose the background with the <b>transparent in capture</b> option.</li><li>In OBS add a <b>Game Capture</b> of VTube Studio and tick <b>Allow Transparency</b>.</li></ol>
+<h2>Good to know</h2><p>Hands keep the pose they are drawn in, and arms swing with the body but do not follow hand tracking. The models load in Live2D's own software, but nobody has run them in VTube Studio before: you are the first. If one misbehaves, a screenshot or a short clip is enough for me, and the log, if it does not load at all:<code class="path">%USERPROFILE%\AppData\LocalLow\DenchiSoft\VTube Studio\Player.log</code></p>
+</main></html>
