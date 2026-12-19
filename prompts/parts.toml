@@ -36,6 +36,7 @@ The inside is fully opaque. Everything outside is fully transparent: no backgrou
 off = true
 from = "nobody"
 over = "hair_back"
+rides = "hair_back"
 part = "the LONG BACK HAIR: the hair that hangs down behind the neck and shoulders, as wide and as long as it is in the picture"
 hidden = "At its top it goes on upwards behind the head, closed across; below, every lock runs to its own pointed, outlined tip. Where the neck and body were it is one continuous surface in its own shadow tone."
 without = "no face, no skin, no ears, no fringe, no top hair, no locks that hang in front of the ears or shoulders, no hair ornaments, no body, no clothes"

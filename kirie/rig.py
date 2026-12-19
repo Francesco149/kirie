@@ -117,10 +117,10 @@ def build(cast, f, out, atlas=4096):
     m.rotation("Skull", "Breath", H.pivot, dict(ParamAngleZ=(-30, 0, 30)), lambda p: ROLL * p["ParamAngleZ"] / 30)
 
     XY = dict(ParamAngleX=X5, ParamAngleY=Y5); turns = {}
-    def turn(kind, rect, cells=(16, 16), name=None):
-        """the warp that turns parts of one kind of depth, made when first needed"""
+    def turn(kind, rect, cells=(16, 16), name=None, sag=None):
+        """the warp that turns parts of one kind of depth, made when first needed. `sag`: how what hangs keeps hanging when the head tilts, fn(points, ParamAngleZ)"""
         key = name or f"Turn{str(kind).title().replace('.', '_').replace('-', 'm')}"
-        if key not in turns: m.warp(key, "Skull", rect, *cells, XY, lambda p, g: H.turn(g, kind, p["ParamAngleX"], p["ParamAngleY"])); turns[key] = rect
+        if key not in turns: m.warp(key, "Skull", rect, *cells, dict(**XY, ParamAngleZ=(-30, 0, 30)) if sag else XY, lambda p, g: H.turn(sag(g, p["ParamAngleZ"]) if sag else g, kind, p["ParamAngleX"], p["ParamAngleY"])); turns[key] = rect
         return key
     face_rect = (cx - 1.35 * R, H.eye - 1.1 * R, cx + 1.35 * R, H.chin + .45 * R); layer = {}
 
@@ -147,6 +147,11 @@ def build(cast, f, out, atlas=4096):
             i = near(V); root, L = roots[i], Ls[i]; d = V - root; q = np.clip((np.hypot(d[:, 0], d[:, 1]) / L - pin) / (1 - pin), 0, 1.15); an = -(s * amp * (q ** .8 if not spec.get("rigid") else np.ones(len(V))) + t * amp * .9 * np.clip((q - .35) / .65, 0, 1.2) ** 1.6 * (0 if spec.get("rigid") else 1)); c, n = np.cos(an), np.sin(an); return root + np.stack([d[:, 0] * c - d[:, 1] * n, d[:, 0] * n + d[:, 1] * c], 1)
         return go
 
+    def hang():
+        """long hair and the inner hair behind it are one thing and move in one warp. It hangs from the skull and lies on the back: it belongs to both, so it is a child of the body and takes the head's angles itself"""
+        if "TurnHairLong" not in m.def_: r = np.array([_rect(*tex(q, S), .15) for q in ("hair_long", "hair_back") if q in cast.parts]); m.warp("TurnHairLong", "Breath", (r[:, 0].min(), r[:, 1].min(), r[:, 2].max(), r[:, 3].max()), 30, 12, dict(**XY, ParamAngleZ=(-30, 0, 30)), lambda p, g: H.hang(g, p["ParamAngleX"], p["ParamAngleY"], p["ParamAngleZ"]))
+        return "TurnHairLong"
+
     made = {}
     for k in cast.order:
         pt = cast.parts[k]
@@ -161,7 +166,7 @@ def build(cast, f, out, atlas=4096):
                 u, inv = np.unique(tri, return_inverse=True); m.mesh(id, top, "Body", V[u], Q[u] - [x0, y0], inv.reshape(-1, 3), ax, lambda p, V=V[u]: B.neck_follow(V, H, p.get("ParamAngleX", 0), p.get("ParamAngleY", 0), p.get("ParamAngleZ", 0)))
         elif k == "hair_back":
             a, box = tex(k, S)
-            ys = np.flatnonzero(a[..., 3].any(1)) * box[2] + box[1]; y0, y1 = max(ys[0], H.eye), ys[-1]; L = max(y1 - y0, .4 * R); sp = pt.get("swing"); r = _rect(a, box, .12); T_ = turn("back", r, (16, 16), "TurnHairBack")
+            ys = np.flatnonzero(a[..., 3].any(1)) * box[2] + box[1]; y0, y1 = max(ys[0], H.eye), ys[-1]; L = max(y1 - y0, .4 * R); sp = pt.get("swing"); r = _rect(a, box, .12); T_ = hang() if "hair_long" in cast.parts else turn("back", r, (16, 16), "TurnHairBack")
             if sp:
                 go = swing(a, box, sp, None); fn = lambda p, V, go=go: go(V, p["ParamHairBack"], p["ParamHairBackTip"])
             else:
@@ -184,7 +189,7 @@ def build(cast, f, out, atlas=4096):
             _feature(cast, f, H, m, k, turn("brow" if k == "brow" else "lash" if k in ("lash_up", "lash_low", "crease", "lash_shut") else "face", face_rect, (18, 18), {"brow": "TurnBrow", "lash_up": "TurnLash", "lash_low": "TurnLash", "crease": "TurnLash", "lash_shut": "TurnLash"}.get(k, "TurnFace")))
         elif k == "hair_front":
             a, box = tex(k, S); hang = _hang(H, a, box); r = _rect(a, box, .12)
-            made[k] = ("HairFront", turn("hair", r, (18, 16), "TurnHair"), 44, dict(ParamHairFront=(-1, 0, 1), ParamHairSide=(-1, 0, 1), ParamHairSideTip=(-1, 0, 1)), lambda p, V: hang(V, p["ParamHairFront"], p["ParamHairSide"], p["ParamHairSideTip"])); add("HairFront", a, box, *made[k][1:])
+            made[k] = ("HairFront", turn("hair", r, (18, 16), "TurnHair", hang.sag), 44, dict(ParamHairFront=(-1, 0, 1), ParamHairSide=(-1, 0, 1), ParamHairSideTip=(-1, 0, 1)), lambda p, V: hang(V, p["ParamHairFront"], p["ParamHairSide"], p["ParamHairSideTip"])); add("HairFront", a, box, *made[k][1:])
             phys += [("HairFront", HAIR, [("ParamHairFront", 1, 1.0)], [(0, 0, 1, 1, 1, 0), (0, 8, .92, .9, 1.3, 8)]), ("HairSide", HAIR, [("ParamHairSide", 1, 1.0), ("ParamHairSideTip", 2, 1.0)], [(0, 0, 1, 1, 1, 0), (0, 11, .9, .85, 1.1, 11), (0, 21, .88, .8, 1.05, 10)])]
         else:
             t = pt.get("tile"); a, box = tex(k, 1.0 if t else S); id = "".join(w.title() for w in k.split("_")); depth = {"hair_front": "hair", "hair_back": "back", "head": "face", "ear": EAR}.get(pt.get("rides"), pt.get("depth", "glasses" if k == "glasses" else "hair"))
@@ -197,8 +202,12 @@ def build(cast, f, out, atlas=4096):
                 cov = ss(.35, .65, np.array(cov))                                         # a lobe that hair covers: on the near side the lock comes further over it, and what hangs there goes with the lock, or it seems to hang from nothing
                 def hook(p, g, rt=rt, cov=cov): k_ = (cov * ss(0, .25, -np.sign(rt[:, 0] - H.cx) * np.sin(np.radians(19) * p["ParamAngleX"] / 30)) * .85)[:, None]; d = H.turn(rt, "face", p["ParamAngleX"], p["ParamAngleY"]) * (1 - k_) + H.turn(rt, "hair", p["ParamAngleX"], p["ParamAngleY"]) * k_ - rt; return g + d[np.argmin([np.abs(g[:, 0] - r[0]) for r in rt], 0)]
                 m.warp(T_, "Skull", _rect(a, box, .3), 8, 15, XY, hook)
-            else: T_ = top if pt.get("on") == "body" else turn(depth, _rect(a, box, .15), (12, 12), f"Turn{id}")
-            sp = pt.get("swing") or (dict(roots=[[(cx - .6 * R) / W_, H.eye / H_], [(cx + .6 * R) / W_, H.eye / H_]], amount=5, length=14, pin=.12) if k == "hair_long" else None)
+            elif k == "hair_long": T_ = hang()
+            elif pt.get("on") == "body": T_ = top
+            elif (w_ := pt.get("swing")) and not w_.get("rigid") and not t:
+                rt = np.array(w_.get("roots") or [w_["root"]], float) * [W_, H_]; Ls = _lengths(a, box, rt); share = w_.get("plumb", .9 if max(Ls) < .9 * R else .65); T_ = turn(depth, _rect(a, box, .3), (14, 14), f"Turn{id}", lambda g, az, rt=rt, Ls=Ls, share=share, pin=w_.get("pin", .06): H.plumb(g, az, rt, Ls, share, pin))
+            else: T_ = turn(depth, _rect(a, box, .15), (12, 12), f"Turn{id}")
+            sp = pt.get("swing") or (dict(roots=[[(cx - .6 * R) / W_, H.eye / H_], [(cx + .6 * R) / W_, H.eye / H_]], amount=3, length=14, pin=.2) if k == "hair_long" else None)
             if sp:
                 n1, n2 = f"ParamSwing{id}", f"ParamSwing{id}Tip"; P(n1, -1, 1); P(n2, -1, 1); go = swing(a, box, sp, None); ln = float(sp.get("length", 10))
                 fn = lambda p, V, go=go, n1=n1, n2=n2: go(V, p[n1], p[n2]); ax = {n1: (-1, 0, 1), n2: (-1, 0, 1)}; drive = HAIR
@@ -236,6 +245,11 @@ def _root_depth(H, a, box):
     ys, xs = np.nonzero(a[::4, ::4, 3] > 128); x, y = np.abs(xs * 4 * box[2] + box[0] - H.cx), ys * 4 * box[2] + box[1]; d = np.hypot(x, y - H.axis); n = d <= np.percentile(d, 12); return round(float(H.hair(H.cx + np.median(x[n]), np.median(y[n]))), 3)
 
 
+def _lengths(a, box, roots):
+    """how far a hanging part reaches from each of its roots"""
+    ys, xs = np.nonzero(a[::4, ::4, 3] > 60); P = np.c_[xs * 4 * box[2] + box[0], ys * 4 * box[2] + box[1]]; D = np.array([np.hypot(*(P - r).T) for r in roots]); w = D.argmin(0); return np.array([max(float(np.percentile(D[i, w == i], 98)), 1.0) if (w == i).any() else 1.0 for i in range(len(roots))])
+
+
 def _rect(a, box, pad):
     ys, xs = np.nonzero(a[..., 3] > 0); x0, x1, y0, y1 = (xs.min() * box[2] + box[0], xs.max() * box[2] + box[0], ys.min() * box[2] + box[1], ys.max() * box[2] + box[1]); w, h = x1 - x0, y1 - y0; return x0 - pad * w, y0 - pad * h, x1 + pad * w, y1 + pad * h
 
@@ -246,14 +260,17 @@ def _hang(H, a, box):
     def go(V, f, s, t):
         x, y = V[:, 0], V[:, 1]; side = np.maximum(ss(.5 * R, .95 * R, np.abs(x - cx)), ss(H.mouth, H.chin + .25 * R, y)); q = np.clip((y - base) / max(tip - base, .2 * R), 0, 1.3); dx = f * .070 * R * q ** 1.8 * (1 - side)
         h = ss(-.25 * R, .25 * R, x - cx); L = tips[0] * (1 - h) + tips[1] * h - y0; L = np.maximum(L, .5 * R); q = np.clip((y - y0) / L, 0, 1.1); k = 1 - .12 * h; d = side * k * (.85 + .35 * ss(.7 * R, 1.8 * R, L)) * (s * .13 * L * q ** 1.76 + t * .11 * L * np.clip((q - .4) / .6, 0, 1.2) ** 1.6); dx = dx + d + f * .02 * R * side * q; return V + np.c_[dx, -(d * d) / (2.2 * L)]
-    return go
+    def sag(V, az):
+        """the side locks hang down whatever the head does, the long ones nearly all the way; the fringe is too short to"""
+        x, y = V[:, 0], V[:, 1]; h = ss(-.25 * R, .25 * R, x - cx); L = np.maximum(tips[0] * (1 - h) + tips[1] * h - y0, .5 * R); q = np.clip((y - y0) / L, 0, 1.1); side = np.maximum(ss(.5 * R, .95 * R, np.abs(x - cx)), ss(H.mouth, H.chin + .25 * R, y)); a = np.radians(ROLL * az / 30) * .75 * ss(.5 * R, 1.6 * R, L); d = side * np.sin(a) * L * q ** 1.45; return V + np.c_[d, -(d * d) / (2 * L)]
+    go.sag = sag; return go
 
 
 def _shadow(cast, f, H, m, add, turn, strength):
     """the fringe's shadow on the skin: the fringe's own shape, a little lower, so it always fits and always follows"""
     a, box = load(cast, "hair_front"); R = H.R; s = .25; x0, x1, y0, y1 = int(H.cx - 1.3 * R), int(H.cx + 1.3 * R), int(H.crown), int(H.chin + .1 * R); al = cv2.resize(a[max(y0, 0):y1, max(x0, 0):x1, 3], None, fx=s, fy=s, interpolation=cv2.INTER_AREA).astype(np.float32) / 255
     skin = np.array(f["mouth"]["skin"] if f.get("mouth") else [240, 205, 185]); ink = (skin * [.80, .62, .60]).clip(0, 255); t = flat(al, ink); t[t[..., 3] < 8] = 0; hang = _hang(H, *load(cast, "hair_front")); off = np.array([.010 * R, .050 * R]); r = _rect(a, box, .12)
-    add("HairShadow", t, (max(x0, 0), max(y0, 0), 1 / s), turn("hair", r, (18, 16), "TurnHair"), 60, dict(ParamHairFront=(-1, 0, 1), ParamHairSide=(-1, 0, 1), ParamHairSideTip=(-1, 0, 1)), lambda p, V: (hang(V, p["ParamHairFront"], p["ParamHairSide"], p["ParamHairSideTip"]) + off, strength), clip=["Head"])
+    add("HairShadow", t, (max(x0, 0), max(y0, 0), 1 / s), turn("hair", r, (18, 16), "TurnHair", hang.sag), 60, dict(ParamHairFront=(-1, 0, 1), ParamHairSide=(-1, 0, 1), ParamHairSideTip=(-1, 0, 1)), lambda p, V: (hang(V, p["ParamHairFront"], p["ParamHairSide"], p["ParamHairSideTip"]) + off, strength), clip=["Head"])
 
 
 def _cheeks(f, H, m, parent):

@@ -90,7 +90,7 @@ def check_model(cast, f, R, C=None, width=640):
     if inner: R.add("ghost", "hair_back", round(ghost[0], 1), LIM["ghost"], ghost[0] <= LIM["ghost"], [pct(ghost[2], (width, h))] if ghost[0] > LIM["ghost"] else [], note=f"the inner hair looks out behind the long hair at {pv(ghost[1])}" if ghost[0] > LIM["ghost"] else "")
     for id, (v, k) in seam.items(): R.add("seam", id, round(v, 2), LIM["seam_px"], v <= LIM["seam_px"], note=f"two meshes of one drawing come apart at {pv(k)}" if v > LIM["seam_px"] else "")
     for id, (w, k, hi, lo) in st.items(): R.add("stretch", id, [hi, lo], [LIM["stretch"], LIM["squash"]], w <= 1, note=f"at {pv(k)}" if w > 1 else "")
-    _rest(cast, S, f, R); _turn(S, PS, f, R, fr); _eyes(m3, f, R); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
+    _rest(cast, S, f, R); _turn(S, PS, f, R, fr); _travel(cast, S, PS, f, R, parts); _eyes(m3, f, R); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
     R.add("size", "moc3", [sum(S.j["verts"]), round(st_, 1)], [LIM["verts"], LIM["moc_mb"]], sum(S.j["verts"]) <= LIM["verts"] and st_ <= LIM["moc_mb"]); return S
 
 
@@ -113,6 +113,19 @@ def _turn(S, PS, f, R, fr):
     for (x, y), k in at.items():
         L = dict(S.layers(k, (h["cx"] - 1.6 * h["R"], h["crown"], h["cx"] + 1.6 * h["R"], h["chin"] + .3 * h["R"]), 500, only={"Head", "EyeWhiteL", "EyeWhiteR"})); off = sum(float((L[e][..., 3] * (L["Head"][..., 3] < .5)).sum()) for e in ("EyeWhiteL", "EyeWhiteR") if e in L); worst = max(worst, (off, k))
     R.add("turn", "eyes on face", round(worst[0]), 6, worst[0] <= 6, note="eye white drawn beside the face" if worst[0] > 6 else "")
+
+
+def _travel(cast, S, PS, f, R, parts):
+    """what is behind the head's axis travels less than the face, whichever way she turns, or it seems to slide the wrong way; and what hangs below the shoulders lies on the back and hardly follows the head at all"""
+    h = f["head"]; at = {tuple(sorted((a, b) for a, b in p.items() if b)): k for k, p in enumerate(PS)}; pose = lambda **k: at[tuple(sorted((A + a, b) for a, b in k.items()))]; r = h["R"]; kx, ky, kz = pose(X=30), pose(Y=-30), pose(Z=30)
+    def go(id, k, axis, lo, hi): p = S.points(0, id); s = (p[:, 1] > lo) & (p[:, 1] < hi); return abs(float(np.median((S.points(k, id) - p)[s, axis]))) / r if s.sum() > 8 else None
+    face = (go("Head", kx, 0, h["crown"], h["chin"]), go("Head", ky, 1, h["crown"], h["chin"]))
+    for id, q in parts.items():
+        p = cast.parts.get(q, {})
+        if id not in S.ids or p.get("on") == "body" or not (q in ("hair_back", "hair_long") or p.get("rides") == "hair_back"): continue
+        v = [go(id, kx, 0, h["crown"], h["chin"] + .3 * r), go(id, ky, 1, h["crown"], h["chin"] + .3 * r)]; v = [a / b for a, b in zip(v, face) if a is not None]
+        if v: ok = max(v) <= LIM["behind"]; R.add("travel", q, [round(x, 2) for x in v], LIM["behind"], ok, note="" if ok else "it lies behind the head and travels with the face, or past it: turning and nodding, as a share of the face's way")
+        if q == "hair_long" and (w := [x for x in (go(id, kx, 0, h["chin"] + 2.4 * r, 1e9), go(id, kz, 0, h["chin"] + 2.4 * r, 1e9)) if x is not None]): ok = max(w) <= LIM["back"]; R.add("travel", q + " low", [round(x, 2) for x in w], LIM["back"], ok, note="" if ok else "the hair on her back goes with the head instead of the body, in half face widths")
 
 
 def _eyes(m3, f, R):

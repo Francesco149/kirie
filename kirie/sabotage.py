@@ -37,6 +37,7 @@ def _place(c, k):
 # faults of the rig: a constant or a function of the recipe is spoiled before the model is built
 def flat(): pose.YAW = np.radians(1.5)
 def wild(): pose.YAW = np.radians(48)
+def loose_back(): pose.Head.back = lambda s, x, y: np.full(np.broadcast(np.asarray(x, float), np.asarray(y, float)).shape, 1.05)      # the hair behind the head as deep as the tip of the nose
 def short_neck(): finish._neck_on = _short
 def _short(a, box, H): a = a.copy(); a[:int((H.chin - .02 * H.R - box[1]) / box[2])] = 0; return a
 def floating_lid(): t = rig.Eye.lid; rig.Eye.lid = lambda s, x: t(s, x) + .22 * s.h                  # the lash alone sits too high; lid and white together would open no gap
@@ -56,7 +57,7 @@ def sliced(c):
 
 
 CELS = [(moved, ("place", "restack")), (grown, ("place", "restack")), (veiled, ("veil",)), (cut, ("cut",)), (hole, ("hole",)), (doubled, ("double",)), (spilled, ("spill",)), (one_eyed, ("pair",)), (lost, ("restack",)), (sliced, ("finish",))]
-RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (short_neck, ("bare",)), (floating_lid, ("lid",)), (stiff, ("physics",)), (torn, ("stretch", "fold"))]
+RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (loose_back, ("travel",)), (short_neck, ("bare",)), (floating_lid, ("lid",)), (stiff, ("physics",)), (torn, ("stretch", "fold"))]
 
 
 def _copy(run, d):
@@ -86,6 +87,6 @@ def run(cast, workers=5):
     base = gates.Report(); f = face.measure(cast); C = gates.check_cels(cast, base, f); gates_model.check_model(cast, f, base, C); healthy = {(r["gate"], r["part"]): _num(r["value"]) for r in base.bad()}; jobs = [(str(cast.run), "cel", i) for i in range(len(CELS))] + [(str(cast.run), "rig", i) for i in range(len(RIGS))]; out = []
     with ProcessPoolExecutor(workers) as ex:
         for name, want, bad in ex.map(_one, jobs):
-            new = [(g, k) for g, k, v in bad if (g, k) not in healthy or v > 1.4 * healthy[g, k]];      # or fails far worse than it did
+            new = [(g, k) for g, k, v in bad if (g, k) not in healthy or v > 1.4 * healthy[g, k]]      # or fails far worse than it did
             hit = sorted({g for g, _ in new if g in want}); out.append(dict(fault=name, meant=list(want), caught_by=hit, also=sorted({g for g, _ in new} - set(want)), ok=bool(hit))); print(f"  {'caught' if hit else 'MISSED'}  {name:13} by {', '.join(hit) or '-':18} (meant: {', '.join(want)}; also: {', '.join(out[-1]['also']) or '-'})", flush=True)
     n = sum(o["ok"] for o in out); (cast.run / "sabotage.json").write_text(json.dumps(dict(healthy_failures=sorted(healthy), faults=out), indent=1)); print(f"  {n}/{len(out)} faults caught; on the healthy character {len(healthy)} gates fail"); return n == len(out)

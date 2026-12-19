@@ -84,6 +84,17 @@ class Head:
         return np.stack([x + dx + X * (k - 1), y + dy + Y * (k - 1)], 1)
 
 
+    def plumb(self, P, az, roots, length, share, pin=.06):
+        """what hangs from the head keeps hanging down when the head tilts: below its root it turns back against the roll, the more the further down. It lives in the skull's space, so this is a turn the other way. `share`: 1 hangs like a plumb line"""
+        P = np.asarray(P, float); i = np.argmin([np.hypot(*(P - r).T) for r in roots], 0); r, L = np.asarray(roots, float)[i], np.asarray(length, float)[i]; d = P - r; q = np.hypot(*d.T) / L; a = -np.radians(ROLL * az / 30) * share * ss(pin, pin + .55, q) * ss(-.1, .15, d[:, 1] / L)
+        return r + np.stack([d[:, 0] * np.cos(a) - d[:, 1] * np.sin(a), d[:, 0] * np.sin(a) + d[:, 1] * np.cos(a)], 1)
+
+    def hang(self, P, ax, ay, az, keep=.22):
+        """long hair behind the shoulders. At the skull it is the back of the head; further down it lies on the back and goes with that, and only `keep` of the head's movement still reaches it"""
+        P = np.asarray(P, float); Q = self.turn(P, "back", ax, ay); a = np.radians(ROLL * az / 30); X, Y = (Q - self.pivot).T; Q = self.pivot + np.stack([X * np.cos(a) - Y * np.sin(a), X * np.sin(a) + Y * np.cos(a)], 1)
+        w = 1 - (1 - keep) * ss(self.chin - .1 * self.R, self.chin + 2.4 * self.R, P[:, 1]); return P + w[:, None] * (Q - P)
+
+
 class Body:
     def __init__(self, f, body_alpha, opts):
         self.W, self.H = f["size"]; h = f["head"]; self.cx = opts.get("body_cx", h["cx"]); self.chin = h["chin"]; self.R = h["R"]

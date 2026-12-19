@@ -30,5 +30,7 @@
  "moc_mb": 12,
  "spill": 0.4,
  "rest_mouth": 0.06,
- "nape": 0.95
+ "nape": 0.95,
+ "behind": 0.55,
+ "back": 0.35
 }
