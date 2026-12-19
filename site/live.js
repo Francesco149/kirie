@@ -37,7 +37,7 @@ addEventListener("pointermove", (e) => { if (!stop && scrollY < innerHeight) on[
 document.documentElement.addEventListener("pointerleave", () => on[who]?.model?.stopLooking());
 $("#cam").onclick = async () => {
   const b = $("#cam"); if (stop) { stop(); stop = null; return b.classList.remove("on"); }
-  b.classList.add("on"); try { await live(who); const { follow } = await import("./track.js"); stop = await follow(on[who].model, { note }); } catch (e) { b.classList.remove("on"); note(e.name === "NotAllowedError" ? "The camera was not allowed" : "No camera: " + e.message); }
+  b.classList.add("on"); try { await live(who); const { follow } = await import("./track.js"); window.kirieLive = on[who].model; stop = await follow(on[who].model, { note }); } catch (e) { b.classList.remove("on"); note(e.name === "NotAllowedError" ? "The camera was not allowed" : "No camera: " + e.message); }
 };
 show("suzu");
 const thrifty = navigator.connection?.saveData || matchMedia("(prefers-reduced-motion: reduce)").matches;

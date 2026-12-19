@@ -14,13 +14,16 @@ ASK = """No painter is set up. kirie draws through an image model, and that need
 
   kirie needs an image model that can edit pictures. The simplest way is one OpenRouter key: it reaches both models that work best here
   (Nano Banana 3 for the parts, GPT Image 2.6 for the first drawing), and you pay per picture.
-    1. Make a key at https://openrouter.ai/keys and give it a spending limit. 15 dollars is enough for a whole figure, mistakes included.
-    2. Open the file private/.env in the kirie folder and add the line   OPENROUTER_API_KEY=your-key
+    1. Open an account at https://openrouter.ai, put 10 to 15 dollars of credit on it (a character took us 3 to 8, mistakes included), and
+       make a key at https://openrouter.ai/keys with that amount as its limit.
+    2. Open the file private/.env in the kirie folder (a hidden file) and write the key behind   OPENROUTER_API_KEY=
        Do not paste the key into this chat.
     3. Say "done".
+  The picture and the drawings made from it are sent to that service.
 
   Already have something else? GEMINI_API_KEY (parts and first drawing) or OPENAI_API_KEY (first drawing) go into the same file; a signed-in
-  Higgsfield CLI is found by itself; any other model, also a local one, can be called by a command of your own: docs/ADAPT.md."""
+  Higgsfield CLI is found by itself; any other model, also a local one, can be called by a command of your own; and with
+  default_painter = "manual" in private/kirie.local.toml every request can be pasted into a chat window by hand: docs/ADAPT.md."""
 
 
 def have(cmd, *a):
@@ -32,7 +35,7 @@ def have(cmd, *a):
 def _env():
     """an empty private/.env, for the user to write a key into"""
     f = ROOT / "private/.env"; f.parent.mkdir(exist_ok=True)
-    if not f.exists(): f.write_text("# One key per line, NAME=value. git ignores this file.\n# OPENROUTER_API_KEY=\n"); f.chmod(0o600)
+    if not f.exists(): f.write_text("# One key per line, right after the = sign. Leave empty what you do not have. git ignores this file.\nOPENROUTER_API_KEY=\nGEMINI_API_KEY=\nOPENAI_API_KEY=\n"); f.chmod(0o600)
 
 
 def look():

@@ -20,6 +20,7 @@ def main():
     p = s.add_parser("vts", help="models ready for VTube Studio, with mapping, hotkeys and instructions, as one zip"); p.add_argument("names", nargs="+"); p.add_argument("--out")
     p = s.add_parser("doctor", help="is everything here that a run needs? Says what is missing and what to do"); p.add_argument("--paint", action="store_true", help="also buy two small pictures and measure the painter"); p.add_argument("--painter"); p.add_argument("--json", action="store_true")
     p = s.add_parser("demo", help="a finished character's parts, to try everything but the painter for free"); p.add_argument("name", nargs="?", default="demo"); p.add_argument("--file", help="a pack on this machine instead of the download")
+    p = s.add_parser("grid", help="the master under a grid, to read places off for the character file"); p.add_argument("name"); p.add_argument("picture", nargs="?")
     s.add_parser("setup", help="fetch and build the rig backend (once)")
     p = s.add_parser("psd", help="the cels as a layered Photoshop file"); p.add_argument("name")
     p = s.add_parser("best", help="try every picture of a part that was already painted, keep the best"); p.add_argument("name"); p.add_argument("parts", nargs="+")
@@ -29,8 +30,8 @@ def main():
         from . import master
         master.draw(Cast(a.name), a.ref, a.takes, a.notes, a.painter)
     elif a.cmd == "master":
-        from . import master
-        c = Cast(a.name); f = pathlib.Path(a.pick); master.sharpen(c, f if f.exists() else c.run / f"master_{a.pick}.png", a.painter)
+        from . import master, start
+        c = Cast(a.name); f = pathlib.Path(a.pick); master.sharpen(c, f if f.exists() else c.run / f"master_{a.pick}.png", a.painter); start.starter(c); start.grid(c)
     elif a.cmd == "whole":
         from . import whole
         c = Cast(a.name)
@@ -70,6 +71,9 @@ def main():
     elif a.cmd == "demo":
         from . import demo
         demo.fetch(a.name, a.file)
+    elif a.cmd == "grid":
+        from . import start
+        start.grid(Cast(a.name), a.picture)
     elif a.cmd == "review":
         from . import review
         review.run(Cast(a.name))
@@ -97,5 +101,19 @@ def main():
         gates.show(R); (c.run / "report.json").write_text(json.dumps(R.rows, indent=1)); sys.exit(1 if R.bad() else 0)
 
 
+FIRST = {"master.png": "kirie new {n} picture.png, then kirie master {n} 0", "cast.toml": "kirie master {n} 0", "face.json": "kirie rig {n}", "whole.json": "kirie whole {n}, then kirie whole {n} --pick 0", "whole.png": "kirie whole {n}, then kirie whole {n} --pick 0", "parts.json": "kirie rig {n}", "ref.png": "kirie new {n} picture.png"}
+
+
+def run():
+    """the command, with a step that was left out named instead of a traceback"""
+    try: main()
+    except FileNotFoundError as e:
+        p = pathlib.Path(str(e.filename or "")); runs = ROOT / "runs"
+        if not p.is_relative_to(runs) or p == runs: raise
+        n = p.relative_to(runs).parts[0]
+        if not (runs / n).exists(): sys.exit(f"kirie: there is no runs/{n}. A character starts with: kirie new {n} picture.png")
+        first = FIRST.get(p.name) or (f"kirie paint {n}" if "cels" in p.parts else f"kirie master {n} 0" if p.name.startswith("master_") else None); sys.exit(f"kirie: {p.relative_to(ROOT)} is not there yet." + (f" First: {first.format(n=n)}" if first else " The order of the steps is in AGENTS.md"))
+
+
 if __name__ == "__main__":
-    main()
+    run()

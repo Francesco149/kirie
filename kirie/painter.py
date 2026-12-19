@@ -196,9 +196,9 @@ class Painter:
     def _data(path):
         """a reference as it is sent: big opaque pictures as a fine JPEG (a tenth of the size, nothing lost that a model would see)"""
         from PIL import Image
-        im = Image.open(path)
-        if im.mode == "RGB" and pathlib.Path(path).stat().st_size > 3e6: b = io.BytesIO(); im.save(b, "JPEG", quality=96, subsampling=0); return "image/jpeg", b.getvalue()
-        return "image/png", pathlib.Path(path).read_bytes()
+        im = Image.open(path); t = {"PNG": "image/png", "JPEG": "image/jpeg", "WEBP": "image/webp"}.get(im.format)      # by what it is, whatever it is called
+        if im.mode == "RGB" and (pathlib.Path(path).stat().st_size > 3e6 or not t): b = io.BytesIO(); im.save(b, "JPEG", quality=96, subsampling=0); return "image/jpeg", b.getvalue()
+        return t or "image/png", pathlib.Path(path).read_bytes()
 
     @staticmethod
     def _wh(size, aspect):

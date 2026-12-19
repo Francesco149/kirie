@@ -10,17 +10,19 @@ wrong and where. You look at two things with your own eyes, the master and the f
 uv venv && uv pip install -e .          # once. No uv? https://docs.astral.sh/uv/
 .venv/bin/kirie setup                   # once: fetches and builds the pinned rig backend (Node 20+)
 .venv/bin/kirie doctor                  # what is here, what is missing, what to do about it
+source .venv/bin/activate               # from here on it is just `kirie`
 ```
 
 `doctor` checks this machine and the painter without spending anything. Do what it says until it ends in "ready". What you can install yourself, install, after asking the user.
 
 **If no painter is found, it prints a text for the user. Pass it on in your own words and wait.** In short: they need an account with an image model, the simplest is one
 [OpenRouter](https://openrouter.ai/keys) key, and they write it into `private/.env` themselves. Never ask for a key in the chat, never print one, never put one into a command line.
+Without any account it goes by hand too: `default_painter = "manual"` in `private/kirie.local.toml`, and the user pastes each request into a chat window and saves the picture.
 
 Before the first picture is bought, settle four things with the user:
 
-1. **The picture.** One character, the face well visible, at least 1000 px. Whose is it? It should be theirs, commissioned, or free to use.
-2. **How much of her.** Upper body (19 to 64 pictures in our runs) or down to the shoes (42 to 58). That was 3 to 8 dollars each, mistakes included. Name the price before you start; it is their money. `max_dollars_per_run` in `kirie.toml` is the stop.
+1. **The picture.** One character, the face well visible, the long side at least 1000 px; larger is better. Whose is it? It should be theirs, commissioned, or free to use. It is sent to the image service they choose: say so.
+2. **How much of her.** Upper body (19 to 64 pictures in our runs: 3 dollars when all goes well, 8 when it does not) or down to the shoes (42 to 58 pictures, 5 to 8 dollars). The rest of the figure can be added later. Name the price before you start; it is their money. `max_dollars_per_run` in `kirie.toml` is the stop.
 3. **What you cannot see.** Trousers or a skirt, shoes, how tall, what hangs loose, an adult's build. Ask once, then decide the rest yourself.
 4. **Where it goes.** VTube Studio (`kirie vts`), the browser (`kirie view`), or another program (`.moc3`, `.mochi`, `kirie psd`).
 
@@ -33,7 +35,7 @@ To see everything but the painter work, for free: `kirie demo && kirie rig demo 
 ```sh
 kirie new NAME picture.png              # two master candidates and what is wrong with them  -> LOOK
 kirie master NAME 0                     # your pick
-$EDITOR runs/NAME/cast.toml             # the character file (docs/CAST.md), from what you see in the master
+$EDITOR runs/NAME/cast.toml             # the character file (docs/CAST.md), from what you see in the master; grid.jpg beside it is for reading places off
 kirie paint NAME                        # every cel
 kirie fix NAME                          # gates -> tickets -> repaint, until nothing fails (--rounds 3)
 kirie whole NAME                        # the rest of the figure, drawn on from the master: two candidates  -> LOOK
@@ -60,10 +62,11 @@ Everything is cached by what was asked: running a step again costs nothing unles
 2. **The character file.** Go over the master from back to front and ask of each thing: *does it move on its own, or lie between two
    other things?* Then it is a part. What hangs (a braid, an earring, a tassel) gets `swing`; what is worn on the head (a hat, a mask, horns) gets a `shape`. docs/CAST.md has a worked example.
    For the whole figure say what she wears below the waist and how she is built; then describe her parts in `[body.*]` and `[legs.*]`. An upper body alone needs none of that.
-3. **What the loop could not settle.** `kirie check` prints every failure with a place. First ask whether the part is defined right:
+3. **A request that is refused.** Image services refuse a picture now and then, mostly for bare skin. Ask once more (`--take 1`); say in `wear` or `part` plainly what she wears; or let another painter do that one part (`--painter`).
+4. **What the loop could not settle.** `kirie check` prints every failure with a place. First ask whether the part is defined right:
    two failed rounds on one part nearly always mean the character file asks for the wrong thing, not that the painter is bad.
    Some failures stay: the finished examples pass 92 to 96 of 100 checks. `restack` by itself only says that a strand was drawn a little differently.
-4. **The sheets.** Look at all of them, full size, before you call it done. Then tell the user honestly what is not perfect.
+5. **The sheets.** Look at all of them, full size, before you call it done. Then tell the user honestly what is not perfect.
 
 ## Rules
 

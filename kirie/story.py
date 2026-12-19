@@ -122,7 +122,9 @@ def grown(c, k):
 def make(cast, web=None):
     """web: a folder for a page on the web (site/build.py): its pictures go into assets/ there"""
     global BESIDE; BESIDE = Path(web) / "assets" if web else None
-    r = Run(cast); c = cast; name = c.t.get("name", c.name); B = []; BOX = []                # BOX: the pictures of the lightbox
+    r = Run(cast); c = cast
+    if not r.all: raise SystemExit(f"kirie: runs/{cast.name} has kept no pictures of its making (the demo comes without them): there is no story to tell")
+    name = c.t.get("name", c.name); B = []; BOX = []                # BOX: the pictures of the lightbox
     def add(p, cls=""):                                                                    # one paid picture, whole; a click shows it large, with its request
         BOX.append(dict(src=pic(Image.open(p["file"]), 1000, q=76), t=nice(p["label"]), m=f"{p['t'][11:16]}, {p['by']}" + (", used" if p["kept"] else ", not used"), r=p["req"])); p["i"] = len(BOX) - 1
     for p in r.all: add(p)

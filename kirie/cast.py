@@ -24,6 +24,7 @@ class Cast:
         self.parts = {}
         for k in [*base, *[k for k in mine if k not in base]]:
             p = {**base.get(k, {}), **mine.get(k, {})}
+            if k in mine and "off" not in mine[k]: p.pop("off", None)                       # a part that is spoken of is wanted
             for x in ("part", "hidden", "without"):                                  # "+ ..." adds to the standard wording instead of replacing it
                 v = mine.get(k, {}).get(x)
                 if v and v.startswith("+"):

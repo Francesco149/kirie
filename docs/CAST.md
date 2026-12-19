@@ -1,7 +1,8 @@
 # The character file (`runs/NAME/cast.toml`)
 
-The only thing written by hand. Standard parts need nothing: `hair_back` (the inner side of the hair), `body`, `head`, `hair_front`,
-the eyes and brows. You only say what is different about this character.
+The only thing written by hand. `kirie master` puts a starter there. Standard parts need nothing: `hair_back` (the inner side of the hair), `body`, `head`, `hair_front`,
+the eyes and brows. `hair_long`, loose hair that hangs down behind the shoulders, is painted as soon as it has a section. You only say what is different about this character.
+`"+ ..."` adds to the standard wording, which is in [prompts/parts.toml](../prompts/parts.toml).
 
 ```toml
 name = "Kiriko"
@@ -22,16 +23,18 @@ rides = "hair_back"                                # turns with the head at the 
 swing = {root = [0.60, 0.16], amount = 7}          # hangs from here (fractions of the picture), swings 7 degrees
 ```
 
-All places are fractions of the master (0..1, from the top left).
+All places are fractions of the master (0..1, from the top left). `kirie grid NAME` lays a grid over it to read them off.
 
 | Key | Meaning |
 |---|---|
 | `part`, `hidden`, `without` | what is on the cel; how it goes on where something covers it; what must be gone. Name colours and things as a stranger would see them |
 | `note` | one more sentence for the painter |
 | `from = "nobody"` | paint it from the view with the body taken off: for everything that hangs behind shoulders or collar |
+| `from = "behind"` | from the view with the front of the hairstyle taken off as well: for back hair under hair that is put up or very full |
+| `solid = true` | one closed surface (a skirt, a panel, the back of a coat): the gate `hole` then watches for gaps |
 | `tile = "face"` | paint it from the magnified face: glasses, face paint |
 | `over`, `under` | a first guess of its place in the stack. `kirie` then tries every place and keeps the one that gives the master back; things that lie *between* locks (horns, ears) are interleaved by themselves |
-| `rides` | `hair_front`, `hair_back`, `head` or `ear`: it has the depth of that when she turns. Use it for what sits on something |
+| `rides` | `hair_front`, `hair_back`, `head` or `ear`: it bends along with that when she turns. For what is soft or small and lies flat: a ribbon, a pin. What hangs from a pin rides what the pin rides. For what is stiff and has a shape of its own, `shape` |
 | `shape` | what is worn on the head, as a solid of its own (next section): `lies`, `stands`, `hat`, `brim`. Left out, a stiff thing that does not `ride` gets `lies` or `stands` by how much of it touches the hair |
 | `depth` | a number instead: 0 is beside the axis of the head, 1 the tip of the nose, below 0 behind the ears. Only for what floats: a halo. Anything that touches the head slides over it like a sticker with one depth |
 | `on = "body"` | it belongs to the body, not to the head (a braid over the shoulder, headphones round the neck) |
@@ -70,6 +73,7 @@ Two more sections ask for the rest of the body. Without them you get an upper bo
 
 ```toml
 [whole]
+legs_from = 0.25                 # only if the sheet of the legs has to begin higher up (a long coat behind them): its upper edge, as a fraction of the height of whole.png
 heads = 5.6                      # how tall she is, in heads with the hair. 5 is short, 7 is tall
 hands = 0.54                     # only if a coat or a wide skirt hangs lower than the hands: where the fingertips are in whole.png
 ref = true                       # show the painter the original picture as well
@@ -104,6 +108,10 @@ keep = ", without the skirt: instead she wears plain tight black shorts"      # 
 
 The names are those of Live2D's standard list.
 
+The whole figure can be added at any time later: write the two sections and go on with `kirie whole NAME`.
+
+**A skirt or kimono to the floor** hides the legs: make the cloth the part on the sheet `legs` (`[legs.legs] part = "the long skirt from the hips to its hem, and the feet below it"`) and say in `keep` that it stays.
+
 ## How to find the parts
 
 Go from back to front. A thing is a part when one of these is true:
@@ -115,6 +123,8 @@ Go from back to front. A thing is a part when one of these is true:
 
 A small clip that sits flat on the hair is not a part: name it in `hair_front`. Fewer parts make a better model; every part is one more
 picture that has to be right.
+
+**Animal ears instead of human ones:** the standard head has human ears. Say `[parts.head] part = "... bald, with no facial features at all and no ears"` and `hidden = "... There are no human ears ..."`; examples/momo has the wording.
 
 ## Three things that go wrong most
 
