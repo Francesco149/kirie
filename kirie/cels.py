@@ -245,7 +245,11 @@ def paint(cast, keys=None, tickets=None, takes=None, painter=None, sizes=("4k", 
         for v in vs.values(): v.result()
         first += [ex.submit(one, k) for k in early if cast.parts[k].get("from")]
         for x in first: x.result()
-    if late:                                                                              # the face tile needs the head: it says where the face is
+    if late:                                                                              # the face tile needs the head: it says where the face is. So nothing is built on a head that does not lie on the master's
+        for n in (1, 2):
+            j = json.loads((cast.cels / "head.json").read_text()); d = j.get("place", {}); ok = d.get("regions", 0) >= 2 and (d.get("drift") or 99) <= 3.0
+            if ok or "head" not in keys: break
+            print("  head: not in its place, painted again before the face is cut to it", flush=True); tickets["head"] = "The head came back at another size or place than in the master. Trace it: the jaw, the ears and the nose lie on exactly the same pixels, at exactly the same size. Everything where the hair, the neck and the body were is empty."; takes["head"] = int(j.get("take") or 0) + 1; one("head")
         tile(cast)
         with ThreadPoolExecutor(parallel) as ex: list(ex.map(one, late))
     print(f"  {P.spent():.1f} credits spent in this run")
