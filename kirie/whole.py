@@ -127,10 +127,18 @@ def mend(cast, sheet, what, painter=None, take=0, window=None):
 def parts(cast):
     """what the rig needs of the sheets: the order of all their parts, back to front, and for each its cast and where its pixel (0, 0) lies -> {part: (cast, (x0, y0, size of a pixel))}, or {} for an upper body"""
     out = {}
-    for c in sorted(cast.sheets(), key=lambda c: c.sheet != "legs"):                        # the legs stand behind all that the body sheet has
+    for c in sorted(cast.sheets(), key=lambda c: ("back", "legs", "body").index(c.sheet)):  # the legs stand behind all that the body sheet has, and behind them what the sheet `back` has
         s = json.loads((c.run / "sheet.json").read_text())
         for k in c.order: out[k] = (c, (*s["at"], s["px"]))
-    return dict(sorted(out.items(), key=lambda q: q[1][0].parts[q[0]].get("behind") != "legs")) if "body" in out else {}
+    return dict(sorted(out.items(), key=lambda q: (q[1][0].sheet != "back", q[1][0].parts[q[0]].get("behind") != "legs"))) if "body" in out else {}
+
+
+def behind(cast):
+    """the sheet `back`: what stands out behind the whole figure and is wider than any of its pictures. [back] in the character file: `picture` (a drawing of her with it, in the run), `pins`: two places of that drawing
+    and where they are on the master, fractions of each. The size and the place of the sheet follow from them; its cels are painted from that drawing"""
+    t = cast.t["back"]; im = Image.open(cast.run / t["picture"]).convert("RGB"); M = Image.open(cast.master).size; c = Cast(cast.run, "back"); c.run.mkdir(exist_ok=True); (c.run / "cels").mkdir(exist_ok=True)
+    (p0, m0), (p1, m1) = [[np.array(a) * s for a, s in zip(q, (im.size, M))] for q in t["pins"]]; k = float(np.hypot(*(m1 - m0)) / np.hypot(*(p1 - p0))); f = max(1.0, 4096 / max(im.size)); size = [round(v * f) for v in im.size]
+    im.resize(size, Image.LANCZOS).save(c.master); (c.run / "sheet.json").write_text(json.dumps(dict(at=[round(float(v), 1) for v in m0 - p0 * k], px=round(k / f, 5), size=size))); print(f"  back: {c.master}, {k / f:.2f} master pixels to one of its own"); return c
 
 
 def outline(cast, P):

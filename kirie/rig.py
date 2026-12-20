@@ -31,11 +31,22 @@ def scaled(a, box, scale):
     p = a.astype(np.float32); p[..., :3] *= p[..., 3:] / 255; p = cv2.resize(p, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA); al = p[..., 3:]; a = np.dstack([np.where(al > .5, p[..., :3] * 255 / np.maximum(al, .5), 0), al]).round().clip(0, 255).astype(np.uint8); a[a[..., 3] < 3] = 0; return a, (box[0], box[1], box[2] / scale)
 
 
+def _tucked(a, box, b, bbox):
+    """legs under a short skirt: above its two lower corners (where it is widest) nothing of them looks out beside the cloth, only between its edges: a slit stays open"""
+    al = b[..., 3] > 128; y = np.arange(a.shape[0]) * box[2] + box[1]; j = np.round((y - bbox[1]) / bbox[2]).astype(int); ok = (j >= 0) & (j < al.shape[0]); ok[ok] &= al[j[ok]].any(1)
+    if not ok.any(): return a
+    r = al[j[ok]]; l, e = r.argmax(1) * bbox[2] + bbox[0], (r.shape[1] - 1 - r[:, ::-1].argmax(1)) * bbox[2] + bbox[0]; i = np.flatnonzero(ok); x = np.arange(a.shape[1]) * box[2] + box[0]; a = a.copy(); m = 10
+    for row, x0, x1 in zip(i, l, e): a[row, (x < x0 + m) if row <= i[l.argmin()] else np.zeros(len(x), bool)] = 0; a[row, (x > x1 - m) if row <= i[e.argmax()] else np.zeros(len(x), bool)] = 0
+    a[:i[0]] = 0; return a
+
+
 def _limb(q, far, B, m, add, P, phys, S, size):
     """one part of a whole figure besides the torso: the legs, an arm, a skirt, something that hangs from a belt"""
     c, box = far[q]; over = c.parts[q].get("derived")
     if over: c.rigged[over](q); return                                                     # a piece of another cel that lies further forward: the same movement
-    a, box = scaled(cel(c, q), box, S); pt = c.parts[q]; id = "".join(w.title() for w in q.split("_")); sp = pt.get("swing"); W_, H_ = size; R = B.R; shift = lambda q_: (lambda p, V: V)
+    a = cel(c, q)
+    if c.parts[q].get("tucked"): a = _tucked(a, box, cel(*_at(far, "body")), far["body"][1])
+    a, box = scaled(a, box, S); pt = c.parts[q]; id = "".join(w.title() for w in q.split("_")); sp = pt.get("swing"); W_, H_ = size; R = B.R; shift = lambda q_: (lambda p, V: V)
     if q in ("arm_r", "arm_l"):
         A = Arm(a[..., 3], box, -1 if q == "arm_r" else 1, B.cx, {k: np.array(v) * [W_, H_] for k, v in pt.get("joints", {}).items()}); s = q[-1].upper(); far_ = float(pt.get("reach", 1.0)); X = dict(ParamBodyAngleX=(-10, 0, 10), ParamBodyAngleY=(-10, 0, 10), ParamBodyAngleZ=(-10, 0, 10), ParamBreath=(0, 1))
         for k, r in ((f"ParamArm{s}A", 30), (f"ParamArm{s}B", 30), (f"ParamHand{s}", 10)): P(k, -r, r)      # the names of Live2D's standard list; + spreads the arm
@@ -49,6 +60,17 @@ def _limb(q, far, B, m, add, P, phys, S, size):
     if sp.get("root") == "waist":                                                         # cloth that hangs from a waistband all the way round: it sways, and the side it swings to flares while the other one closes
         def fn(p, V): q_ = np.clip((V[:, 1] - y0) / L, 0, 1); u = (V[:, 0] - (x0 + x1) / 2) / ((x1 - x0) / 2); s, t = p[n1], p[n2]; d = L * amp * (s * q_ ** 1.5 + .8 * t * np.clip((q_ - .3) / .7, 0, 1) ** 1.8); return V + np.c_[d * (1 + .45 * u * np.sign(s + t)), -np.abs(d) * .10 - .05 * L * amp * 10 * (s * u) * q_ ** 2]
         drive = [("ParamBodyAngleX", 70, "X"), ("ParamBodyAngleZ", 45, "Angle"), ("ParamBodyAngleY", 25, "X")]
+    elif sp.get("fan"):                                                                   # several tails (wings, ribbons) on one cel: each curls about its own root, no two quite alike, and between them the picture goes over from one to the other
+        o_ = np.array(box[:2]); T = [np.array(t_, float) * [a.shape[1] * box[2], a.shape[0] * box[2]] + o_ for t_ in sp["fan"]]; wide = float(sp.get("wide", .10)) * L; pin = sp.get("pin", .12)
+        def fn(p, V):
+            D, G = [], []
+            for i, t_ in enumerate(T):                                                    # t_: the tail's middle line, root first. How far from it, and how far along it, every point lies
+                s_ = np.r_[0, np.cumsum(np.hypot(*np.diff(t_, axis=0).T))]; best, along = np.full(len(V), 1e9), np.zeros(len(V))
+                for j in range(len(t_) - 1):
+                    e = t_[j + 1] - t_[j]; n_ = np.hypot(*e); u = (V - t_[j]) @ e / n_ ** 2; u = np.clip(u, 0, 1 if j < len(t_) - 2 else 1.4); d_ = np.hypot(*(V - t_[j] - u[:, None] * e).T); z = d_ < best; best = np.where(z, d_, best); along = np.where(z, (s_[j] + u * n_) / s_[-1], along)
+                q_ = np.clip((along - pin) / (1 - pin), 0, 1.3); side = np.sign(t_[-1][0] - t_[0][0]) or 1; th = 1.1 * i; s, t = p[n1], p[n2]; an = amp * ((np.cos(th) * .6 + .6) * s * q_ ** 1.2 + (.55 + .35 * np.sin(th)) * t * side * np.clip((q_ - .25) / .75, 0, 1.3) ** 1.6); W = V - t_[0]; G.append(t_[0] + np.c_[W[:, 0] * np.cos(an) - W[:, 1] * np.sin(an), W[:, 0] * np.sin(an) + W[:, 1] * np.cos(an)]); D.append(best)
+            w = np.exp(-(np.array(D) - np.min(D, 0)) / wide); w /= w.sum(0); return (w[..., None] * np.array(G)).sum(0)
+        drive = [("ParamBodyAngleX", 60, "X"), ("ParamBodyAngleZ", 45, "Angle"), ("ParamAngleX", 20, "X"), ("ParamBreath", 35, "X")]
     else:
         al = a[..., 3] > 60; i = np.flatnonzero(al.any(1))[0]; r = np.array([np.flatnonzero(al[i]).mean() * box[2] + box[0], i * box[2] + box[1]]) if sp.get("root", "top") == "top" else np.array(sp["root"], float) * [W_, H_]; pin = sp.get("pin", .05)
         def fn(p, V): d = V - r; q_ = np.clip((np.hypot(*d.T) / L - pin) / (1 - pin), 0, 1.1); an = -amp * (p[n1] * q_ ** .7 + p[n2] * .9 * np.clip((q_ - .35) / .65, 0, 1.2) ** 1.5); return r + np.c_[d[:, 0] * np.cos(an) - d[:, 1] * np.sin(an), d[:, 0] * np.sin(an) + d[:, 1] * np.cos(an)]
@@ -167,6 +189,8 @@ def build(cast, f, out, atlas=4096):
     def tex(k, scale=1.0):
         a, box = (torso, far["body"][1]) if far and k == "body" else load(cast, k)
         if (k == "hair_long" or cast.parts[k].get("from") in ("nobody", "behind")) and cast.parts[k].get("on") != "body" and not cast.parts[k].get("derived") and box[1] + a.shape[0] * box[2] >= H_ - 4: a = tips(a)      # hair that leaves the picture at the bottom
+        if k == "hair_back" and (n := cast.parts[k].get("outer")):                         # an inside of another colour than the hair has (red under white) shows beside it when she turns, where one would see its outside: beyond `n` of its half width it has the front hair's shade
+            hf = load(cast, "hair_front")[0]; hc = hf[..., :3][hf[..., 3] > 250].astype(np.float32); lum = hc @ [.3, .59, .11]; hc = np.median(hc[(lum > np.percentile(lum, 22)) & (lum < np.percentile(lum, 45))], 0); p = a[..., :3].astype(np.float32); al = a[..., 3] > 128; v = p.max(-1); full = np.percentile(v[al], 60); x = np.abs(np.arange(a.shape[1]) * box[2] + box[0] - cx); x = x / x[al.any(0)].max(); w = ss(n - .02, n + .02, x)[None, :, None]; a = a.copy(); a[..., :3] = (p * (1 - w) + hc * np.clip(v / full, 0, 1)[..., None] * w).round().clip(0, 255).astype(np.uint8)
         return scaled(a, box, scale)
     S = o.get("texture_scale", .75)
 

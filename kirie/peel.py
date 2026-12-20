@@ -74,6 +74,9 @@ def paint(cast, keys, takes, P):
     def step(k, m):
         s = S[k]; ref = src.get(s["of"]) or done[s["of"]]; best = None
         if s.get("same"): return ref
+        if s.get("lost"):                                                                  # what the step `of` took away, as the picture before it had it: nothing lay on it, so nobody has to draw it (gloves, when the next picture shows the bare arms)
+            was = src.get(S[s["of"]]["of"]) or done[S[s["of"]]["of"]]; A, B = (np.asarray(Image.open(p_).convert("RGB")).astype(np.float32) for p_ in (was, ref)); bg = np.median(A[:24, :24].reshape(-1, 3), 0); g = lambda i: nd.gaussian_filter(i, (1.2, 1.2, 0)); z = nd.binary_opening(np.abs(g(A) - g(B)).max(-1) > 30, iterations=3); lab, n = nd.label(nd.binary_dilation(z, iterations=2)); sz = np.bincount(lab.ravel()); sz[0] = 0
+            z = nd.binary_fill_holes(nd.binary_closing(np.isin(lab, np.flatnonzero(sz > .006 * z.size)), iterations=6)); z = nd.binary_dilation(z, iterations=2); f = P.cache / f"step_{k}-{hashlib.sha256(pathlib.Path(was).read_bytes() + pathlib.Path(ref).read_bytes()).hexdigest()[:16]}.png"; Image.fromarray(np.where(z[..., None], A, bg).round().astype(np.uint8)).save(f); f.with_suffix(".json").write_text(json.dumps(dict(by="code", off=0.0))); print(f"  {k}: what {s['of']} took away", flush=True); return f
         own = s.get("alpha") == "own"; face = root(k) == "tile"; whole = not s.get("alpha") and not face; mp = size(k); t0 = int(s.get("seed", 0)) + again.get(k, 0); big = Image.open(ref).size; box = [round(v * big[i % 2]) for i, v in enumerate(s["window"])] if s.get("window") else None
         if box: c = P.cache / f"step_{k}.window.png"; Image.open(ref).convert("RGB").crop(box).save(c); ref = c      # a part of the picture, enlarged: what is small in the whole is large here, and stays where it is
         first = Image.open(src[root(k)]).convert("RGB"); first = first.crop(box) if box else first
@@ -117,6 +120,12 @@ def paint(cast, keys, takes, P):
             a = np.asarray(im).copy(); z = np.zeros(a.shape[:2], bool)
             for r in s["within"] if isinstance(s["within"][0], list) else [s["within"]]: x0, y0, x1, y1 = (round(v * a.shape[1 - i % 2]) for i, v in enumerate(r)); z[y0:y1, x0:x1] = True
             a[~z] = 0; im = Image.fromarray(a, "RGBA")
+        if s.get("keep") or s.get("holes"):                                                # shapes of points, fractions of the picture. keep: what nothing lies on and the model lost all the same (an edge of a slit): as the picture it was all taken from has it. holes: an opening the model closed: there is nothing
+            import cv2
+            a = np.asarray(im).astype(np.float32).copy(); shape = lambda P_: (lambda z: cv2.GaussianBlur(cv2.fillPoly(z, [np.round(np.array(p, float) * [a.shape[1], a.shape[0]]).astype(np.int32) for p in P_], 255), (0, 0), 1.2)[..., None] / 255.0)(np.zeros(a.shape[:2], np.uint8))
+            if s.get("keep"): k_ = shape(s["keep"]); m_ = np.asarray(Image.open(src[root(makes[c])]).convert("RGB").resize(im.size)).astype(np.float32); q_ = k_ + a[..., 3:] / 255 * (1 - k_); a[..., :3] = np.where(q_ > 0, (m_ * k_ + a[..., :3] * a[..., 3:] / 255 * (1 - k_)) / np.maximum(q_, 1e-3), 0); a[..., 3:] = q_ * 255
+            if s.get("holes"): a[..., 3:] *= 1 - shape(s["holes"])
+            a = a.round().clip(0, 255).astype(np.uint8); a[a[..., 3] == 0] = 0; im = Image.fromarray(a, "RGBA")
         if s.get("top"):                                                                   # the hair in front: what the picture before did not show of it, or shows without any hair as well, is not it
             up = makes[c]
             while S[up].get("same") or S[up]["of"] in ("hair", "hair_bare"): up = S[up]["of"]

@@ -7,7 +7,7 @@ FEATURES = ["eye_white", "iris", "lash_low", "crease", "lash_up", "lash_shut", "
 ORDER = ["hair_back", "hair_long", "body", "head", *FEATURES, "hair_front"]                       # back to front; extras say where they go
 
 
-SHEETS = dict(body=["arm_r", "arm_l", "body"], legs=["legs"])                                # the rest of the figure (whole.py): back to front, again only a first guess
+SHEETS = dict(body=["arm_r", "arm_l", "body"], legs=["legs"], back=[])                       # the rest of the figure (whole.py): back to front, again only a first guess. back: what stands out behind the whole of her (tails, wings), from a picture of its own
 
 
 class Cast:
@@ -20,7 +20,7 @@ class Cast:
         base = tomllib.loads((ROOT / "prompts/parts.toml").read_text())
         mine = self.t.get("parts", {})
         if sheet:
-            base = {k: v for k, v in tomllib.loads((ROOT / "prompts/figure.toml").read_text())[sheet].items() if k != "view"}; mine = {k: v for k, v in self.t.get(sheet, {}).items() if isinstance(v, dict)}; self.run = self.run / sheet; self.name += f"/{sheet}"
+            base = {k: v for k, v in tomllib.loads((ROOT / "prompts/figure.toml").read_text()).get(sheet, {}).items() if k != "view"}; mine = {k: v for k, v in self.t.get(sheet, {}).items() if isinstance(v, dict)}; self.run = self.run / sheet; self.name += f"/{sheet}"
         self.parts = {}
         for k in [*base, *[k for k in mine if k not in base]]:
             p = {**base.get(k, {}), **mine.get(k, {})}
@@ -37,7 +37,7 @@ class Cast:
         order = [k for k in (SHEETS[sheet] if sheet else ORDER) if k in self.parts]
         for k, p in self.parts.items():
             if k not in order:
-                a = p.get("over") or p.get("under") or order[-1]
+                a = p.get("over") or p.get("under") or (order[-1] if order else "")
                 order.insert(order.index(a) + (1 if "under" not in p else 0) if a in order else 0, k)      # (what it should lie on may be switched off)
         self.said = bool(sheet and (said := self.t.get(sheet, {}).get("order")))                 # an order written in the character file is not solved, it is taken
         if self.said: order = [k for k in said if k in self.parts] + [k for k in order if k not in said]

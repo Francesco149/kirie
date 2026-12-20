@@ -1,7 +1,7 @@
 """Painting the cels: each part is one picture of its own, drawn whole by the painter from the master, then cleaned and put
 in its place. Nothing of the master is ever pasted into a cel and no cel is cut out of another picture: that is where
 halos, seams, and holes shaped like whatever lay on top come from (docs/METHOD.md)."""
-import hashlib, json, tomllib
+import hashlib, json, os, tomllib
 from concurrent.futures import ThreadPoolExecutor
 import cv2
 import numpy as np
@@ -47,6 +47,11 @@ def clean(a, speck=48):
         al[np.isin(lab, drop)] = 0
     a[al == 0] = 0
     return a
+
+
+def sized(a, w, h):
+    """a picture of another size, its edge kept clean: no colour of empty pixels in it, and no stairs when a small one is enlarged"""
+    p = a.astype(np.float32); p[..., :3] *= p[..., 3:] / 255; p = cv2.resize(p, (w, h), interpolation=cv2.INTER_AREA if w < a.shape[1] else cv2.INTER_CUBIC); al = p[..., 3:].clip(0, 255); return np.dstack([np.where(al > 1, p[..., :3] * 255 / np.maximum(al, 1), 0), al]).round().clip(0, 255).astype(np.uint8)
 
 
 def main_pieces(a, part=.04):
@@ -222,7 +227,7 @@ def tile(cast):
     (cast.run / "face_box.json").write_text(json.dumps(b)); return t
 
 
-def paint(cast, keys=None, tickets=None, takes=None, painter=None, sizes=("4k", "2k"), parallel=6):
+def paint(cast, keys=None, tickets=None, takes=None, painter=None, sizes=("4k", "2k"), parallel=int(os.environ.get("KIRIE_PARALLEL", 6))):
     """paints the parts (all, or `keys`), cleans and places them -> cels/<part>.png, cels/<part>.json"""
     P = Painter(painter, cast.run); cast.cels.mkdir(exist_ok=True); tickets, takes = tickets or {}, takes or {}; ar = aspect(Image.open(cast.master))
 
@@ -234,9 +239,9 @@ def paint(cast, keys=None, tickets=None, takes=None, painter=None, sizes=("4k", 
 
     def paint_one(k):
         t = cast.parts[k].get("tile"); src = cast.run / "tile_face.png" if t else cast.run / "views" / f"{v}.png" if (v := own_view(cast, k) or cast.parts[k].get("from")) and not peels else cast.master
-        f = peeled[k] if peels else P.paint(prompt(cast, k, tickets.get(k, "")), [src], size=sizes[1] if t else cast.parts[k].get("size", sizes[0]), aspect="1:1" if t else ar, transparent=True, take=takes.get(k, 0), label=k)
+        f = peeled[k] if peels else P.paint(prompt(cast, k, tickets.get(k, "")), [src] + ([cast.run / look] if (look := cast.parts[k].get("look")) else []), size=sizes[1] if t else cast.parts[k].get("size", sizes[0]), aspect="1:1" if t else ar, transparent=True, take=takes.get(k, 0), label=k)
         a = rgba(f); M = np.asarray(Image.open(src if t else cast.master).convert("RGB"))
-        if a.shape[:2] != M.shape[:2]: a = cv2.resize(a, (M.shape[1], M.shape[0]), interpolation=cv2.INTER_AREA)
+        if a.shape[:2] != M.shape[:2]: a = sized(a, M.shape[1], M.shape[0])
         a = clean(a); a = main_pieces(a) if k == "lash_shut" else a; was = a; a, info = (a, dict(new=True)) if cast.parts[k].get("new") else place(a, M)
         if peels and not t and (info.get("drift") or 99) > 3 and (off := json.loads(f.with_suffix(".json").read_text())["off"]) <= 4: a, info = was, dict(regions=max(2, info["regions"]), drift=min(off, 3.0), fitted=False, peeled=True)      # on a long smooth outline the patches slide; every step of it lay on the picture before
         if peels and t and info.get("fitted") and info["drift"] > 3: a, info = was, {**info, "fitted": False}      # a fit that does not fit moves a good eye

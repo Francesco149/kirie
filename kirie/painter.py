@@ -44,6 +44,12 @@ def _answers(comfy, url):
     except RuntimeError: return False
 
 
+def _waiting(comfy, url):
+    """how many jobs a machine has in hand"""
+    try: q = comfy.call(url, "/queue", timeout=4); return len(q["queue_running"]) + len(q["queue_pending"])
+    except Exception: return 99                                                            # noqa: BLE001
+
+
 def awake(servers):
     """the machines that answer now; the others are named and left out. With none, all of them: the first picture says what is wrong"""
     from . import comfy
@@ -262,7 +268,7 @@ class Painter:
         from . import comfy
         s = self.spec; M = awake(s["servers"])
         if self.role == "master" and (m := self.draws()): comfy.first(m["url"], " ".join(prompt.split()), refs[0], take + 1, {**s.get("files", {}).get("anima", {}), **m.get("files", {}).get("anima", {})}).save(out); return
-        by = "qwen21" if transparent else "klein3"; m = next((m for m in M if by in m.get("models", [by])), M[0]); im = comfy.paint(m["url"], by, " ".join(prompt.split()), refs, min(s.get("mp", 1.77), m.get("mp", 99), 1.05 if size == "1k" else 99), take, {**s.get("files", {}).get(by, {}), **m.get("files", {}).get(by, {})}, alpha="own" if transparent else None)
+        by = "qwen21" if transparent else "klein3"; can = [m for m in M if by in m.get("models", [by])] or M; m = min(can, key=lambda m: _waiting(comfy, m["url"])); im = comfy.paint(m["url"], by, " ".join(prompt.split()), refs, min(s.get("mp", 1.77), m.get("mp", 99), 1.05 if size == "1k" else 99), take, {**s.get("files", {}).get(by, {}), **m.get("files", {}).get(by, {})}, alpha="own" if transparent else None)
         if not transparent and len(refs) == 1:
             o, i = comfy.onto(im, Image.open(refs[0])); im = o if i.get("off", 99) < 6 else im
         im.save(out)

@@ -24,7 +24,7 @@ def main():
     s.add_parser("setup", help="fetch and build the rig backend (once)")
     p = s.add_parser("psd", help="the cels as a layered Photoshop file"); p.add_argument("name")
     p = s.add_parser("best", help="try every picture of a part that was already painted, keep the best"); p.add_argument("name"); p.add_argument("parts", nargs="+")
-    for n in ("paint", "fix", "check", "best"): s.choices[n].add_argument("--sheet", choices=("body", "legs"), help="the parts of one sheet of the whole figure")
+    for n in ("paint", "fix", "check", "best"): s.choices[n].add_argument("--sheet", choices=("body", "legs", "back"), help="the parts of one sheet of the whole figure")
     a = ap.parse_args()
     if a.cmd == "new":
         from . import master

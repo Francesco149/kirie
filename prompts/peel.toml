@@ -8,6 +8,8 @@
 # exact: nothing new is drawn here, everything must stay: the third model does it, if one of the machines has it (qwen2511)
 # top:   nothing lies on this part, so all of it must show in the picture it came from; the rest is taken away (comfy.seen)
 # within: [x0, y0, x1, y1], fractions: only this part of the answer counts. Or several: [[...], [...]]
+# holes: openings the model closed: [[[x, y], [x, y], ...], ...], fractions: there is nothing there. keep: the same for what it lost though nothing lies on it: as the first picture has it
+# lost:  true: no painting: what the step `of` took away from the picture it came from, as it was there
 # seed:  where to begin: one that was good stays good
 # needs: the step is there only if the character has this: behind (hair that hangs behind), worn (things on head or hair), things (on the body), extras (more parts on a sheet)
 #
