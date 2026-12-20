@@ -89,7 +89,7 @@ def digest(prompt, refs, spec, params):
 class Painter:
     def __init__(self, name=None, run=None, role="paint"):
         c = config()
-        self.name = name or choose(role, c)
+        self.name = name or choose(role, c); self.role = role
         if not self.name: raise SystemExit("painter: no image model is set up here. `kirie doctor` says what the user has to provide")      # (never waits for a picture nobody knows about)
         if self.name not in c.get("painter", {}): raise SystemExit(f"painter: no [painter.{self.name}] in kirie.toml or private/kirie.local.toml. There are: {', '.join(c.get('painter', {}))}")
         self.spec = c["painter"][self.name]
@@ -243,11 +243,17 @@ class Painter:
         a = [x for t in self.spec["cmd"] for x in (refs if t == "{refs}" else [t.format(**fill)])]
         subprocess.run(a, check=True, timeout=1200)
 
+    def draws(self):
+        """the server with the model for the first drawing, if this painter is local and has one"""
+        return next((m for m in self.spec.get("servers", []) if isinstance(m, dict) and "anima" in m.get("models", [])), None) if self.spec["kind"] == "comfy" else None
+
     def _comfy(self, prompt, refs, out, size, aspect, transparent, take):
         """one whole picture: a sheet drawn again, the figure drawn on, a master made sharp. The parts go another way (peel.py)"""
         from PIL import Image
         from . import comfy
-        s = self.spec; by = "qwen21" if transparent else "klein3"; M = [m if isinstance(m, dict) else dict(url=m) for m in s["servers"]]; m = next((m for m in M if by in m.get("models", [by])), M[0]); im = comfy.paint(m["url"], by, " ".join(prompt.split()), refs, min(s.get("mp", 1.77), m.get("mp", 99)), take, {**s.get("files", {}).get(by, {}), **m.get("files", {}).get(by, {})}, alpha="own" if transparent else None)
+        s = self.spec; M = [m if isinstance(m, dict) else dict(url=m) for m in s["servers"]]
+        if self.role == "master" and (m := self.draws()): comfy.first(m["url"], " ".join(prompt.split()), refs[0], take + 1, {**s.get("files", {}).get("anima", {}), **m.get("files", {}).get("anima", {})}).save(out); return
+        by = "qwen21" if transparent else "klein3"; m = next((m for m in M if by in m.get("models", [by])), M[0]); im = comfy.paint(m["url"], by, " ".join(prompt.split()), refs, min(s.get("mp", 1.77), m.get("mp", 99)), take, {**s.get("files", {}).get(by, {}), **m.get("files", {}).get(by, {})}, alpha="own" if transparent else None)
         if not transparent and len(refs) == 1:
             o, i = comfy.onto(im, Image.open(refs[0])); im = o if i.get("off", 99) < 6 else im
         im.save(out)

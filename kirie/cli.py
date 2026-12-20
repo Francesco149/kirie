@@ -6,7 +6,7 @@ from .cast import Cast, ROOT
 def main():
     ap = argparse.ArgumentParser(prog="kirie", description=__doc__); s = ap.add_subparsers(dest="cmd", required=True)
     p = s.add_parser("new", help="a run from one picture: draws the master candidates"); p.add_argument("name"); p.add_argument("ref"); p.add_argument("--takes", type=int, default=2); p.add_argument("--notes", default=""); p.add_argument("--painter")
-    p = s.add_parser("master", help="pick master candidate N (or a file of your own)"); p.add_argument("name"); p.add_argument("pick"); p.add_argument("--painter")
+    p = s.add_parser("master", help="pick master candidate N (or a file of your own)"); p.add_argument("name"); p.add_argument("pick"); p.add_argument("--painter"); p.add_argument("--mend", default="", help="one thing to put right in it, in words")
     p = s.add_parser("whole", help="finish the figure down to the feet: candidates to look at"); p.add_argument("name"); p.add_argument("--takes", type=int, default=2); p.add_argument("--pick", type=int); p.add_argument("--view", choices=("body", "legs")); p.add_argument("--mend", default=""); p.add_argument("--take", type=int, default=0); p.add_argument("--notes", default=""); p.add_argument("--painter")
     p = s.add_parser("paint", help="paint the cels"); p.add_argument("name"); p.add_argument("parts", nargs="*"); p.add_argument("--take", type=int); p.add_argument("--painter"); p.add_argument("--ticket", default="")
     p = s.add_parser("rig", help="measure the face, build the model, export it"); p.add_argument("name")
@@ -31,7 +31,7 @@ def main():
         master.draw(Cast(a.name), a.ref, a.takes, a.notes, a.painter)
     elif a.cmd == "master":
         from . import master, start
-        c = Cast(a.name); f = pathlib.Path(a.pick); master.sharpen(c, f if f.exists() else c.run / f"master_{a.pick}.png", a.painter); start.starter(c); start.grid(c)
+        c = Cast(a.name); f = pathlib.Path(a.pick); f = f if f.exists() else c.run / f"master_{a.pick}.png"; f = master.mend(c, f, a.mend, a.painter) if a.mend else f; master.sharpen(c, f, a.painter); start.starter(c); start.grid(c)
     elif a.cmd == "whole":
         from . import whole
         c = Cast(a.name)

@@ -1,7 +1,8 @@
-"""Local image models, through a ComfyUI that runs on this machine or another one. Two models share the work (docs/LOCAL.md):
+"""Local image models, through a ComfyUI that runs on this machine or another one. Two models share the parts, a third draws the master (docs/LOCAL.md):
 
     klein3   FLUX 3 Image Klein (5.6B)   changes a whole picture and leaves every line it keeps in its place; no transparency
     qwen21   Qwen-Image 2.1 (7B)         lifts one thing out of a picture, with real transparency
+    anima    Anima Aesthetic with SnapRef  the first drawing: the character of one picture, seen from the front (`first`); it takes tags, not sentences
     qwen2511 Qwen-Image-Edit-2511 (20B)  if it is there: keeps what it keeps to a tenth of a pixel and to the colour, invents less well; for the steps marked `exact`
 
 What makes them usable is arithmetic round the model, not the prompt:
@@ -19,7 +20,8 @@ from scipy import ndimage as nd
 FILES = dict(                                                                              # the names ComfyUI knows them by; a painter in kirie.toml may say others: [painter.local.files.klein3] unet = "..."
     klein3=dict(unet="flux3-image-klein-int8-convrot.safetensors", clip="qwen3vl_4b_int8_convrot.safetensors", vae="flux2-vae.safetensors", steps=16),
     qwen21=dict(unet="qwen_image_2.1_int8_convrot.safetensors", clip="qwen3vl_8b_int8_convrot.safetensors", vae="qwen_image_2.1_vae_bf16.safetensors", steps=12, kv_dtype="default"),
-    qwen2511=dict(unet="qwen_image_edit_2511_int8_convrot.safetensors", clip="qwen_2.5_vl_7b_fp8_scaled.safetensors", vae="qwen_image_vae.safetensors", lora="Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors", steps=4))
+    qwen2511=dict(unet="qwen_image_edit_2511_int8_convrot.safetensors", clip="qwen_2.5_vl_7b_fp8_scaled.safetensors", vae="qwen_image_vae.safetensors", lora="Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors", steps=4),
+    anima=dict(unet="anima-aesthetic-v1.1.safetensors", clip="qwen_3_06b_base.safetensors", vae="qwen_image_vae.safetensors", ref="snapref_v3.safetensors", up="4x-AnimeSharp.pth", steps=30, cfg=4.5))
 ALPHA = {"qwen21"}                                                                         # they return transparency themselves
 
 
@@ -58,6 +60,13 @@ def missing(server, files):
             v = o["input"]["required"][key]; v = v[0] if isinstance(v[0], list) else (v[1] if len(v) > 1 else {}).get("options", [])
             if name not in v: out.append(f"{m}: {name}")
     if "qwen21" in files and not call(server, "/object_info/TextEncodeQwenImage21"): out.append("qwen21: ComfyUI 0.36 or newer")
+    if "anima" in files:
+        f = files["anima"]; o = call(server, "/object_info/SnapRef").get("SnapRef"); v = o and o["input"]["required"]["adapter"]; v = v and (v[0] if isinstance(v[0], list) else (v[1] if len(v) > 1 else {}).get("options", []))
+        if not o: out.append("anima: the node SnapRef")
+        elif f["ref"] not in v: out.append(f"anima: {f['ref']}")
+        if f.get("up"):
+            v = call(server, "/object_info/UpscaleModelLoader").get("UpscaleModelLoader", {}).get("input", {}).get("required", {}).get("model_name", [[]]); v = v[0] if isinstance(v[0], list) else (v[1] if len(v) > 1 else {}).get("options", [])
+            if f["up"] not in v: out.append(f"anima: {f['up']}")
     return out
 
 
@@ -88,6 +97,17 @@ def qwen2511(f, names, w, h, prompt, seed):
         for i in range(len(names)): g[f"{k}r{i}"] = node("ReferenceLatent", conditioning=last[k], latent=[f"e{i}", 0]); last[k] = [f"{k}r{i}", 0]
         g[f"{k}m"] = node("FluxKontextMultiReferenceLatentMethod", conditioning=last[k], reference_latents_method="index_timestep_zero"); last[k] = [f"{k}m", 0]
     return g | dict(l=node("EmptySD3LatentImage", width=w, height=h, batch_size=1), s=node("KSampler", model=["cn", 0], positive=last["p"], negative=last["n"], latent_image=["l", 0], seed=seed, steps=f["steps"], cfg=1.0, sampler_name="euler", scheduler="simple", denoise=1.0))
+
+
+NOT = "worst quality, low quality, artist name, signature, text, blurry, jpeg artifacts, chromatic aberration, shaded face, shadow over eyes, drop shadow, gradient background, border, frame"
+
+
+def anima(f, names, w, h, prompt, seed, start=None, denoise=1.0):
+    """the character of names[0] in the pose the tags ask for. start: a drawing to begin from, gone over again at `denoise`"""
+    g = dict(u=node("UNETLoader", unet_name=f["unet"], weight_dtype="default"), c=node("CLIPLoader", clip_name=f["clip"], type="stable_diffusion", device="default"), v=node("VAELoader", vae_name=f["vae"]), p=node("CLIPTextEncode", clip=["c", 0], text=prompt), n=node("CLIPTextEncode", clip=["c", 0], text=NOT), i=node("LoadImage", image=names[0]), l=node("EmptyLatentImage", width=w, height=h, batch_size=1))
+    g["r"] = node("SnapRef", model=["u", 0], clip=["c", 0], vae=["v", 0], image=["i", 0], adapter=f["ref"], mode="cs", ref_in_uncond=False, ref_megapixels=1.0)      # cs: who she is and how she is drawn, both from the picture
+    if start: g |= dict(a=node("LoadImage", image=start), l=node("VAEEncode", pixels=["a", 0], vae=["v", 0]))
+    return g | dict(s=node("KSampler", model=["r", 0], positive=["p", 0], negative=["n", 0], latent_image=["l", 0], seed=seed, steps=f["steps"], cfg=f["cfg"], sampler_name="er_sde", scheduler="simple", denoise=denoise))
 
 
 # -- sizes and backdrops -------------------------------------------------------------------------------------------------
@@ -258,6 +278,27 @@ def paint(server, model, prompt, refs, mp=1.77, seed=0, files=None, alpha=None, 
     if alpha == "own" and (im.mode != "RGBA" or (np.asarray(im)[..., 3] > 200).mean() > .9): im = key(unshade(im.convert("RGB")))      # it put the part on a flat backdrop instead
     elif alpha == "own": im = unveil(im)
     return back(key(im) if alpha == "key" else im if alpha and im.mode == "RGBA" else flat(im.convert("RGB")), size)
+
+
+
+def room(im, size, share=.92):
+    """a drawing on a larger sheet of its own backdrop, standing on the lower edge: space above and beside it"""
+    a = np.asarray(im.convert("RGB")); t = a.shape[0] // 3; bg = tuple(int(x) for x in np.median(np.concatenate([a[:t, :12].reshape(-1, 3), a[:t, -12:].reshape(-1, 3)]), 0)); w = round(size[0] * share); h = round(im.height * w / im.width)
+    o = Image.new("RGB", size, bg); o.paste(im.convert("RGB").resize((w, h), Image.LANCZOS), ((size[0] - w) // 2, size[1] - h)); return o
+
+
+def enlarge(server, im, up, size):
+    """a small clean drawing at working size, by a network that knows line art"""
+    if up: im = run(server, dict(i=node("LoadImage", image=upload(server, im.convert("RGB"))), m=node("UpscaleModelLoader", model_name=up), u=node("ImageUpscaleWithModel", upscale_model=["m", 0], image=["i", 0]), o=node("SaveImage", images=["u", 0], filename_prefix="kirie/m")))
+    return flat(im.convert("RGB").resize(size, Image.LANCZOS))
+
+
+def first(server, tags, ref, seed=0, files=None, size=(3504, 4672)):
+    """the first drawing, in two passes. The model always draws up to the upper edge and cuts off what is there; so the drawing is put on a larger sheet and drawn again, which finishes what was cut and
+    gives it twice the pixels. Then it is enlarged by a network that knows line art"""
+    f = {**FILES["anima"], **(files or {})}; n = upload(server, Image.open(ref).convert("RGB")); end = dict(d=node("VAEDecode", samples=["s", 0], vae=["v", 0]), o=node("SaveImage", images=["d", 0], filename_prefix="kirie/m"))
+    a = run(server, anima(f, [n], 896, 1184, tags, seed) | end); b = run(server, anima(f, [n], 1056, 1408, tags, seed, upload(server, room(a, (1056, 1408))), .7) | end)
+    return enlarge(server, b, f.get("up"), size)
 
 
 if __name__ == "__main__":                                                                 # by hand, with the servers and file names of the first painter of this kind: python -m kirie.comfy --model klein3 --out x.png "Make her completely bald ..." master.png
