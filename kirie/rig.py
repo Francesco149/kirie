@@ -228,7 +228,11 @@ def build(cast, f, out, atlas=4096):
             def fn(p, V):
                 j = p["ParamMouthOpenY"] * .05 * (H.chin - H.eye) * ss(H.mouth - .15 * R, H.chin, V[:, 1]) * np.exp(-((V[:, 0] - cx) / (.75 * R)) ** 4); return H.turn(V + np.c_[j * 0, j], "face", p["ParamAngleX"], p["ParamAngleY"])
             if (w_ := float(o.get("chin_shadow", 1.0 if far else 0.0))) > 0: _neck_shadow(H, m, w_)      # (an upper body's neck has the painted one)
+            whole_, ears = a, {}
+            if H.ears: a, ears = _ears(H, a, box)
+            for s, (e, _) in ears.items(): add(f"Ear{'R' if s < 0 else 'L'}", e, box, "Skull", .05 * R, dict(ParamAngleX=EARX, ParamAngleY=Y5), lambda p, V, s=s: (H.turn(V, "face", p["ParamAngleX"], p["ParamAngleY"]), float(p["ParamAngleX"] * s < 17)), behind=H.face)
             add("Head", a, box, "Skull", .05 * R, dict(**XY, ParamMouthOpenY=(0, 1)), fn, behind=H.face)
+            if ears: _far_cheek(H, m, whole_, box, ears)
             if o.get("hair_shadow", .5) and "hair_front" in cast.parts: _shadow(cast, f, H, m, add, turn, o.get("hair_shadow", .5))
             if (cast.run / "tint.png").exists() and f.get("tint"):
                 b = json.loads((cast.run / "face_box.json").read_text()); ta = np.asarray(Image.open(cast.run / "tint.png")).copy(); ta[ta[..., 3] < 4] = 0; add("SkinTint", ta, (b[0], b[1], (b[2] - b[0]) / ta.shape[1]), turn("face", face_rect, (18, 18), "TurnFace"), .10 * R, {}, lambda p, V: V, clip=["Head"])
@@ -266,7 +270,7 @@ def build(cast, f, out, atlas=4096):
             add(id, a, box, T_, 18 if t else 40, ax, fn)
         if k == cast.order[max(cast.order.index(x) for x in FEATURES if x in cast.order)] and f.get("mouth"): _mouth(f, H, m, Mouth(f, o.get("mouth", "plain")), turn("face", face_rect, (18, 18), "TurnFace"), cast.run)
     extra = [_physics(*x) for x in phys] + [dict(name="meta.setStandardGroups", args=dict(eyeBlink=["@param:ParamEyeLOpen", "@param:ParamEyeROpen"], lipSync=["@param:ParamMouthOpenY"]))] + EXPRESSIONS
-    owner = {"HairBack": "hair_back", "Body": "body", "Neck": "body", "Head": "head", "HairFront": "hair_front", **{"".join(w.title() for w in k.split("_")): k for k in cast.order}}; owner |= {n + c: k for k, n in NAMES.items() for c in "LR"}
+    owner = {"HairBack": "hair_back", "Body": "body", "Neck": "body", "Head": "head", "EarR": "head", "EarL": "head", "FarCheekR": "head", "FarCheekL": "head", "HairFront": "hair_front", **{"".join(w.title() for w in k.split("_")): k for k in cast.order}}; owner |= {n + c: k for k, n in NAMES.items() for c in "LR"}
     if far: owner = {i: q for i, q in owner.items() if i not in ("Body", "Neck")}
     mine = {"Body": "body", "Neck": "body", **{"".join(w.title() for w in q.split("_")): q for q in far if q != "body"}} if far else {}
     (m.out / "parts.json").write_text(json.dumps(dict(cels={i: owner[i] for i in m.meshes if i in owner}, sheets={i: [far[q][0].sheet, q] for i, q in mine.items() if i in m.meshes}, at=m.at.tolist(), size=[m.W, m.H], meshes=m.meshes))); log = m.write(cast.t.get("name", cast.name), extra, atlas=o.get("atlas", atlas)); return m, log
@@ -339,6 +343,33 @@ def _neck_shadow(H, m, strength):
     def fn(p):
         Q = H.turn(J, "face", p["ParamAngleX"], p["ParamAngleY"]); a = np.radians(ROLL * p["ParamAngleZ"] / 30); D = Q - H.pivot; Q = H.pivot + np.c_[D[:, 0] * np.cos(a) - D[:, 1] * np.sin(a), D[:, 0] * np.sin(a) + D[:, 1] * np.cos(a)]; return V + (Q - J) * follow[:, None]
     m.mesh("NeckShadow", "Breath", "NeckShadow", V, np.c_[np.tile(np.linspace(0, k - 1, n), len(rows)), np.repeat((rows + .18) / 1.18 * (k - 1), n)] - [x0, y0], strip(n - 1, len(rows) - 1), dict(ParamAngleX=X5, ParamAngleY=Y5, ParamAngleZ=(-30, 0, 30)), fn, clip=["Body", "Neck"], blend="multiplicative")
+
+
+EARX = (-30, -20, -14, -8, 0, 8, 14, 20, 30)
+
+
+def _ears(H, a, box):
+    """the head without its ears, and the ears: one picture cut along the contour of the cheek, the ear going on a little underneath. Laid on each other they are the drawing again"""
+    q = box[2]; al = a[..., 3] > 128; R = H.R; yy, xx = np.mgrid[:a.shape[0], :a.shape[1]]; X, Y = xx * q + box[0], yy * q + box[1]; d = np.abs(X - H.cx) - H.half(Y); over = al & (d > .07 * R) & (Y > H.ear - 1.3 * R) & (Y < H.ear + .35 * R); out, face = {}, a.copy(); lab, _ = nd.label(al & (d > 0))
+    for s in (-1, 1):
+        o = over & ((X - H.cx) * s > 0)
+        if o.sum() * q * q < .01 * R * R: continue
+        ids = np.unique(lab[o]); band = np.flatnonzero(o.any(1)); rows = slice(max(band[0] - int(.05 * R / q), 0), band[-1] + int(.05 * R / q)); z = np.zeros_like(al); z[rows] = (np.isin(lab, ids[ids > 0]) & ((X - H.cx) * s > 0))[rows]
+        e = a.copy(); under = np.zeros_like(al); under[rows] = ((d > -.08 * R) & ((X - H.cx) * s > 0))[rows]; e[~(nd.binary_dilation(z, iterations=2) | under & al)] = 0; face[..., 3] = np.where(nd.binary_dilation(z, iterations=4) & (d > 0), 0, face[..., 3]); out[s] = (e, (band[0] * q + box[1], band[-1] * q + box[1]))
+    face[face[..., 3] == 0] = 0; return face, out
+
+
+def _far_cheek(H, m, a, box, ears):
+    """The far cheek's own ink. From the front the ear grows out of the cheek with no line between them; in a turn it goes behind the cheek, and the edge it leaves has no ink. So a stroke lies there, on the contour of the face, for as long as that side is the far one"""
+    al = a[..., 3] > 128; R, q = H.R, box[2]; lum = a[..., :3].astype(float).mean(-1); ink = np.percentile(a[al][:, :3].astype(float), 2, 0); half_ = (np.median(lum[al]) + ink.mean()) / 2      # (between ink and skin, whatever skin)
+    wide = [int(np.argmax(lum[r, c[-1]::-1] > half_)) * q for r in range(int((H.crown + .35 * H.H - box[1]) / q), int((H.ear - .9 * R - box[1]) / q), 9) if 0 <= r < al.shape[0] and len(c := np.flatnonzero(al[r]))]; lw = float(np.clip(np.median(wide) if wide else 0, .02 * R, .05 * R))
+    cov = paint_stroke(taper=.22); x0, y0 = m.texture("FarCheek", flat(cov, ink.round().astype(np.uint8))); n, rows = 24, 2; g = np.stack(np.meshgrid(np.linspace(0, 1, n + 1), np.linspace(0, 1, rows + 1)), -1).reshape(-1, 2); Q = g * [cov.shape[1] - 1, cov.shape[0] - 1] - [x0, y0]
+    for s, (_, (t, b)) in ears.items():
+        Y = np.linspace(t - .16 * R, b + .16 * R, n + 1); C = np.c_[H.cx + s * H.half(Y), Y]
+
+        def fn(p, s=s, C=C):
+            ax = p["ParamAngleX"]; T = H.turn(C, "face", ax, p["ParamAngleY"], slip=False); return np.c_[np.tile(T[:, 0], rows + 1) + s * lw / .74 * (.60 - g[:, 1]), np.tile(T[:, 1], rows + 1)], float(ax * s > 10)
+        m.mesh(f"FarCheek{'R' if s < 0 else 'L'}", "Skull", "FarCheek", fn(dict(ParamAngleX=0, ParamAngleY=0))[0], Q, strip(n, rows), dict(ParamAngleX=EARX, ParamAngleY=Y5), fn)
 
 
 def _cheeks(f, H, m, parent):

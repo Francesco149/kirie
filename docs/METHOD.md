@@ -102,6 +102,9 @@ looked at from the front again; the outline of the jaw has its own depth so that
 **What is behind the axis travels less than the face.** Long back hair once had the depth of the front hair it grows out of, and slid with the nose: every viewer saw it at once, no gate and no reviewer named it. Now the hair on
 her back turns with the back of the skull, and below the shoulders it lies on the body and hardly follows the head. The gate `travel` watches that.
 
+**The far ear is a piece of its own.** From the front an ear grows out of the cheek with no line between them, so nothing in the drawing says where the cheek ends. Folding it away in one piece with the head left scraps of ear as the edge of the far cheek.
+Now the code cuts the painted head along the contour of the face, lays the ears behind it (at rest that is the drawing again), lets the far one go behind the cheek, and gives the bare edge the ink line an artist would draw there, as wide as her own outline (`rig._ears`, `rig._far_cheek`).
+
 **No depth may have a corner.** The first profile of the front hair was five numbers joined by straight lines. In a turn every strand then bent at the same height, hard, right above the forehead. A depth is drawn into every line that crosses it, so it has to be as
 smooth as a skull: one arc from the crown to the brow.
 

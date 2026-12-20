@@ -1,6 +1,6 @@
 [project]
 name = "kirie"
-version = "1.0.0"
+version = "1.1.0"
 description = "One picture of a character in, a clean rigged Live2D-compatible model out, with gates that say what is wrong and where"
 requires-python = ">=3.11"
 license = { text = "MIT" }
