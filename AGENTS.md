@@ -78,7 +78,7 @@ Everything is cached by what was asked: running a step again costs nothing unles
 
 ## Making it yours
 
-**The user has a graphics card and no wish to pay?** [docs/LOCAL.md](docs/LOCAL.md): two open models through ComfyUI paint every part; only the first drawing is better bought.
+**The user has a graphics card and no wish to pay?** [docs/LOCAL.md](docs/LOCAL.md): two open models through ComfyUI paint every part, a third makes the first drawing (from tags: you write them, the guide says how). If one picture is bought, it is the first drawing.
 
 Another image model, another agent, another reviewer, another rig format: [docs/ADAPT.md](docs/ADAPT.md). The code is small and meant to be changed: `painter.py` calls the models, `cels.py` asks for the parts (`peel.py` and `comfy.py` do that with local models),
 `gates.py` and `gates_model.py` judge, `finish.py` mends hidden edges, `pose.py` says where every point goes, `worn.py` does the same for hats, horns and masks, `rig.py` builds the model. The prompts are in `prompts/`.

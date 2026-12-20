@@ -62,7 +62,7 @@ On an RTX 3080 (10 GB) and an RX 7800 XT (16 GB), December 2026, with two whole 
 | **Qwen-Image-Edit-2511** (20B, Q5, 4-step LoRA) | leaving the rest exactly as it is, in place and colour | inventing: it guesses what is meant, lengthened a sweater and drew a nose of its own | 0.1 to 0.3 px | optional: hair off, head off |
 | See-through (anime layer splitting) | 13 to 23 layers of a drawing at once | face layers are tiny, some layers come out wrong, none can be asked for again alone | - | not used |
 
-What none of them did well is the **first drawing**: the right hand, but a stiff, flat body. It decides everything and is one picture: buy it.
+The **first drawing** needs a model of its own: Anima with SnapRef ([LOCAL.md](LOCAL.md#the-first-drawing)). The large model's is still a little better, it decides everything, and it is one picture.
 
 ## Is another image model good enough?
 

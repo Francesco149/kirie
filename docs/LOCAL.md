@@ -1,7 +1,7 @@
 # Painting on your own graphics card
 
 A character can be painted without any account, by two or three open models on an ordinary graphics card. It costs electricity and about a quarter of an hour for a whole figure on one RTX 3080,
-repairs not counted, and the pictures stay on your machine. The one exception is the first drawing: the models we tried keep the hand of the artist but make the body stiff and flat. It decides everything after it and it is one picture, so buy that one, or draw it yourself:
+repairs not counted, and the pictures stay on your machine. The first drawing can come from home too, from another model ([below](#the-first-drawing)). It decides everything after it and it is one picture, so if you buy only one, buy that one:
 `kirie new`, `kirie master` with a large model, everything else with `--painter local`.
 
 The cloud is still better and stays what kirie uses unless told otherwise. The same characters painted both ways, up close: [cloud or home?](https://francesco149.github.io/kirie/local.html)
@@ -14,8 +14,10 @@ The cloud is still better and stays what kirie uses unless told otherwise. The s
 | [ComfyUI](https://github.com/comfyanonymous/ComfyUI) 0.36 or newer, running | tested with 0.44 and 0.45; only its own nodes are used |
 | FLUX 3 Image Klein, distilled ([files](https://huggingface.co/black-forest-labs/flux-3-image-klein-comfy), free after a click) | `flux3-image-klein-int8-convrot.safetensors`, `qwen3vl_4b_int8_convrot.safetensors`, `flux2-vae.safetensors`. We ran the same model as a Q8 GGUF, which needs the node pack ComfyUI-GGUF |
 | Qwen-Image 2.1 ([files](https://huggingface.co/Comfy-Org/Qwen-Image-2.1)) | `qwen_image_2.1_int8_convrot.safetensors`, `qwen3vl_8b_int8_convrot.safetensors`, `qwen_image_2.1_vae_bf16.safetensors` |
+| For the first drawing: Anima Aesthetic 1.1 ([files](https://huggingface.co/circlestone-labs/Anima)) with SnapRef v3 ([weights](https://huggingface.co/0ppxnhximxr/snapref-v3), [node](https://github.com/ArcAnima/SnapRef)) | `anima-aesthetic-v1.1.safetensors`, `qwen_3_06b_base.safetensors`, `qwen_image_vae.safetensors`; `snapref_v3.safetensors` goes into `models/loras`, the folder `comfyui_nodes/snapref` into `custom_nodes` |
+| and to enlarge it: [4x-AnimeSharp](https://huggingface.co/Kim2091/AnimeSharp) | `4x-AnimeSharp.pth` in `models/upscale_models` |
 
-Read the licences. Klein is free for small companies, Qwen-Image 2.1 is for research and non-commercial use; both can change.
+Read the licences. Klein is free for small companies, Qwen-Image 2.1 is for research and non-commercial use. Anima's weights are for non-commercial use, and its licence lets you use the pictures for anything. All of them can change.
 
 ```toml
 # private/kirie.local.toml
@@ -23,7 +25,7 @@ default_painter = "local"
 
 [painter.local]
 kind = "comfy"
-servers = ["http://127.0.0.1:8188"]           # more than one machine: they share the work
+servers = [{url = "http://127.0.0.1:8188", models = ["klein3", "qwen21", "anima"]}]      # more than one machine: they share the work. Without "anima" the first drawing is not made at home
 
 [painter.local.files.klein3]                  # only if your files have other names
 unet = "flux3_image_klein_sd-Q8_0.gguf"
@@ -49,6 +51,27 @@ The same master drawings, the same character files, the same gates, one painted 
 | **Beni**'s dress, coat, legs, pin, tassel, earring, lashes | some after several tries | at the first or second try, every gate passed | no difference that we could name |
 
 So: strong outlines and flat colours work well, soft painterly styles do not yet. Plan an evening with a new character, not a quarter of an hour: the painting is quick, finding the two or three steps that need words of their own is not.
+
+## The first drawing
+
+`kirie new ana ana.png --painter local --takes 4 --notes "TAGS"`, then pick one: `kirie master ana 2 --painter local`. A drawing takes a little over a minute on an RTX 3080.
+
+The model is Anima, with SnapRef, which carries the character and the way she is drawn over from one picture. It is the one step where the model reads tags instead of sentences (Danbooru's, with commas):
+
+```
+1girl, solo, adult woman, short stack, plump, huge breasts, cleavage, light green hair, very long hair, wavy hair, twintails, blunt bangs, sidelocks,
+single dark green streak, large dark purple hair bows, pink eyes, v-shaped eyebrows, blush lines, black choker, golden jingle bell, off-shoulder sweater,
+lilac cable knit sweater, black camisole, open eyes, smirk
+```
+
+- **Say all of it.** The picture says who she is, the tags keep it: without them hair ends early and clothes change. Build and bust too: our first try with another model said nothing about them and got a stiff, flat figure.
+- **Say colours exactly.** "Black hair bows" made black holes out of plum ones. "Cream collar" made a lace collar round the neck of a fox in a kimono.
+- **`open eyes`**, always. "Half-closed eyes" gives a drawing no eye can be taken from.
+- **Take four and look.** It is her nearly every time, but it adds things: a second hairpin, an earring on the other side, a choker.
+- **A mouth in two strokes** is its habit. `kirie master ana 2 --painter local --mend "the mouth is one single unbroken thin line, with the same smile"` puts one thing right and leaves the rest; compare `master_mended.png` with the pick.
+
+We tried it on five characters, one of them seen from behind in her picture, one a man. A reviewer who did not know which was which still put the large model's Suzu first and this one second: at home the heavy lashes cover too much of her eyes. The artist's black ink, though, survives better at home.
+What did worse: Klein, with a full description, draws her well but softer and on paper grain. Illustrious (WAI 17) with an IP-Adapter draws the prettiest girl, but another one. Anima's base version takes long sentences badly; the Aesthetic version does not mind them.
 
 ## How it works: the character is peeled
 

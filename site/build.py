@@ -102,7 +102,7 @@ def local():
     for n in ("suzu", "suzu_local", "toba", "toba_local"): rep = json.loads((ROOT / "runs" / n / "report.json").read_text()); fill[f"PASS_{n}"] = f"{sum(x['ok'] for x in rep)} of {len(rep)}"
     for n in ("suzu", "suzu_local"): fill[f"FILM_{n}"] = story.clip(ROOT / "runs" / n / "sheets/figure.mp4", 860)
     for n in PLACES: fill[f"PLACES_{n}"] = close_up(n)
-    rgb = lambda f, w: story.pic(Image.open(f).convert("RGB"), w=w); fill |= dict(REF=rgb(A.run / "ref.png", 800), FIRST_home=rgb(B.run / "first_home.png", 800), FIRST_cloud=rgb(A.master, 800), CUT=paper(), GRIP=GRIP, PEEL="".join(f'<figure><img loading="lazy" alt="" src="{rgb(new(k) if k else B.master, 320)}"><figcaption>{t}</figcaption></figure>' for k, t in PEEL))
+    rgb = lambda f, w: story.pic(Image.open(f).convert("RGB"), w=w); fill |= dict(REF=rgb(A.run / "ref.png", 800), FIRST_home=rgb(ROOT / "runs/suzu_anima2/master.png", 800), FIRST_cloud=rgb(A.master, 800), CUT=paper(), GRIP=GRIP, PEEL="".join(f'<figure><img loading="lazy" alt="" src="{rgb(new(k) if k else B.master, 320)}"><figcaption>{t}</figcaption></figure>' for k, t in PEEL))
     for k, v in fill.items(): page = page.replace(f"<!--{k}-->", v)
     (OUT / "local.html").write_text(page); shutil.copy(HERE / "versus.js", OUT / "versus.js")
     o = Image.new("RGB", (1200, 630), (200, 163, 230)); o.paste(Image.new("RGB", (600, 630), (203, 229, 207)), (600, 0)); s = 1500 / two[0].height
