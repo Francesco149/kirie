@@ -48,7 +48,7 @@ The same master drawings, the same character files, the same gates, one painted 
 |---|---|---|---|
 | **Suzu**, whole figure, heavy ink | 148 of 160 gates, 42 pictures | 143 of 159 | side by side you have to look twice: the pleats of the skirt are softer, thin loose strands beside the ears are missing. The blind reviewer, who would stream with the first, would not yet stream with the second: an ear that looks doubled in a turn |
 | **Toba**, upper body, a soft style with little ink | 86 of 90 gates, 64 pictures | 78 of 94 | clearly behind: the eyes came out narrower and the top of the braid is cut |
-| **Suzu, all of her**, the first drawing too | 160 of 172 gates | 170 of 186 | another drawing of the same girl, as finished as the cloud's: heavier ink, heavier lashes, a harder stare. Her nails are missing. The blind reviewer would not yet stream with her: in a full turn the far edge of the cheek, where the ear folds away, is ragged. The cloud's has that too, but not against black hair |
+| **Suzu, all of her**, the first drawing too | 164 of 175 gates | 174 of 190 | another drawing of the same girl, as finished as the cloud's: heavier ink, heavier lashes, a harder stare. Her nails are missing. The blind reviewer would stream with both |
 | **Beni**'s dress, coat, legs, pin, tassel, earring, lashes | some after several tries | at the first or second try, every gate passed | no difference that we could name |
 
 (The gates have grown since the first rows were counted: by one that looks for a backdrop that was not taken off.)
