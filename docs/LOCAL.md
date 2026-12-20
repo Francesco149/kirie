@@ -70,7 +70,7 @@ lilac cable knit sweater, black camisole, open eyes, smirk
 - **Take four and look.** It is her nearly every time, but it adds things: a second hairpin, an earring on the other side, a choker.
 - **A mouth in two strokes** is its habit. `kirie master ana 2 --painter local --mend "the mouth is one single unbroken thin line, with the same smile"` puts one thing right and leaves the rest; compare `master_mended.png` with the pick.
 
-We tried it on five characters, one of them seen from behind in her picture, one a man. A reviewer who did not know which was which still put the large model's Suzu first and this one second: at home the heavy lashes cover too much of her eyes. The artist's black ink, though, survives better at home.
+We tried it on five characters, one of them seen from behind in her picture, one a man. A reviewer who did not know which was which still put the large model's Suzu first and this one second: at home the heavy lashes cover too much of her eyes. We find the one from home truer to the figure and to the artist's black ink. Both are good.
 What did worse: Klein, with a full description, draws her well but softer and on paper grain. Illustrious (WAI 17) with an IP-Adapter draws the prettiest girl, but another one. Anima's base version takes long sentences badly; the Aesthetic version does not mind them.
 
 ## How it works: the character is peeled
