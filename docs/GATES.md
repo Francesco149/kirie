@@ -8,6 +8,7 @@ Limits are in `kirie/gates.json`. Lengths are permille of the canvas width, area
 | Gate | Measures | Catches |
 |---|---|---|
 | `place` | the cel is cut into a 7 x 7 grid; in each cell the pixels that carry lines are matched against the master at every small shift; covered pixels do not vote. 80th percentile of the drift, in px | a part that came back moved, scaled, or somewhere else |
+| `backdrop` | share of the four corners of its sheet that a part covers | a cel that kept its backdrop |
 | `veil` | share of half-transparent paint more than 3 px inside | watery cels |
 | `frame` | ink of the lower lash near the top of the eye, and how far it reaches below it | a lower lash that is the frame of the whole eye, or has the blush on it: both stay in the air in a blink |
 | `ring` | share of dark paint in the eye whites | ink round the white: hidden under the lash while the eye is open, a black frame that stays standing in every blink (found by a reviewer; 0.00 in ten good characters, 0.26 in the bad one) |

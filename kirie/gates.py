@@ -8,6 +8,7 @@ import cv2
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
+from .ground import ground
 from .cast import FEATURES, ORDER as STANDARD, ROOT
 from .cels import drift, premul, rgba
 from .face import load
@@ -69,7 +70,7 @@ class Cels:
                 x0, y0, x1, y1 = [v // f for v in b]; c = np.zeros((self.H, self.W, 4), np.uint8); q = premul_resize(a, (x1 - x0, y1 - y0)); X0, Y0, X1, Y1 = max(x0, 0), max(y0, 0), min(x1, self.W), min(y1, self.H); c[Y0:Y1, X0:X1] = q[Y0 - y0:Y1 - y0, X0 - x0:X1 - x0]; a = c
             else: a = premul_resize(a, (self.W, self.H))
             self.a[k] = a
-        self.bg = np.median(self.M[:20].reshape(-1, 3), 0); e = np.abs(self.M.astype(int) - self.bg).max(-1) < 10; lab, _ = nd.label(e); t = np.unique(np.r_[lab[0], lab[:, 0], lab[:, -1]]); self.empty = np.isin(lab, t[t > 0]); self.f = f      # the background proper: what hangs together with the picture's edge (a white shirt is not background)
+        self.bg = ground(self.M); e = np.abs(self.M.astype(int) - self.bg).max(-1) < 10; lab, _ = nd.label(e); t = np.unique(np.r_[lab[0], lab[:, 0], lab[:, -1]]); self.empty = np.isin(lab, t[t > 0]); self.f = f      # the background proper: what hangs together with the picture's edge (a white shirt is not background)
         self.shade = None; self.pm = {}
         if cast.opt("hair_shadow", .5) and "hair_front" in self.a and "head" in self.a:                  # the fringe's shadow on the skin, which the rig adds
             al = self.a["hair_front"][..., 3] / 255.; hd = self.a["head"][..., 3] > 128; w = np.ptp(np.flatnonzero(hd.any(0))) / 2 if hd.any() else 0; self.shade = nd.shift(al, (.050 * w, .010 * w), order=1) * cast.opt("hair_shadow", .5)
@@ -112,7 +113,7 @@ class Cels:
     def outline(self, k, r=4):
         """-> edge pixels of a cel, and whether each carries ink: darker within r pixels than the paint further in"""
         a = self.a[k]; al = a[..., 3] > 128; e = al & ~nd.binary_erosion(al); e[[0, -1]] = False; e[:, [0, -1]] = False; e[-3:] = False; g = a[..., :3].astype(np.float32) @ [.3, .59, .11]; big = np.where(al, g, 255.); lo = nd.minimum_filter(big, 2 * r + 1); w = al.astype(np.float32); n = 12 * r + 1; mean = nd.uniform_filter(g * w, n) / np.maximum(nd.uniform_filter(w, n), 1e-4)
-        return e, lo < mean - np.maximum(np.minimum(14, .42 * mean), .16 * mean)      # on nearly black hair ink is only a little darker
+        return e, (lo < mean - np.maximum(np.minimum(14, .42 * mean), .16 * mean)) | (lo < 22)      # on nearly black hair ink is only a little darker, and black paint is its own ink
 
 
 def solve_order(cast):
@@ -210,6 +211,7 @@ def check_cels(cast, R, f=None, only=None):
             d = j.get("drift"); ok = d is not None and d <= LIM["place_px"] and j.get("regions", 0) >= 2
             R.add("place", k, d, LIM["place_px"], ok, ticket=f"{nm.capitalize()} came back at another size or place than in the master. Trace it: every line that is visible in the master lies on exactly the same pixel, at exactly the same size.")
         # veil: paint is opaque
+        if not cast.parts[k].get("tile"): e = max(8, min(al.shape) // 60); v = float(np.mean([(z > 128).mean() for z in (al[:e, :e], al[:e, -e:], al[-e:, :e], al[-e:, -e:])])); R.add("backdrop", k, round(v, 2), LIM["backdrop"], v <= LIM["backdrop"], ticket=f"{nm.capitalize()} came back with its backdrop. Everything round it is fully transparent.")
         inner = nd.binary_erosion(al > 40, iterations=3); v = float((inner & (al < 235)).sum() / max(inner.sum(), 1)); R.add("veil", k, round(v, 3), LIM["veil"], v <= LIM["veil"] or k in ("glasses", "lash_low", "brow", "crease"), ticket=f"{nm.capitalize()} came back partly see-through. Its inside is fully opaque paint.")
         if k == "eye_white":                                                               # ring: ink round the white hides under the lash while the eye is open, and stays standing when the lid comes down
             z = al > 200; l = a[..., :3].astype(np.float32) @ np.float32([.3, .59, .11]); v = float((z & (l < .45 * np.median(l[z]))).sum() / z.sum()) if z.any() else 0.0; R.add("ring", k, round(v, 3), LIM["ring"], v <= LIM["ring"], ticket="The eye whites came back with a dark outline round them. They are flat shapes of eye white alone: no lash line, no lid line, no ink on any side.")

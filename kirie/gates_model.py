@@ -6,6 +6,7 @@ from numba import njit
 from PIL import Image
 from scipy import ndimage as nd
 from scipy.spatial import cKDTree
+from .ground import ground
 from .cast import FEATURES
 from .gates import LIM, STANDARD, Cels, name, pct, say
 from .look import Shot, _tri, sheet
@@ -131,7 +132,7 @@ def _b(z): ys, xs = np.nonzero(z); return (xs.min(), ys.min(), xs.max() + 1, ys.
 
 def _rest(cast, S, f, R):
     """the finished model at rest is the master: all of it, and by itself the mouth, which no cel gate sees (code draws it)"""
-    M = np.asarray(Image.open(cast.master).convert("RGB")); w = S.W // 3; m = cv2.resize(M, (w, S.H // 3), interpolation=cv2.INTER_AREA).astype(int); a = cv2.resize(S.draw(0, None, w, bg=tuple(int(v) for v in np.median(m[:20].reshape(-1, 3), 0))), (w, S.H // 3)).astype(int); D = np.abs(a - m).max(-1); z = nd.binary_opening(nd.uniform_filter(D.astype(np.float32), 3) > 58, iterations=1); h = f["head"]; yy, xx = np.mgrid[:m.shape[0], :w] * 3; z &= ~((np.abs(xx - h["cx"]) < .9 * h["R"]) & (yy > h["chin"] - .5 * h["R"]) & (yy < h["chin"] + .45 * h["R"]) & (m.mean(-1) < a.mean(-1) - 20))      # the master's own shadow under the chin is not wanted: the rig throws one that moves
+    M = np.asarray(Image.open(cast.master).convert("RGB")); w = S.W // 3; m = cv2.resize(M, (w, S.H // 3), interpolation=cv2.INTER_AREA).astype(int); a = cv2.resize(S.draw(0, None, w, bg=tuple(int(v) for v in ground(m))), (w, S.H // 3)).astype(int); D = np.abs(a - m).max(-1); z = nd.binary_opening(nd.uniform_filter(D.astype(np.float32), 3) > 58, iterations=1); h = f["head"]; yy, xx = np.mgrid[:m.shape[0], :w] * 3; z &= ~((np.abs(xx - h["cx"]) < .9 * h["R"]) & (yy > h["chin"] - .5 * h["R"]) & (yy < h["chin"] + .45 * h["R"]) & (m.mean(-1) < a.mean(-1) - 20))      # the master's own shadow under the chin is not wanted: the rig throws one that moves
     info = json.loads((cast.run / "model/parts.json").read_text()); far = info.get("sheets") or {}
     if far:                                                                                # a whole figure's body is drawn anew on its own sheet and measured there: here only what lies on it, the head and the hair
         top = np.zeros(z.shape, bool)

@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
+from .ground import ground
 from .cels import rgba
 _rgba = rgba
 
@@ -39,7 +40,7 @@ def cel(cast, k, file=False):
         key = hashlib.sha256("".join(f"{p.name}{p.stat().st_mtime_ns}" for p in [f, *_above(cast, k)]).encode() + open(__file__, "rb").read()).hexdigest()[:16]; d = cast.cels / ".final"; o = d / f"{k}-{key}.png"
         if not o.exists():
             d.mkdir(exist_ok=True); [x.unlink(missing_ok=True) for x in d.glob(f"{k}-*.png")]
-            a = _cap(cast, k, _rgba(f)) if k in ("arm_l", "arm_r") else _under(cast, k, _rgba(f), Skull(Cast(cast.run.parent)).R / json.loads((cast.run / "sheet.json").read_text())["px"])      # (an arm swings out from under everything: it ends where it is drawn to end)
+            a = _flank(cast, _rgba(f), cast.parts[k]["ends"]) if cast.parts[k].get("ends") else _cap(cast, k, _rgba(f)) if k in ("arm_l", "arm_r") else _under(cast, k, _rgba(f), Skull(Cast(cast.run.parent)).R / json.loads((cast.run / "sheet.json").read_text())["px"])      # (an arm swings out from under everything: it ends where it is drawn to end)
             t = o.with_suffix(f".{id(a)}.part"); Image.fromarray(a, "RGBA").save(t, "PNG"); t.rename(o)
         return rgba(o)
     if not (cast.cels / "head.png").exists(): return rgba(f)
@@ -52,7 +53,7 @@ def cel(cast, k, file=False):
     if k == "hair_back" and not cast.parts[k].get("code"): return rgba(f)
     need = [f, cast.cels / "head.png"] + ([cast.cels / f"{q}.png" for q in cast.order if (cast.cels / f"{q}.png").exists() and not cast.parts[q].get("tile") and not cast.parts[q].get("derived")] if k == "hair_back" else []) + [x for x in [_behind(cast)] if k == "hair_back" and x]; key = hashlib.sha256("".join(f"{p.name}{p.stat().st_mtime_ns}" for p in need).encode() + open(__file__, "rb").read()).hexdigest()[:16]; d = cast.cels / ".final"; o = d / f"{k}-{key}.png"
     if not o.exists():
-        d.mkdir(exist_ok=True); [x.unlink(missing_ok=True) for x in d.glob(f"{k}-*.png")]; H = Skull(cast); a = _rgba(f); a = _neck_on(a, (0, 0, 1.0), H) if k == "body" else _inside(cast, a, (0, 0, 1.0), H); a = _nape(cast, a, H) if k == "hair_back" and "hair_long" not in cast.parts else a; t = o.with_suffix(f".{id(a)}.part"); Image.fromarray(a, "RGBA").save(t, "PNG"); t.rename(o)
+        d.mkdir(exist_ok=True); [x.unlink(missing_ok=True) for x in d.glob(f"{k}-*.png")]; H = Skull(cast); a = _rgba(f); a = a if k == "hair_back" and cast.parts[k].get("between") else _neck_on(a, (0, 0, 1.0), H) if k == "body" else _inside(cast, a, (0, 0, 1.0), H); a = _nape(cast, a, H) if k == "hair_back" and "hair_long" not in cast.parts and not cast.parts[k].get("between") else a; t = o.with_suffix(f".{id(a)}.part"); Image.fromarray(a, "RGBA").save(t, "PNG"); t.rename(o)
     return rgba(o)
 
 
@@ -82,6 +83,16 @@ def _back(cast, a, arms):
     g = np.clip((cv2.resize(nd.gaussian_filter(gone.astype(np.float32), 1.2), (W, H), interpolation=cv2.INTER_CUBIC) - .5) * 5 + .5, 0, 1); a = a.copy(); A = a[..., 3] * (1 - g); e = (nd.distance_transform_edt(A > 128) < .0022 * W) & nd.binary_dilation(cv2.resize(gone.astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST) > 0, iterations=12); ink = np.percentile(a[a[..., 3] > 250][:, :3].astype(float), 1, 0); a[e & (A > 128), :3] = ink.astype(np.uint8); a[..., 3] = A.astype(np.uint8); from .cels import clean; return clean(a, 900)      # (and no crumbs)
 
 
+def _flank(cast, a, over):
+    """cloth that comes out from under a hem (a skirt under a sweater): what lies beside the hem is hidden by the arms only, and stands there as a cut corner when they go up. Its side runs in one inked line from the end of the hem to its own outermost point"""
+    b = rgba(cast.cels / f"{over}.png")[..., 3] > 128; al = a[..., 3] > 128; a = a.copy(); H, W = al.shape; ys = np.flatnonzero(b.any(1)); low = np.arange(int(ys[-1] - .16 * np.ptp(ys)), ys[-1]); cx = int(np.median(np.flatnonzero(al.any(0)))); inkc = np.percentile(a[al][:, :3].astype(float), 1.5, 0); lw = max(4.0, W / 480); yy, xx = np.mgrid[:H, :W]
+    for s in (-1, 1):
+        ends = np.array([(np.flatnonzero(b[y]) * s).max() * s for y in low]); i = int((ends * s).argmax()); y0 = int(low[i]); x0 = int(ends[i]) - s * int(.012 * W); c = np.flatnonzero(al[y0:].any(0)); x1 = int((c * s).max() * s); y1 = y0 + int(np.flatnonzero(al[y0:, x1])[-1])
+        if (x1 - x0) * s < 4: continue
+        side = (xx - x0) * s > 0; d = ((yy - y0) * (x1 - x0) * s - (xx - x0) * s * (y1 - y0)) / np.hypot(x1 - x0, y1 - y0); gone = side & (d < 0); near = side & (d >= 0) & (d < lw) & al; a[..., 3] = np.where(gone, 0, a[..., 3]); k = np.clip(lw - d, 0, 1)[..., None] * near[..., None]; a[..., :3] = (a[..., :3] * (1 - k) + inkc * k).astype(np.uint8)
+    a[a[..., 3] == 0] = 0; return a
+
+
 def _cap(cast, k, a):
     """An arm is asked to go on under what covers its top, and painters like to go on as far as the shoulder: where that stands out over the empty background beside the body, the arm ends lower, in a round cap with its own ink, under its cover."""
     q = 4; H, W = a.shape[:2]; S = lambda i: cv2.resize(i, (W // q, H // q), interpolation=cv2.INTER_AREA); m = S(np.asarray(Image.open(cast.master).convert("RGB"))).astype(int); bg = np.median(m[:8, :20].reshape(-1, 3), 0); e = np.abs(m - bg).max(-1) < 14; lab, _ = nd.label(e); t = np.unique(np.r_[lab[:, 0], lab[:, -1]]); e = nd.binary_erosion(np.isin(lab, t[t > 0]), iterations=2); al = S(a[..., 3]) > 128; up = np.zeros_like(al)
@@ -102,12 +113,12 @@ def _under(cast, k, a, R):
     for f in _above(cast, k):
         b = S(rgba(f)[..., 3]) > 200; cover |= b
         if f.stem in ("head", "hair_front"): skull |= b
-    cover, skull = (nd.binary_erosion(x, iterations=2) for x in (cover, skull)); lum = s[..., :3].astype(np.float32) @ [.3, .59, .11]; g = np.where(al, lum, 255.); w = al.astype(np.float32); mean = nd.uniform_filter(lum * w, 25) / np.maximum(nd.uniform_filter(w, 25), 1e-4); ink = g < mean - np.maximum(np.minimum(14, .42 * mean), .16 * mean); edge = al & ~nd.binary_erosion(al, border_value=1); raw = edge & ~nd.binary_dilation(ink, iterations=3) & nd.binary_dilation(cover, iterations=2); fat = lambda n_: nd.binary_dilation(cv2.morphologyEx(np.pad(al, 60).astype(np.uint8), cv2.MORPH_OPEN, disc(max(2, int(n_ * r))))[60:-60, 60:-60] > 0, iterations=2); raw &= fat(.07) | (cast.sheet is not None)      # a thin lock that ends under a cover ends there: only a broad mass has a cut to mend
+    cover, skull = (nd.binary_erosion(x, iterations=2) for x in (cover, skull)); lum = s[..., :3].astype(np.float32) @ [.3, .59, .11]; g = np.where(al, lum, 255.); w = al.astype(np.float32); mean = nd.uniform_filter(lum * w, 25) / np.maximum(nd.uniform_filter(w, 25), 1e-4); ink = (g < mean - np.maximum(np.minimum(14, .42 * mean), .16 * mean)) | (g < 22); edge = al & ~nd.binary_erosion(al, border_value=1); raw = edge & ~nd.binary_dilation(ink, iterations=3) & nd.binary_dilation(cover, iterations=2); fat = lambda n_: nd.binary_dilation(cv2.morphologyEx(np.pad(al, 60).astype(np.uint8), cv2.MORPH_OPEN, disc(max(2, int(n_ * r))))[60:-60, 60:-60] > 0, iterations=2); raw &= fat(.07) | (cast.sheet is not None)      # black paint is its own ink. A thin lock that ends under a cover ends there: only a broad mass has a cut to mend
     way = lambda m: (lambda g_: (nd.sobel(g_, 0), nd.sobel(g_, 1)))(nd.gaussian_filter(m.astype(np.float32), 3)); (ay, ax), (by, bx) = way(al), way(cover); turn_ = (ay * by + ax * bx) / np.maximum(np.hypot(ay, ax) * np.hypot(by, bx), 1e-6); raw |= edge & cover & (nd.distance_transform_edt(cover) < .16 * r) & (turn_ < -.93) & (not cast.sheet) & fat(.11)      # also where the painter closed the cut with ink: it runs along the cover's own edge, just inside. (Not on a body: an arm moves away from what it covers)
     lab, n = nd.label(nd.binary_dilation(raw, iterations=max(2, int(.03 * r))))
     if n: raw &= np.isin(lab, 1 + np.flatnonzero(nd.sum(raw, lab, range(1, n + 1)) > .12 * r))      # a speck is a gap in the ink line
     yy, xx = np.mgrid[:al.shape[0], :al.shape[1]]; saw = np.abs(((xx + .35 * yy) / (.15 * r) + .6 * np.sin(xx / (.23 * r))) % 2 - 1); dist, (ri, rj) = nd.distance_transform_edt(~raw, return_indices=True); vy, vx = yy - ri, xx - rj; ahead = -(vy * ay[ri, rj] + vx * ax[ri, rj]) / np.maximum(np.hypot(vy, vx) * np.hypot(ay[ri, rj], ax[ri, rj]), 1e-6); dist = np.where((ahead > .62) | (dist < 1.5), dist, 1e6)      # only onwards, the way the hair was going: sideways it would fill the gaps between the locks
-    grow = (nd.gaussian_filter(np.clip(1.5 - dist / (.34 * r * (1 if cast.sheet else .45 + .55 * saw)), 0, 1), (.05 if cast.sheet else .02) * r) > .5) if raw.any() else raw; n_ = int(.32 * r); bites = (cv2.morphologyEx(np.pad(al, n_).astype(np.uint8), cv2.MORPH_CLOSE, disc(n_))[n_:-n_, n_:-n_] > 0) & skull & ~al; inner = cast.cels / "hair_back.png"; behind_ = nd.binary_erosion(S(cel(cast, "hair_back")[..., 3]) > 128, iterations=max(2, int(.05 * r))) if not cast.sheet and k != "hair_back" and "hair_back" in cast.parts and inner.exists() else np.zeros_like(al); grow &= ~behind_; bites &= ~behind_; fade = edge & cover & behind_      # with more hair of the same shade right behind it nothing has to grow: such an edge only fades out
+    grow = (nd.gaussian_filter(np.clip(1.5 - dist / (.34 * r * (1 if cast.sheet else .45 + .55 * saw)), 0, 1), (.05 if cast.sheet else .02) * r) > .5) if raw.any() else raw; n_ = int(.32 * r); bites = (cv2.morphologyEx(np.pad(al, n_).astype(np.uint8), cv2.MORPH_CLOSE, disc(n_))[n_:-n_, n_:-n_] > 0) & skull & ~al; inner = cast.cels / "hair_back.png"; behind_ = nd.binary_erosion(S(cel(cast, "hair_back")[..., 3]) > 128, iterations=max(2, int(.05 * r))) if not cast.sheet and k != "hair_back" and "hair_back" in cast.parts and inner.exists() else np.zeros_like(al); grow &= ~behind_; bites &= ~behind_; fade = edge & cover & behind_ & (np.abs(s[..., :3].astype(float) - np.median(S(rgba(inner))[..., :3][behind_].astype(float), 0)).max(-1) < 60 if behind_.any() else False)      # with more hair of the same shade right behind it nothing has to grow: such an edge only fades out (of another shade, black before green, it would be a hole)
     new = (nd.gaussian_filter((grow | bites | al).astype(np.float32), .05 * r) > .5) & cover & ~al & (grow | bites); lab, n = nd.label(new)
     if n: new &= np.isin(lab, 1 + np.flatnonzero(nd.sum(new, lab, range(1, n + 1)) > .002 * r * r))
     if fade.any(): f_ = np.where(al & cover & behind_, np.clip(nd.distance_transform_edt(~fade) / (.20 * r), 0, 1), 1).astype(np.float32); a = a.copy(); a[..., 3] = (a[..., 3] * np.clip(cv2.resize(nd.gaussian_filter(f_, 1), (W, H), interpolation=cv2.INTER_LINEAR), 0, 1)).astype(np.uint8); a[a[..., 3] == 0] = 0
@@ -134,7 +145,7 @@ def _root(cast, k, a, over):
 def _inside(cast, a, box, H):
     """The inner back hair, made safe whatever was painted. One closed mass, strictly inside the silhouette of the hair that lies on it, in the shade the master shows where that hair is in view (else the front hair's own shadow), closed with an ink line wherever the master has empty background beside it. Where the front hair gave up a piece that lies behind the neck (cels.trim), that piece is the art and the mass under it is flat."""
     q, M = 4, np.asarray(Image.open(cast.master).convert("RGB")); W, h = M.shape[1] // q, M.shape[0] // q; S = lambda i: cv2.resize(i, (W, h), interpolation=cv2.INTER_AREA); lum = lambda i: i @ [.3, .59, .11]; disc = lambda r: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)); R = H.R / q; yy, xx = np.mgrid[:h, :W]
-    m = S(M).astype(float); bg = np.median(m[:20].reshape(-1, 3), 0); me, hf = S(a), S(rgba(cast.cels / "hair_front.png")); hd = S(rgba(cast.cels / "head.png"))[..., 3] > 128; up = np.zeros((h, W), bool)
+    m = S(M).astype(float); bg = ground(m); me, hf = S(a), S(rgba(cast.cels / "hair_front.png")); hd = S(rgba(cast.cels / "head.png"))[..., 3] > 128; up = np.zeros((h, W), bool)
     for k in cast.order[cast.order.index("hair_back") + 1:]:
         if not cast.parts[k].get("tile"): up |= S(rgba(cast.cels / f"{k}.png")[..., 3]) > 20
     f = _behind(cast); P = rgba(f) if f else None; p4 = S(P) if P is not None else None

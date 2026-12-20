@@ -17,6 +17,7 @@ def save(c, k, a): Image.fromarray(a, "RGBA").save(c.cels / f"{k}.png")
 def moved(c): k = "hair_front"; save(c, k, np.roll(rgba(c.cels / f"{k}.png"), (14, 22), (0, 1))); _place(c, k)
 def grown(c):
     k = "head"; im = Image.open(c.cels / f"{k}.png"); W, H = im.size; z = im.resize((int(W * 1.12), int(H * 1.12)), Image.LANCZOS); d = (z.width - W) // 2, int(.12 * H * .4); save(c, k, np.asarray(z.crop((d[0], d[1], d[0] + W, d[1] + H)))); _place(c, k)
+def boxed(c): a = rgba(c.cels / "hair_front.png").copy(); z = a[..., 3] == 0; a[z] = (190, 200, 195, 255); save(c, "hair_front", a)
 def veiled(c): a = rgba(c.cels / "body.png").copy(); a[..., 3] = (a[..., 3] * .8).astype(np.uint8); save(c, "body", a)
 def cut(c):
     k = next((q for q in c.order if c.parts[q].get("from") in ("nobody", "behind") and not c.parts[q].get("code") and c.parts[q].get("rides") == "hair_back"), next((q for q in ("tail", "braid", "hair_long", "hair_back") if q in c.parts))); over = "body" if c.order.index("body") > c.order.index(k) else "head"; a = rgba(c.cels / f"{k}.png").copy(); a[rgba(c.cels / f"{over}.png")[..., 3] > 100] = 0; save(c, k, a)
@@ -66,7 +67,7 @@ def sliced(c):
     finish._neck_on = bad
 
 
-CELS = [(moved, ("place", "restack")), (grown, ("place", "restack")), (veiled, ("veil",)), (cut, ("cut",)), (hole, ("hole",)), (doubled, ("double",)), (spilled, ("spill",)), (one_eyed, ("pair",)), (ringed, ("ring",)), (framed, ("frame",)), (lost, ("restack",)), (sliced, ("finish",))]
+CELS = [(moved, ("place", "restack")), (grown, ("place", "restack")), (veiled, ("veil",)), (boxed, ("backdrop",)), (cut, ("cut",)), (hole, ("hole",)), (doubled, ("double",)), (spilled, ("spill",)), (one_eyed, ("pair",)), (ringed, ("ring",)), (framed, ("frame",)), (lost, ("restack",)), (sliced, ("finish",))]
 RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (loose_back, ("travel",)), (corner, ("bend",)), (sticker, ("seat",)), (sliding, ("stand",)), (rubber, ("stand",)), (short_neck, ("bare", "gap")), (floating_lid, ("lid",)), (stiff, ("physics",)), (torn, ("stretch", "fold"))]
 
 

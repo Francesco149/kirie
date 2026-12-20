@@ -31,6 +31,7 @@ All places are fractions of the master (0..1, from the top left). `kirie grid NA
 | `note` | one more sentence for the painter |
 | `from = "nobody"` | paint it from the view with the body taken off: for everything that hangs behind shoulders or collar |
 | `from = "behind"` | from the view with the front of the hairstyle taken off as well: for back hair under hair that is put up or very full |
+| `ends = "body"` | on a sheet: it comes out from under that part (a skirt under the hem of a sweater). Its side then runs in one line from the end of the hem to its own corner, and nothing grows on above it |
 | `solid = true` | one closed surface (a skirt, a panel, the back of a coat): the gate `hole` then watches for gaps |
 | `tile = "face"` | paint it from the magnified face: glasses, face paint |
 | `over`, `under` | a first guess of its place in the stack. `kirie` then tries every place and keeps the one that gives the master back; things that lie *between* locks (horns, ears) are interleaved by themselves |
@@ -40,6 +41,7 @@ All places are fractions of the master (0..1, from the top left). `kirie grid NA
 | `on = "body"` | it belongs to the body, not to the head (a braid over the shoulder, headphones round the neck) |
 | `swing` | `root` (or `roots`, one a side), `amount` in degrees, `plumb` (how far it keeps hanging straight down when the head tilts: 1 is a plumb line), `length` (longer is slower), `pin` (how much of it stays still at the root), `rigid = true` (an earring turns as a whole), `along` (only a loose end of something stiff swings: the fold and the tip of a hat's point, `[[x, y], [x, y]]`) |
 | `window` | where it is, `[x0, y0, x1, y1]`: for painting with local models, which get small things from an enlarged window (docs/LOCAL.md) |
+| `between = "tails"` | on `hair_back`: the inside of the hair hangs as one closed curtain between these two tails, in their dark shade |
 | `off = true` | a standard part this character does not have |
 
 `[peel]` (`who = "the girl"`, `her = "her"`, and steps of its own) is read only when local models paint: docs/LOCAL.md.
