@@ -4,6 +4,8 @@ A character can be painted without any account, by two or three open models on a
 repairs not counted, and the pictures stay on your machine. The one exception is the first drawing: the models we tried keep the hand of the artist but make the body stiff and flat. It decides everything after it and it is one picture, so buy that one, or draw it yourself:
 `kirie new`, `kirie master` with a large model, everything else with `--painter local`.
 
+The cloud is still better and stays what kirie uses unless told otherwise. The same characters painted both ways, up close: [cloud or home?](https://francesco149.github.io/kirie/local.html)
+
 ## What you need
 
 | | |

@@ -1,4 +1,5 @@
-"""The web page, from finished runs: `python site/build.py OUT` -> a folder to publish. Every picture on it comes out of runs/beni and runs/suzu, the moving figures are the exported models."""
+"""The web page, from finished runs: `python site/build.py OUT` -> a folder to publish. Every picture on it comes out of runs/beni and runs/suzu, the moving figures are the exported models.
+The second page, local.html, sets runs/suzu and runs/toba beside runs/suzu_local and runs/toba_local (`--local` makes only that one)."""
 import json, math, shutil, sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -14,7 +15,7 @@ from kirie.pose import YAW                                                      
 from kirie.view import LIB                                                                 # noqa: E402
 
 WHO = ["suzu", "beni"]
-OUT = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "runs/_site").resolve()
+OUT = Path(sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else ROOT / "runs/_site").resolve()
 
 
 def paper():
@@ -66,7 +67,51 @@ def work(what, n):
     c = Cast(n); story.BESIDE = OUT / "assets"; return story.make(c, web=OUT) if what == "story" else figure(c, OUT) if what == "figure" else steps(c)
 
 
+# local.html: the places to look at, up close: pose, middle and width in master pixels (3:2), a name and what is to be seen there
+TURN, LIDS = {"ParamAngleX": 30}, {"ParamEyeLOpen": .3, "ParamEyeROpen": .3}
+PLACES = dict(
+    suzu=[("Face", {}, 1760, 1560, 1560, "The same eyes in the same place. At home the blush is paler, and the brows end in stray hairlines."),
+          ("Bow", {}, 800, 800, 1500, "Nothing to choose between them."),
+          ("Lock by the ear", {}, 1250, 2050, 1250, "The cloud kept the second thin loop behind the ear. At home it is gone, and the ink of the hair has turned a little green."),
+          ("Sweater", {}, 950, 3300, 1600, "Every rib and every stitch is where it was. The thin lines are softer at home."),
+          ("Hand", {}, 480, 5600, 1250, "The hand is the same down to the nail. Behind it, the skirt no longer reaches as far."),
+          ("Skirt", {}, 1760, 5350, 2900, "The weakest part. At home the pleats are faint and the skirt came out too narrow, so the shorts underneath show at both sides."),
+          ("Shoe", {}, 1350, 9420, 1500, "Here home is cleaner: the flat colours really are flat."),
+          ("Half a blink", LIDS, 1760, 1500, 1500, "Took the most work. The first tries from home left a black frame standing above the lid."),
+          ("Turned", TURN, 1760, 1300, 2900, "Both heads turn like a solid. Look at the ear: at home a lock cuts it in two.")],
+    toba=[("Face", {}, 1760, 1330, 1560, "The eyes came out half closed, and the locks over the face have frayed edges."),
+          ("Braid", {}, 2350, 2750, 1600, "Further down all is well: the braid, the knit and the jacket match.")])
+PEEL = [(None, "the drawing"), ("hairless", "hair off"), ("bald", "face off"), ("body", "head off: the body"), ("short", "tails and bows off"), ("front", "girl off: the front hair"), ("hair", "only the hair"), ("hair_bare", "bows off"), ("tails", "front off: the tails")]
+
+
+def close_up(n):
+    """the viewer and its list for one character: the same window of the two finished models, the cloud's and the one from home"""
+    story.BESIDE = OUT / "assets"; esc = story.esc; M = [Shot(next((ROOT / "runs" / r / "model/export").glob("*.model3.json")), [p[1] for p in PLACES[n]]) for r in (n, f"{n}_local")]; L = []
+    for i, (name, _, x, y, w, say) in enumerate(PLACES[n]): L.append((name, say, *(story.pic(S.draw(i, (x - w / 2, y - w / 3, x + w / 2, y + w / 3), 1560, bg=(230, 221, 228), smooth=1), q=84) for S in M)))
+    a = L[0]; who = n.title(); return f'<div class="versus" style="--v:.5"><div class="side cloud"><img loading="lazy" alt="{who}, {esc(a[0])}, painted in the cloud" src="{a[2]}"></div><div class="side home"><img loading="lazy" alt="{who}, {esc(a[0])}, painted at home" src="{a[3]}"></div><div class="line">{GRIP}</div><input type="range" min="0" max="1000" value="500" aria-label="How much is shown as painted in the cloud"><div class="names"><b>Cloud</b><b>At home</b></div></div><div><div class="places" role="group" aria-label="Places to look at">' + "".join(f'<button aria-pressed="{str(i == 0).lower()}" data-name="{esc(m)}" data-say="{esc(t)}" data-cloud="{c}" data-home="{h}">{esc(m)}</button>' for i, (m, t, c, h) in enumerate(L)) + f'</div><p class="what" aria-live="polite">{esc(a[1])}</p></div>'
+
+
+GRIP = '<svg viewBox="0 0 60 60" aria-hidden="true"><path d="M30 0 60 30 30 60 0 30Z"/><path d="M24 19 11 30 24 41ZM36 19 49 30 36 41Z"/></svg>'
+
+
+def local():
+    """the second page, local.html: the same characters painted in the cloud and at home (runs/NAME and runs/NAME_local)"""
+    story.BESIDE = OUT / "assets"; page = (HERE / "local.html").read_text(); A, B = Cast("suzu"), Cast("suzu_local"); new = lambda k: max((B.run / "cache").glob(f"step_{k}-*.png"), key=lambda f: f.stat().st_mtime); fill = {}
+    h = json.loads((A.run / "face.json").read_text())["head"]; r = h["R"]; top, low = h["crown"] - 1.05 * r, h["chin"] + 5.2 * r; w = (low - top) * .86; box = (h["cx"] - w / 2, top, h["cx"] + w / 2, low); two = []
+    for k, c in (("cloud", A), ("home", B)): im = straight(Image.fromarray(Shot(next((c.run / "model/export").glob("*.model3.json")), [{}]).draw(0, box, 1250, bg=None, smooth=2))); two.append(im); fill[f"HERO_{k}"] = story.pic(im, q=88)
+    for n in ("suzu", "suzu_local", "toba", "toba_local"): rep = json.loads((ROOT / "runs" / n / "report.json").read_text()); fill[f"PASS_{n}"] = f"{sum(x['ok'] for x in rep)} of {len(rep)}"
+    for n in ("suzu", "suzu_local"): fill[f"FILM_{n}"] = story.clip(ROOT / "runs" / n / "sheets/figure.mp4", 860)
+    for n in PLACES: fill[f"PLACES_{n}"] = close_up(n)
+    rgb = lambda f, w: story.pic(Image.open(f).convert("RGB"), w=w); fill |= dict(REF=rgb(A.run / "ref.png", 800), FIRST_home=rgb(B.run / "first_home.png", 800), FIRST_cloud=rgb(A.master, 800), CUT=paper(), GRIP=GRIP, PEEL="".join(f'<figure><img loading="lazy" alt="" src="{rgb(new(k) if k else B.master, 320)}"><figcaption>{t}</figcaption></figure>' for k, t in PEEL))
+    for k, v in fill.items(): page = page.replace(f"<!--{k}-->", v)
+    (OUT / "local.html").write_text(page); shutil.copy(HERE / "versus.js", OUT / "versus.js")
+    o = Image.new("RGB", (1200, 630), (200, 163, 230)); o.paste(Image.new("RGB", (600, 630), (203, 229, 207)), (600, 0)); s = 1500 / two[0].height
+    for im, x in zip(two, (0, 1)): im = im.resize((round(im.width * s), 1500), Image.LANCZOS); m = im.width // 2; c = im.crop((m - 600 if not x else m, 90, m if not x else m + 600, 720)); o.paste(c, (600 * x, 0), c)
+    o.paste(Image.new("RGB", (6, 630), (24, 13, 23)), (597, 0)); o.save(OUT / "og-local.jpg", quality=88)
+
+
 def main():
+    if "--local" in sys.argv: return local()                                              # only the second page, into a folder that has the first
     shutil.rmtree(OUT, ignore_errors=True); OUT.mkdir(parents=True); C = {n: Cast(n) for n in WHO}
     for f in ("site.css", "fonts.css", "live.js"): shutil.copy(HERE / f, OUT / f)
     shutil.copytree(HERE / "fonts", OUT / "fonts"); shutil.copy(ROOT / "web/track.js", OUT / "track.js"); (OUT / "lib").mkdir(); shutil.copy(LIB / "mochi2d.min.js", OUT / "lib/mochi2d.min.js"); shutil.copy(LIB.parent.parent / "LICENSE", OUT / "lib/LICENSE-mochi2d.txt"); (OUT / ".nojekyll").write_text("")
@@ -76,7 +121,7 @@ def main():
     for n, c in C.items():
         st = OUT / info[n]["still"]; straight(Image.open(st)).save(st, quality=88, method=6); info[n]["ref"] = story.pic(Image.open(c.run / "ref.png").convert("RGB"), 480)
         page = page.replace(f"<!--REF_{n}-->", info[n]["ref"]).replace(f"<!--CARD_{n}-->", card(c)).replace(f"<!--N_{n}-->", str(N[n]))
-    page = page.replace("<!--CUT-->", paper()).replace("<!--STEPS-->", short).replace("<!--INFO-->", json.dumps(info)); story.BESIDE = None; (OUT / "index.html").write_text(page); share(info)
+    page = page.replace("<!--CUT-->", paper()).replace("<!--STEPS-->", short).replace("<!--INFO-->", json.dumps(info)); story.BESIDE = None; (OUT / "index.html").write_text(page); share(info); local()
     print(f"  {OUT}  {sum(f.stat().st_size for f in OUT.rglob('*') if f.is_file()) / 1e6:.0f} MB in {sum(1 for f in OUT.rglob('*') if f.is_file())} files")
 
 

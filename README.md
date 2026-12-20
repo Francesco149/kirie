@@ -35,7 +35,7 @@ It checks your machine (`kirie doctor`), tells you what is missing, asks what it
 - A picture of a character that is yours, commissioned, or free to use.
 - An account with an image model. The simplest is one [OpenRouter](https://openrouter.ai/keys) key, because it reaches both models that work best here: **Nano Banana 3** for the parts and **GPT Image 2.6** for the first drawing.
   You pay per picture: 3 to 8 dollars for a character, mistakes included. Keys from Google or OpenAI, a Higgsfield account or a chat window work too: [docs/ADAPT.md](docs/ADAPT.md).
-  With a graphics card of 10 GB everything but the first drawing can also be painted at home, for nothing, by two open models: [docs/LOCAL.md](docs/LOCAL.md).
+  With a graphics card of 10 GB everything but the first drawing can also be painted at home, for nothing, by two open models: [docs/LOCAL.md](docs/LOCAL.md). How close that comes, up close: [cloud or home?](https://francesco149.github.io/kirie/local.html)
 - A coding agent with eyes for pictures. Everything here was directed by Claude Opus 5.5 in Claude Code; bring whichever you like.
 
 These are recommendations from use. None of these companies is connected with this project.
