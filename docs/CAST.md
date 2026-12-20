@@ -142,3 +142,9 @@ picture that has to be right.
 - **Hair under a hat, a headscarf, a hood.** The front hair ends under the band. Ask for "a closed dome" only when nothing is worn on the head: otherwise
   there are two crowns when she looks up.
 - **A hat in one cel.** The underside of the brim lies behind the head, the rest before it: two parts, `hat` and `brim`. Measure the `band` on the master; a band that is off by a tenth of the hat's width makes the crown lean in a turn.
+The `fang` mouth style has a single upper canine that shows as the lips part; the closed line is unchanged.
+On an arm with explicit joints, `drape = true` lets a wide panel below the cuff hang from the wrist independently of the hand. It follows the delayed arm weight.
+
+On `[parts.brow]`, `over = "hair_front"` draws the whole moving brow above the bangs even if its ink is too pale to trigger automatic overlap detection.
+
+On `[parts.iris]`, `travel` is the maximum horizontal excursion as a fraction of each eye opening’s width (default 0.20). Reduce for narrow, strongly angled eyes.

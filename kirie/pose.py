@@ -197,6 +197,24 @@ class Arm:
             d = J - from_; d = d / np.hypot(*d); e = (P - J) @ d; n = (P - J) @ [-d[1], d[0]]; inner = np.abs(n) * (np.sign(n) == np.sign(np.array([-self.side, 0]) @ [-d[1], d[0]])); a = np.radians(-self.side * ang) * ss(-soft * self.r, soft * self.r, e) * (1 - ss(1.5 * self.r, 2.3 * self.r, inner)); X, Y = (P - J).T; P = J + np.stack([X * np.cos(a) - Y * np.sin(a), X * np.sin(a) + Y * np.cos(a)], 1)
         return P
 
+    def drape(self, P, elbow, wrist, swing):
+        """Wide sleeve with a free panel below the cuff. Work in the rest
+        frame, so the wrist mask cannot wander as the elbow straightens."""
+        length = self.Wr[1] - self.E[1]
+        x, y = (P - self.Wr).T
+        hand = ss(-.36, .12, y / length) * ss(-.65, .05, self.side * x / length)
+        hand *= 1 - ss(.44, .98, y / length)
+        cloth = ss(.08, 1.05, y / length) * (1 - hand)
+        # Undo most of the forearm angle in the hanging panel, then let
+        # the delayed weight pull on its point. No hinge across the gold.
+        a = np.radians(-self.side * (wrist * hand + (swing - .88 * elbow) * cloth))
+        u = self.Wr + np.c_[x * np.cos(a) - y * np.sin(a), x * np.sin(a) + y * np.cos(a)]
+        # The sleeve spans the inside of the elbow: bend across the whole
+        # width rather than ending the joint's influence inside the cloth.
+        a = np.radians(-self.side * elbow) * ss(-.68, .84, (P[:, 1] - self.E[1]) / length)
+        x, y = (u - self.E).T
+        return self.E + np.c_[x * np.cos(a) - y * np.sin(a), x * np.sin(a) + y * np.cos(a)]
+
     def carry(self, P, B, bx, by, bz, t):
         """the arm as a whole goes where its shoulder goes; what hangs does not lean as far as the chest does"""
         J = B.sway(B.breath(self.S[None], t), bx, by, bz)[0]; a = np.radians(7.0) * bz / 10 * .45; near = 1 - .035 * self.side * np.sin(np.radians(21) * bx / 10); X, Y = ((np.asarray(P, float) - self.S) * near).T; return J + np.stack([X * np.cos(a) - Y * np.sin(a), X * np.sin(a) + Y * np.cos(a)], 1)

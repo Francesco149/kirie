@@ -34,10 +34,36 @@ def scaled(a, box, scale):
 def _tucked(a, box, b, bbox):
     """legs under a short skirt: above its two lower corners (where it is widest) nothing of them looks out beside the cloth, only between its edges: a slit stays open"""
     al = b[..., 3] > 128; y = np.arange(a.shape[0]) * box[2] + box[1]; j = np.round((y - bbox[1]) / bbox[2]).astype(int); ok = (j >= 0) & (j < al.shape[0]); ok[ok] &= al[j[ok]].any(1)
-    if not ok.any(): return a
-    r = al[j[ok]]; l, e = r.argmax(1) * bbox[2] + bbox[0], (r.shape[1] - 1 - r[:, ::-1].argmax(1)) * bbox[2] + bbox[0]; i = np.flatnonzero(ok); x = np.arange(a.shape[1]) * box[2] + box[0]; a = a.copy(); m = 10
-    for row, x0, x1 in zip(i, l, e): a[row, (x < x0 + m) if row <= i[l.argmin()] else np.zeros(len(x), bool)] = 0; a[row, (x > x1 - m) if row <= i[e.argmax()] else np.zeros(len(x), bool)] = 0
-    a[:i[0]] = 0; return a
+    if not ok.any(): return a, lambda v: v
+    r = al[j[ok]]
+    edges = [r.argmax(1), r.shape[1] - 1 - r[:, ::-1].argmax(1)]
+    edges = np.array(edges) * bbox[2] + bbox[0]
+    rows = np.flatnonzero(ok)
+    x = np.arange(a.shape[1]) * box[2] + box[0]
+    a = a.copy(); a[:rows[0]] = 0
+    centre = edges.mean(axis=1).mean()
+    darts = []
+    for side, edge in zip((-1, 1), edges):
+        corner = np.argmax(side * edge)
+        row = rows[corner]
+        # If the hip is wider than its hem, a horizontal cut at the
+        # corner leaves a shelf with no outline. Ease the intact outline
+        # in under the corner, releasing the fit down the thigh.
+        cols = np.flatnonzero(a[row, :, 3] > 128)
+        excess = side * (x[cols[0 if side < 0 else -1]] - edge[corner]) if len(cols) else 0
+        radius = abs(edge[corner] - centre)
+        take = min(excess + 12, .26 * radius) if excess > 6 else 0
+        if take: darts.append((side, radius, take, y[row]))
+        for k, x_ in zip(rows[:corner + 1], edge):
+            a[k, side * (x - x_) > take - 10] = 0
+
+    def fit(V):
+        Q = V.copy()
+        for side, radius, take, hem in darts:
+            u = side * (V[:, 0] - centre) / radius
+            Q[:, 0] -= side * take * ss(.15, 1, u) * (1 - ss(.18, 1.28, (V[:, 1] - hem) / radius))
+        return Q
+    return a, fit
 
 
 def _limb(q, far, B, m, add, P, phys, S, size):
@@ -45,7 +71,8 @@ def _limb(q, far, B, m, add, P, phys, S, size):
     c, box = far[q]; over = c.parts[q].get("derived")
     if over: c.rigged[over](q); return                                                     # a piece of another cel that lies further forward: the same movement
     a = cel(c, q)
-    if c.parts[q].get("tucked"): a = _tucked(a, box, cel(*_at(far, "body")), far["body"][1])
+    fit = lambda v: v
+    if c.parts[q].get("tucked"): a, fit = _tucked(a, box, cel(*_at(far, "body")), far["body"][1])
     a, box = scaled(a, box, S); pt = c.parts[q]; id = "".join(w.title() for w in q.split("_")); sp = pt.get("swing"); W_, H_ = size; R = B.R; shift = lambda q_: (lambda p, V: V)
     if q in ("arm_r", "arm_l"):
         A = Arm(a[..., 3], box, -1 if q == "arm_r" else 1, B.cx, {k: np.array(v) * [W_, H_] for k, v in pt.get("joints", {}).items()}); s = q[-1].upper(); far_ = float(pt.get("reach", 1.0)); X = dict(ParamBodyAngleX=(-10, 0, 10), ParamBodyAngleY=(-10, 0, 10), ParamBodyAngleZ=(-10, 0, 10), ParamBreath=(0, 1))
@@ -53,23 +80,47 @@ def _limb(q, far, B, m, add, P, phys, S, size):
         if "ParamSwingArms" not in m.params: P("ParamSwingArms", -1, 1); P("ParamSwingArmsTip", -1, 1); phys.append(("Arms", [("ParamBodyAngleX", 60, "X"), ("ParamBodyAngleZ", 50, "Angle"), ("ParamAngleX", 20, "X")], [("ParamSwingArms", 1, 1.0), ("ParamSwingArmsTip", 2, 1.0)], [(0, 0, 1, 1, 1, 0), (0, 13, .9, .85, 1.1, 13), (0, 25, .88, .8, 1.05, 12)]))
         m.warp(f"Carry{s}", None, _rect(a, box, .25), 12, 6, X, lambda p, g: A.carry(g, B, p["ParamBodyAngleX"], p["ParamBodyAngleY"], p["ParamBodyAngleZ"], p["ParamBreath"]))
         m.rotation(f"Shoulder{s}", f"Carry{s}", A.S, {f"ParamArm{s}A": (-30, 0, 30), "ParamSwingArms": (-1, 0, 1)}, lambda p: -A.side * (26 if p[f"ParamArm{s}A"] > 0 else 5) * far_ * p[f"ParamArm{s}A"] / 30 - 4 * p["ParamSwingArms"])
-        def fn(p, V): e, h, t = p[f"ParamArm{s}B"] / 30, p[f"ParamHand{s}"] / 10, p["ParamSwingArmsTip"] * A.side; return A.bend(V, (30 if e > 0 else 8) * e + 5 * t, 16 * h + 4 * t)
+        def fn(p, V):
+            e, h, t = p[f"ParamArm{s}B"] / 30, p[f"ParamHand{s}"] / 10, p["ParamSwingArmsTip"] * A.side
+            if pt.get("drape"):
+                return A.drape(V, (22 if e > 0 else 8) * e + 3 * t, 12 * h + 2 * t, 6 * t)
+            return A.bend(V, (30 if e > 0 else 8) * e + 5 * t, 16 * h + 4 * t)
         add(id, a, box, f"Shoulder{s}", 50, {f"ParamArm{s}B": (-30, 0, 15, 30), f"ParamHand{s}": (-10, 0, 10), "ParamSwingArmsTip": (-1, 0, 1)}, fn); c.rigged = {**getattr(c, "rigged", {}), q: lambda o_: add(id + "Over", *scaled(cel(c, o_), far[o_][1], S), f"Shoulder{s}", 50, {f"ParamArm{s}B": (-30, 0, 15, 30), f"ParamHand{s}": (-10, 0, 10), "ParamSwingArmsTip": (-1, 0, 1)}, fn)}; return A
-    if not sp: add(id, a, box, "Breath", 80, {}, lambda p, V: V); return
+    if not sp: add(id, a, box, "Breath", 80, {}, lambda p, V: fit(V)); return
     n1, n2 = f"ParamSwing{id}", f"ParamSwing{id}Tip"; P(n1, -1, 1); P(n2, -1, 1); ln = float(sp.get("length", 9)); x0, y0, x1, y1 = _rect(a, box, 0); amp = np.radians(sp.get("amount", 6)); L = y1 - y0
     if sp.get("root") == "waist":                                                         # cloth that hangs from a waistband all the way round: it sways, and the side it swings to flares while the other one closes
         def fn(p, V): q_ = np.clip((V[:, 1] - y0) / L, 0, 1); u = (V[:, 0] - (x0 + x1) / 2) / ((x1 - x0) / 2); s, t = p[n1], p[n2]; d = L * amp * (s * q_ ** 1.5 + .8 * t * np.clip((q_ - .3) / .7, 0, 1) ** 1.8); return V + np.c_[d * (1 + .45 * u * np.sign(s + t)), -np.abs(d) * .10 - .05 * L * amp * 10 * (s * u) * q_ ** 2]
         drive = [("ParamBodyAngleX", 70, "X"), ("ParamBodyAngleZ", 45, "Angle"), ("ParamBodyAngleY", 25, "X")]
     elif sp.get("fan"):                                                                   # several tails (wings, ribbons) on one cel: each curls about its own root, no two quite alike, and between them the picture goes over from one to the other
         o_ = np.array(box[:2]); T = [np.array(t_, float) * [a.shape[1] * box[2], a.shape[0] * box[2]] + o_ for t_ in sp["fan"]]; wide = float(sp.get("wide", .10)) * L; pin = sp.get("pin", .12)
+        # A nearest-segment projection jumps between the sides of each
+        # hooked tip. Blend arc lengths over a soft neighbourhood instead.
+        def field(V, path):
+            arc = np.r_[0, np.cumsum(np.hypot(*np.diff(path, axis=0).T))]
+            u = np.linspace(0, 1, 41)
+            line = np.stack([np.interp(u * arc[-1], arc, c) for c in path.T], 1)
+            d = np.hypot(*(V[:, None] - line).transpose(2, 0, 1))
+            near = d.min(1)
+            w = np.exp(-.5 * (d ** 2 - near[:, None] ** 2) / wide ** 2)
+            along = (w @ u) / w.sum(1)
+            return near, np.clip((along - pin) / (.94 - pin), 0, 1)
+
         def fn(p, V):
             D, G = [], []
-            for i, t_ in enumerate(T):                                                    # t_: the tail's middle line, root first. How far from it, and how far along it, every point lies
-                s_ = np.r_[0, np.cumsum(np.hypot(*np.diff(t_, axis=0).T))]; best, along = np.full(len(V), 1e9), np.zeros(len(V))
-                for j in range(len(t_) - 1):
-                    e = t_[j + 1] - t_[j]; n_ = np.hypot(*e); u = (V - t_[j]) @ e / n_ ** 2; u = np.clip(u, 0, 1 if j < len(t_) - 2 else 1.4); d_ = np.hypot(*(V - t_[j] - u[:, None] * e).T); z = d_ < best; best = np.where(z, d_, best); along = np.where(z, (s_[j] + u * n_) / s_[-1], along)
-                q_ = np.clip((along - pin) / (1 - pin), 0, 1.3); side = np.sign(t_[-1][0] - t_[0][0]) or 1; th = 1.1 * i; s, t = p[n1], p[n2]; an = amp * ((np.cos(th) * .6 + .6) * s * q_ ** 1.2 + (.55 + .35 * np.sin(th)) * t * side * np.clip((q_ - .25) / .75, 0, 1.3) ** 1.6); W = V - t_[0]; G.append(t_[0] + np.c_[W[:, 0] * np.cos(an) - W[:, 1] * np.sin(an), W[:, 0] * np.sin(an) + W[:, 1] * np.cos(an)]); D.append(best)
-            w = np.exp(-(np.array(D) - np.min(D, 0)) / wide); w /= w.sum(0); return (w[..., None] * np.array(G)).sum(0)
+            for i, path in enumerate(T):
+                dist, u = field(V, path)
+                # Carry the whole fan on the first weight. Vary how early
+                # each plume follows; open opposing tips on the second.
+                side = np.sign(path[-1, 0] - path[0, 0]) or 1
+                phase = 1.1 * i
+                lead = .87 + .26 * np.cos(phase)
+                trail = .56 + .25 * np.sin(phase)
+                an = amp * (p[n1] * lead * u + p[n2] * side * trail * ss(.28, 1, u))
+                x, y = (V - path[0]).T
+                G.append(path[0] + np.c_[x * np.cos(an) - y * np.sin(an), x * np.sin(an) + y * np.cos(an)])
+                D.append(dist)
+            w = np.exp(-(np.array(D) - np.min(D, 0)) / wide)
+            return np.sum(w[..., None] * G, axis=0) / w.sum(0)[:, None]
         drive = [("ParamBodyAngleX", 60, "X"), ("ParamBodyAngleZ", 45, "Angle"), ("ParamAngleX", 20, "X"), ("ParamBreath", 35, "X")]
     else:
         al = a[..., 3] > 60; i = np.flatnonzero(al.any(1))[0]; r = np.array([np.flatnonzero(al[i]).mean() * box[2] + box[0], i * box[2] + box[1]]) if sp.get("root", "top") == "top" else np.array(sp["root"], float) * [W_, H_]; pin = sp.get("pin", .05)
@@ -130,7 +181,7 @@ def flat(cov, rgb): return np.dstack([np.full((*cov.shape, 3), rgb, np.uint8), (
 class Mouth:
     """Drawn in code, in the character's own ink: a lip line above, one below, the dark inside between them, tongue and teeth
     clipped by it. Two numbers shape it (open, form), so no shape is ever cross-faded into another."""
-    STYLES = dict(plain={}, small=dict(wide=.8, deep=.85), wide=dict(wide=1.12), cat=dict(cat=1.0), fang=dict(fang=1))
+    STYLES = dict(plain={}, small=dict(wide=.8, deep=.85), wide=dict(wide=1.12), cat=dict(cat=1.0), fang=dict(fang=1, wide=1.09, deep=1.16))
     def __init__(self, f, style="plain"):
         m = f["mouth"]; L = np.array(m["line"]); self.L = L; self.mx, self.a = float(L[:, 0].mean()), float(np.ptp(L[:, 0]) / 2); self.my = float(L[:, 1].mean()); self.lw = max(m["width"], .012 * f["head"]["R"])
         self.ink, self.skin, self.strips = np.array(m["color"]), np.array(m["skin"]), m["strips"]; self.st = self.STYLES.get(style, {}); self.room = f["head"]["chin"] - self.my
@@ -140,6 +191,10 @@ class Mouth:
         a = self.a * (1 + .16 * max(f, 0) - .14 * max(-f, 0)) * self.st.get("wide", 1) * (1 - .10 * o * (1 - .8 * max(f, 0))) ; x = self.mx + a * t; q = 1 - t * t
         r_ = self.rest(t); r_ = r_.mean() + (r_ - r_.mean()) * (1 - .9 * max(-f, 0)); y = r_ + self.a * ((.10 * q - .16 * t * t) * max(f, 0) + (.17 * t * t - .07 * q) * max(-f, 0))
         if self.st.get("cat"): y = y + self.a * .16 * (np.abs(np.sin(np.pi * t)) - .5) * self.st["cat"]
+        if self.st.get("fang"):
+            # Parted lips: the corners keep their lift, but as she speaks the
+            # upper lip draws taut across the teeth instead of curving down.
+            y = y + self.a * (.09 * t * t * max(f, 0) - o * q * (.24 + .21 * max(f, 0)))
         D = min(.98 * self.a, .56 * self.room) * self.st.get("deep", 1); p = 2.0 + .8 * max(f, 0) + .9 * max(-f, 0)
         up = y - o * D * .12 * q * (1 - .9 * max(f, 0)); dn = y + o * D * (1 + .02 * f) * (1 - .18 * max(-f, 0)) * np.clip(1 - np.abs(t) ** p, 0, 1) ** (.62 if f >= 0 else .5); return x, up, dn
 
@@ -222,7 +277,16 @@ def build(cast, f, out, atlas=4096):
     made, hats = {}, {}
     for k in cast.order:
         if cast.parts[k].get("shape") == "hat": _solid(cast, H, k, None, None, tex, (W_, H_), hats); H.cover = hats[k].cover()
-    for k in cast.order:
+    order = list(cast.order)
+    mouth_after = next((k for k in reversed(order) if k in FEATURES), None)
+    if cast.parts.get("brow", {}).get("over") == "hair_front" and "hair_front" in order:
+        # Pale brows on pale bangs can fall below the colour contrast
+        # required to infer an overlap. The artist can specify it outright.
+        order = [k for k in order if k != "brow" and cast.parts[k].get("derived") != "brow"]
+        last = max(order.index(k) for k in ("hair_front", "hair_front_over") if k in order)
+        order.insert(last + 1, "brow")
+        if mouth_after == "brow": mouth_after = next((k for k in reversed(order) if k in FEATURES and k != "brow"), "brow")
+    for k in order:
         pt = cast.parts[k]
         if pt.get("derived"):                                                         # a piece of another cel that lies further forward: the same mesh function, the same warp
             if pt["derived"] in FEATURES: _feature(cast, f, H, m, pt["derived"], turn("brow" if pt["derived"] == "brow" else "lash", face_rect, (18, 18), "TurnBrow" if pt["derived"] == "brow" else "TurnLash"), over=k); continue
@@ -292,7 +356,7 @@ def build(cast, f, out, atlas=4096):
                 phys.append((id, drive, [(n1, 1, 1.0), (n2, 2, 1.0)], [(0, 0, 1, 1, 1, 0), (0, ln, .92, .85, 1.2, ln), (0, 2 * ln, .9, .8, 1.1, ln)]))
             else: fn, ax = (lambda p, V: V), {}
             add(id, a, box, T_, 18 if t else 40, ax, fn)
-        if k == cast.order[max(cast.order.index(x) for x in FEATURES if x in cast.order)] and f.get("mouth"): _mouth(f, H, m, Mouth(f, o.get("mouth", "plain")), turn("face", face_rect, (18, 18), "TurnFace"), cast.run)
+        if k == mouth_after and f.get("mouth"): _mouth(f, H, m, Mouth(f, o.get("mouth", "plain")), turn("face", face_rect, (18, 18), "TurnFace"), cast.run)
     extra = [_physics(*x) for x in phys] + [dict(name="meta.setStandardGroups", args=dict(eyeBlink=["@param:ParamEyeLOpen", "@param:ParamEyeROpen"], lipSync=["@param:ParamMouthOpenY"]))] + EXPRESSIONS
     owner = {"HairBack": "hair_back", "Body": "body", "Neck": "body", "Head": "head", "EarR": "head", "EarL": "head", "FarCheekR": "head", "FarCheekL": "head", "HairFront": "hair_front", **{"".join(w.title() for w in k.split("_")): k for k in cast.order}}; owner |= {n + c: k for k, n in NAMES.items() for c in "LR"}
     if far: owner = {i: q for i, q in owner.items() if i not in ("Body", "Neck")}
@@ -424,7 +488,7 @@ def _feature(cast, f, H, m, k, parent, over=None):
                 T_, B_ = E.top(X, p[O], p[Sm]), E.low(X, p[O], p[Sm]); over = np.where(r_ < 0, r_, np.where(r_ > 1, r_ - 1, 0)) * w * p[O]; return np.c_[X, T_ + np.clip(r_, 0, 1) * np.maximum(B_ - T_, 0) + over], float(p[O] > .07)
             m.mesh(nm, parent, nm, V, uv(V), strip(nc, len(r) - 1), {O: (0, .06, .09, 1), Sm: (0, 1)}, fn)
         elif k == "iris":
-            n = 8; V = np.stack(np.meshgrid(np.linspace(bx[0], bx[2], n + 1), np.linspace(bx[1], bx[3], n + 1)), -1).reshape(-1, 2); cc = np.array(E.iris["c"]); tx, ty = .20 * E.w, .20 * E.h
+            n = 8; V = np.stack(np.meshgrid(np.linspace(bx[0], bx[2], n + 1), np.linspace(bx[1], bx[3], n + 1)), -1).reshape(-1, 2); cc = np.array(E.iris["c"]); tx, ty = cast.parts[k].get("travel", .20) * E.w, .20 * E.h
             mid = lambda x_: float(E.T(x_) + E.B(x_)) / 2; rr = float(np.mean(E.iris["r"])); nose = 1 if s == "L" else -1; up_ = float(np.clip(cc[1] - E.T(cc[0]) - .42 * rr, .03 * E.h, ty)); dn_ = float(np.clip(E.B(cc[0]) - cc[1] - .42 * rr, .05 * E.h, ty))
             def fn(p, V=V):                                                                 # the eye's opening is slanted and half shut: an iris that only goes sideways ends under the lid. It follows the middle of the opening, goes less far towards the nose, and up and down only as far as there is room
                 gx, gy = p["ParamEyeBallX"], p["ParamEyeBallY"]; d = V - cc; go = gx * tx * (.72 if gx * nose > 0 else 1.0); slope = .9 * (mid(cc[0] + go) - mid(cc[0])); return cc + d * [1 - .07 * abs(gx), 1 - .05 * abs(gy)] + [go, slope - gy * (up_ if gy > 0 else dn_)]
@@ -469,8 +533,19 @@ def _mouth(f, H, m, M, parent, run):
         a = M.curves(np.array([-1., 0, 1]), p[O], p[F]); hw = (a[0][2] - a[0][0]) / 2; h = max(a[2][1] - a[1][1], 0); x = a[0][1] + G[:, 0] * .66 * hw; return np.c_[x, a[2][1] - .06 * h + G[:, 1] * .40 * h], float(p[O] > .01)
     V = np.array([M.mx, M.my]) + G * [.55 * M.a, .3 * M.a]; m.mesh("Tongue", parent, "Tongue", V, (G + 1) / 2 * (N - 1) - [tx, ty], strip(8, 8), axes, tongue, clip=["MouthIn"])
     ivory = np.clip(np.array([252, 246, 240]) * (.82 + .18 * sk), 0, 255); v_, h_ = np.mgrid[:48, :256]; c_ = (h_ / 255 * 2 - 1); edge = np.clip((1 - np.abs(c_)) / .10, 0, 1) * np.clip((1 - v_ / 47.) / .16, 0, 1); lit = (.80 + .20 * np.clip(v_ / 47. / .45, 0, 1))[..., None]; tee = np.dstack([np.broadcast_to(ivory, (48, 256, 3)) * lit, edge * 255]).clip(0, 255).astype(np.uint8); tee[tee[..., 3] == 0] = 0; ex, ey = m.texture("Teeth", tee); tr = np.repeat([0, 1], n + 1); Td = np.tile(t, 2)
-    def teeth(p): x, u, d = M.curves(Td * .93, p[O], p[F]); h = (d - u); k = np.minimum(.27 * h.max(), .24 * M.a) * (1 - .30 * Td ** 2 - .62 * Td ** 8); return np.c_[x, u - 2 + tr * (k + 2)], float(ss(.10, .32, p[O]))
-    m.mesh("Teeth", parent, "Teeth", teeth({O: 1, F: 0})[0], np.c_[(Td + 1) / 2 * 255, tr * 47] - [ex, ey], strip(n, 1), {O: (0, .1, .25, .5, 1), F: (-1, 0, 1)}, teeth, clip=["MouthIn"])
+    fang = M.st.get("fang")
+    if fang:
+        # Put vertices at both shoulders and the tip of a single canine.
+        t_ = np.sort(np.r_[t, .23, .42, .56]); tr = np.repeat([0, 1], len(t_)); Td = np.tile(t_, 2)
+    def teeth(p):
+        x, u, d = M.curves(Td * .93, p[O], p[F]); h = d - u
+        k = np.minimum(.27 * h.max(), .24 * M.a) * (1 - .30 * Td ** 2 - .62 * Td ** 8)
+        if fang:
+            point = np.interp(Td, [.23, .42, .56], [0, 1, 0])
+            k = .74 * k + np.minimum(.60 * h.max(), .28 * M.a) * point
+        return np.c_[x, u - 2 + tr * (k + 2)], float(ss(.04, .20, p[O]) if fang else ss(.10, .32, p[O]))
+    m.mesh("Teeth", parent, "Teeth", teeth({O: 1, F: 0})[0], np.c_[(Td + 1) / 2 * 255, tr * 47] - [ex, ey], strip(len(Td) // 2 - 1, 1), {O: (0, .1, .25, .5, 1), F: (-1, 0, 1)}, teeth, clip=["MouthIn"])
+    Td = np.tile(t, 2)  # lip outlines use the original sampling
     q = M.strips; um = q["u"]; ts = um * np.sin(np.linspace(-np.pi / 2, np.pi / 2, n + 1))
     def band(nm, pic, off, low, rows, opa):
         """a straightened strip of the artist's own paint, bent back along the upper or the lower line"""
