@@ -1,5 +1,5 @@
 """The web page, from finished runs: `python site/build.py OUT` -> a folder to publish. Every picture on it comes out of runs/beni and runs/suzu, the moving figures are the exported models.
-The second page, local.html, sets runs/suzu and runs/toba beside runs/suzu_local and runs/toba_local (`--local` makes only that one)."""
+The second page, local.html, sets runs/suzu and runs/toba beside runs/suzu_local and runs/toba_local, and runs/suzu_own, where the first drawing is from home as well (`--local` makes only that one)."""
 import json, math, shutil, sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -81,6 +81,14 @@ PLACES = dict(
           ("Turned", TURN, 1760, 1300, 2900, "Both heads turn like a solid. Look at the ear: at home a lock cuts it in two.")],
     toba=[("Face", {}, 1760, 1330, 1560, "The eyes came out half closed, and the locks over the face have frayed edges."),
           ("Braid", {}, 2350, 2750, 1600, "Further down all is well: the braid, the knit and the jacket match.")])
+# the same places on two drawings that do not lie on each other: pose, then middle and width in master pixels of the cloud's and of her own (3:4), a name and what is to be seen there
+OWN = [("Figure", {}, (1772, 5060, 7500), (1757, 4730, 7100), "The same girl by two hands. From home she is heavier in the bust and wider in the hip, closer to the picture she was drawn from."),
+       ("Face", {}, (1772, 1500, 1900), (1757, 1390, 1800), "The cloud gave her open eyes. At home the lashes are heavy and the stare is harder."),
+       ("Turned", {"ParamAngleX": 30, "ParamAngleY": 12}, (1772, 1500, 3100), (1757, 1380, 3000), "Both heads turn like a solid. The twin tails, the bows and the bell come along."),
+       ("Tilted", {"ParamAngleX": -30, "ParamAngleY": 20, "ParamAngleZ": -25, "ParamBodyAngleX": -10}, (1772, 1600, 3600), (1757, 1480, 3500), "The hardest pose there is. Behind her neck hangs a curtain of hair that code drew."),
+       ("Wink", {"ParamEyeLOpen": 0, "ParamEyeLSmile": 1, "ParamMouthForm": 1}, (1772, 1500, 1900), (1757, 1390, 1800), "The closed eye is a drawing of its own, in both."),
+       ("Hands", {}, (700, 5450, 1900), (640, 4980, 1900), "Hands were the hardest part at home. They were drawn again in an enlarged window, and her nails got lost on the way."),
+       ("Shoes", {}, (1772, 9000, 2300), (1757, 8400, 2300), "Nothing to choose between them.")]
 PEEL = [(None, "the drawing"), ("hairless", "hair off"), ("bald", "face off"), ("body", "head off: the body"), ("short", "tails and bows off"), ("front", "girl off: the front hair"), ("hair", "only the hair"), ("hair_bare", "bows off"), ("tails", "front off: the tails")]
 
 
@@ -91,6 +99,13 @@ def close_up(n):
     a = L[0]; who = n.title(); return f'<div class="versus" style="--v:.5"><div class="side cloud"><img loading="lazy" alt="{who}, {esc(a[0])}, painted in the cloud" src="{a[2]}"></div><div class="side home"><img loading="lazy" alt="{who}, {esc(a[0])}, painted at home" src="{a[3]}"></div><div class="line">{GRIP}</div><input type="range" min="0" max="1000" value="500" aria-label="How much is shown as painted in the cloud"><div class="names"><b>Cloud</b><b>At home</b></div></div><div><div class="places" role="group" aria-label="Places to look at">' + "".join(f'<button aria-pressed="{str(i == 0).lower()}" data-name="{esc(m)}" data-say="{esc(t)}" data-cloud="{c}" data-home="{h}">{esc(m)}</button>' for i, (m, t, c, h) in enumerate(L)) + f'</div><p class="what" aria-live="polite">{esc(a[1])}</p></div>'
 
 
+def beside():
+    """the viewer for two drawings of one girl: the cloud's, and the one from home down to the first drawing"""
+    story.BESIDE = OUT / "assets"; esc = story.esc; M = [Shot(next((ROOT / "runs" / r / "model/export").glob("*.model3.json")), [p[1] for p in OWN]) for r in ("suzu", "suzu_own")]; L = []
+    for i, (name, _, *at, say) in enumerate(OWN): L.append((name, say, *(story.pic(S.draw(i, (x - w / 2, y - w * 2 / 3, x + w / 2, y + w * 2 / 3), 900, bg=(230, 221, 228), smooth=1), q=84) for S, (x, y, w) in zip(M, at))))
+    a = L[0]; return f'<div class="beside"><figure class="side"><img loading="lazy" alt="Suzu, {esc(a[0])}, drawn and painted in the cloud" src="{a[2]}"><figcaption><b>Cloud</b></figcaption></figure><figure class="side"><img loading="lazy" alt="Suzu, {esc(a[0])}, drawn and painted at home" src="{a[3]}"><figcaption><b>All at home</b></figcaption></figure></div><div><div class="places" role="group" aria-label="Places to look at">' + "".join(f'<button aria-pressed="{str(i == 0).lower()}" data-name="{esc(m)}" data-say="{esc(t)}" data-cloud="{c}" data-home="{h}">{esc(m)}</button>' for i, (m, t, c, h) in enumerate(L)) + f'</div><p class="what" aria-live="polite">{esc(a[1])}</p></div>'
+
+
 GRIP = '<svg viewBox="0 0 60 60" aria-hidden="true"><path d="M30 0 60 30 30 60 0 30Z"/><path d="M24 19 11 30 24 41ZM36 19 49 30 36 41Z"/></svg>'
 
 
@@ -99,10 +114,11 @@ def local():
     story.BESIDE = OUT / "assets"; page = (HERE / "local.html").read_text(); A, B = Cast("suzu"), Cast("suzu_local"); new = lambda k: max((B.run / "cache").glob(f"step_{k}-*.png"), key=lambda f: f.stat().st_mtime); fill = {}
     h = json.loads((A.run / "face.json").read_text())["head"]; r = h["R"]; top, low = h["crown"] - 1.05 * r, h["chin"] + 5.2 * r; w = (low - top) * .86; box = (h["cx"] - w / 2, top, h["cx"] + w / 2, low); two = []
     for k, c in (("cloud", A), ("home", B)): im = straight(Image.fromarray(Shot(next((c.run / "model/export").glob("*.model3.json")), [{}]).draw(0, box, 1250, bg=None, smooth=2))); two.append(im); fill[f"HERO_{k}"] = story.pic(im, q=88)
-    for n in ("suzu", "suzu_local", "toba", "toba_local"): rep = json.loads((ROOT / "runs" / n / "report.json").read_text()); fill[f"PASS_{n}"] = f"{sum(x['ok'] for x in rep)} of {len(rep)}"
-    for n in ("suzu", "suzu_local"): fill[f"FILM_{n}"] = story.clip(ROOT / "runs" / n / "sheets/figure.mp4", 860)
+    for n in ("suzu", "suzu_local", "suzu_own", "toba", "toba_local"): rep = json.loads((ROOT / "runs" / n / "report.json").read_text()); fill[f"PASS_{n}"] = f"{sum(x['ok'] for x in rep)} of {len(rep)}"
+    for n in ("suzu", "suzu_local", "suzu_own"): fill[f"FILM_{n}"] = story.clip(ROOT / "runs" / n / "sheets/figure.mp4", 860)
+    fill["HEAD_suzu_own"] = story.clip(ROOT / "runs/suzu_own/sheets/film.mp4", 860); fill["OWN"] = beside()
     for n in PLACES: fill[f"PLACES_{n}"] = close_up(n)
-    rgb = lambda f, w: story.pic(Image.open(f).convert("RGB"), w=w); fill |= dict(REF=rgb(A.run / "ref.png", 800), FIRST_home=rgb(ROOT / "runs/suzu_anima2/master.png", 800), FIRST_cloud=rgb(A.master, 800), CUT=paper(), GRIP=GRIP, PEEL="".join(f'<figure><img loading="lazy" alt="" src="{rgb(new(k) if k else B.master, 320)}"><figcaption>{t}</figcaption></figure>' for k, t in PEEL))
+    rgb = lambda f, w: story.pic(Image.open(f).convert("RGB"), w=w); fill |= dict(REF=rgb(A.run / "ref.png", 800), FIRST_home=rgb(ROOT / "runs/suzu_own/master.png", 800), FIRST_cloud=rgb(A.master, 800), CUT=paper(), GRIP=GRIP, PEEL="".join(f'<figure><img loading="lazy" alt="" src="{rgb(new(k) if k else B.master, 320)}"><figcaption>{t}</figcaption></figure>' for k, t in PEEL))
     for k, v in fill.items(): page = page.replace(f"<!--{k}-->", v)
     (OUT / "local.html").write_text(page); shutil.copy(HERE / "versus.js", OUT / "versus.js")
     o = Image.new("RGB", (1200, 630), (200, 163, 230)); o.paste(Image.new("RGB", (600, 630), (203, 229, 207)), (600, 0)); s = 1500 / two[0].height
