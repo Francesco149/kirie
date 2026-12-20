@@ -41,6 +41,9 @@ All places are fractions of the master (0..1, from the top left). `kirie grid NA
 | `shape` | what is worn on the head, as a solid of its own (next section): `lies`, `stands`, `hat`, `brim`. Left out, a stiff thing that does not `ride` gets `lies` or `stands` by how much of it touches the hair |
 | `depth` | a number instead: 0 is beside the axis of the head, 1 the tip of the nose, below 0 behind the ears. Only for what floats: a halo. Anything that touches the head slides over it like a sticker with one depth |
 | `on = "body"` | it belongs to the body, not to the head (a braid over the shoulder, headphones round the neck) |
+| `behind_cheek = true` | On a pair of ear pendants with `rides = "ear"` and `swing.roots`: let the far one pass behind the jaw. |
+| `tuck = 0.235` | On `hair_front` after `head`: put the locks below this y fraction behind the cheek (starts at next mesh row). Use where hair parts to show the ear. |
+| `drape = 0.53` | For `on = "body"` with one `swing.root` and `rides`: the root follows the head at that depth, easing into the body by this y fraction. Set the root behind the ear, not down at the tie. |
 | `swing` | `root` (or `roots`, one a side), `amount` in degrees, `plumb` (how far it keeps hanging straight down when the head tilts: 1 is a plumb line), `length` (longer is slower), `pin` (how much of it stays still at the root), `rigid = true` (an earring turns as a whole), `along` (only a loose end of something stiff swings: the fold and the tip of a hat's point, `[[x, y], [x, y]]`) |
 | `window` | where it is, `[x0, y0, x1, y1]`: for painting with local models, which get small things from an enlarged window (docs/LOCAL.md) |
 | `between = "tails"` | on `hair_back`: the inside of the hair hangs as one closed curtain between these two tails, in their dark shade |
@@ -49,7 +52,7 @@ All places are fractions of the master (0..1, from the top left). `kirie grid NA
 
 `[peel]` (`who = "the girl"`, `her = "her"`, and steps of its own) is read only when local models paint: docs/LOCAL.md.
 
-Top level: `hair_shadow` (0 to 1, the fringe's shadow on the skin; .5), `chin_shadow` (0 to 1, the head's shadow on a clean neck; 1 for a whole figure), `texture_scale` (.75), `atlas` (4096), `face_box`.
+Top level: `order` (optional array of part names from back to front, as on a body sheet; fixes an ambiguous overlap, e.g. a braid that must always stay behind the face), `hair_shadow` (0 to 1, the fringe's shadow on the skin; .5), `chin_shadow` (0 to 1, the head's shadow on a clean neck; 1 for a whole figure), `texture_scale` (.75), `atlas` (4096), `face_box`.
 
 ## What is worn on the head
 

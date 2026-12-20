@@ -74,6 +74,11 @@ class Head:
     def depth(self, kind, x, y):
         x, y = np.asarray(x, float), np.asarray(y, float)
         if isinstance(kind, (int, float)): return np.full(np.broadcast(x, y).shape, float(kind))
+        if kind == "tucked":
+            # Leave the dome at the temple; the loop below the ear hangs
+            # nearly flat rather than wrapping around the narrowing jaw.
+            q = ss(self.eye - .28 * self.R, self.chin, y)
+            return (1 - q) * self.hair(x, y) + q * .54
         return dict(face=self.face, hair=self.hair, back=self.back, brow=lambda a, b: self.face(a, b, .04), lash=lambda a, b: self.face(a, b, .015), glasses=lambda a, b: np.maximum(self.face(a, b, .0), .25) * .55 + .55)[kind](x, y)
 
     # -- the turn ----------------------------------------------------------------------------------------------------
@@ -105,6 +110,25 @@ class Head:
             i = np.argsort(roots[:, 0]); l, r = (self.plumb(P, az, roots[j:j + 1], length[j:j + 1], share, pin) for j in i); return l + (r - l) * ss(-.4 * self.R, .4 * self.R, P[:, 0] - roots[:, 0].mean())[:, None]
         r, L = roots[0], length[0]; d = P - r; q = np.hypot(*d.T) / L; a = -np.radians(ROLL * az / 30) * share * ss(pin, pin + .55, q) * ss(-.1, .15, d[:, 1] / L)
         return r + np.stack([d[:, 0] * np.cos(a) - d[:, 1] * np.sin(a), d[:, 0] * np.sin(a) + d[:, 1] * np.cos(a)], 1)
+
+    def drape(self, P, ax, ay, az, root, contact, kind):
+        """A lock over a shoulder, in body space. Carry the gathered hair as a
+        bundle at its root depth. Below the tie gravity straightens the fall;
+        head motion dies away toward contact, leaving a little slip on cloth.
+        The parent warp supplies breathing, torso turn and local chest motion.
+        """
+        delta = self.turn(root[None], kind, ax, ay)[0] - root
+        reach = contact - root[1]
+        down = np.maximum(P[:, 1] - root[1], 0)
+        follow = 1 - .86 * ss(.16 * reach, reach, down)
+        a = np.radians(ROLL * az / 30)
+        x, y = (P + delta - self.pivot).T
+        # Limit the lever arm, not the angle at the root. A long lock must
+        # not sweep through a whole head-width on even a modest tilt.
+        span = .34 * reach
+        y = y - down + span * np.tanh(down / span)
+        c, s = np.cos(a) - 1, np.sin(a)
+        return P + follow[:, None] * (delta + np.c_[c * x - s * y, s * x + c * y])
 
     def hang(self, P, ax, ay, az, keep=.22):
         """long hair behind the shoulders. At the skull it is the back of the head; further down it lies on the back and goes with that, and only `keep` of the head's movement still reaches it"""

@@ -39,7 +39,7 @@ class Cast:
             if k not in order:
                 a = p.get("over") or p.get("under") or (order[-1] if order else "")
                 order.insert(order.index(a) + (1 if "under" not in p else 0) if a in order else 0, k)      # (what it should lie on may be switched off)
-        self.said = bool(sheet and (said := self.t.get(sheet, {}).get("order")))                 # an order written in the character file is not solved, it is taken
+        self.said = bool(said := (self.t.get(sheet, {}) if sheet else self.t).get("order"))                 # an order written in the character file is not solved, it is taken
         if self.said: order = [k for k in said if k in self.parts] + [k for k in order if k not in said]
         self.first = list(order)                                                         # as the cast file has it, before the pictures were asked
         f = self.run / "order.json"                                                      # solved from the cels (gates.solve_order); a part added since keeps its place from the cast file
