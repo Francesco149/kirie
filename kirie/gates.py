@@ -200,6 +200,18 @@ def runs(mask, gap=3):
     return sorted(out, reverse=True)
 
 
+def check_chest(cast, R, f):
+    """chest: what the character file calls the bust lies where a bust is. Measured in head lengths below the chin (crown to chin) and face widths apart; every character
+    made so far lies between 0.66 and 1.03 below and 0.54 and 1.15 apart. A bust drawn at the collar moves the collar when she breathes, hops and dances"""
+    b = cast.opt("bust")
+    if not b or not f: return
+    h = f["head"]; W, H = f["size"]; hh = h["chin"] - h["crown"]; xs, ys = [x * W for x, _ in b["at"]], [y * H for _, y in b["at"]]; down = (sum(ys) / len(ys) - h["chin"]) / hh; apart = abs(xs[-1] - xs[0]) / (2 * h["R"]); lo, hi = LIM["chest_below"]; a0, a1 = LIM["chest_apart"]
+    box = (min(xs) / W - b["r"][0], min(ys) / H - b["r"][1], max(xs) / W + b["r"][0], max(ys) / H + b["r"][1])
+    R.add("chest", "bust", round(down, 2), LIM["chest_below"], lo <= down <= hi, where=[[100 * v for v in box]], note=f"the bust's middle in head lengths below the chin; {apart:.2f} face widths apart",
+          ticket=f"`bust` in the character file lies {down:.2f} head lengths below the chin; a bust lies {lo} to {hi} below. Find the two fullest points of the chest on the master (under clothes too: the folds and the shading say where) and give their places and half sizes.")
+    if len(xs) == 2: R.add("chest", "bust apart", round(apart, 2), LIM["chest_apart"], a0 <= apart <= a1, note="face widths between the two middles", ticket="The two middles of `bust` are too close together or too far apart: one in the middle of each breast.")
+
+
 def check_cels(cast, R, f=None, only=None):
     C = Cels(cast); W, H = C.W, C.H; mil = lambda px: 1000 * px / W; area = lambda n: 1e4 * n / (W * H)                # permille of the width; hundredths of a percent of the canvas
     inked = [(lambda e, i, s: (int((s & i).sum()), int(s.sum())))(*C.outline(k), C.outline(k)[0] & ~nd.binary_dilation(C.above(k), iterations=3)) for k in C.order if k not in FEATURES and not cast.parts[k].get("derived")]; q_ = np.sum(inked, 0) if inked else (0, 1); R.ink = C.ink = float(q_[0] / max(q_[1], 1)); C.inked = C.ink > .5

@@ -24,8 +24,14 @@
  "shut_white": 0.02,
  "lid_gap_px": 3.0,
  "lip_px": 5.0,
- "nose_turn": [0.07, 0.28],
- "far_eye": [0.5, 0.93],
+ "nose_turn": [
+  0.07,
+  0.28
+ ],
+ "far_eye": [
+  0.5,
+  0.93
+ ],
  "face_room": 0.0,
  "settle": 0.06,
  "alive": 0.15,
@@ -42,5 +48,13 @@
  "gaze": 0.7,
  "bend": 7.5,
  "seat_lag": 0.066,
- "seat_lead": 0.25
+ "seat_lead": 0.25,
+ "chest_below": [
+  0.5,
+  1.4
+ ],
+ "chest_apart": [
+  0.4,
+  1.4
+ ]
 }

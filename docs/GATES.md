@@ -17,6 +17,7 @@ Limits are in `kirie/gates.json`. Lengths are permille of the canvas width, area
 | `double` | line pixels that another cel has too, at the same place, in the same colour, near enough to that cel's edge to come into view | a second fringe behind the fringe |
 | `spill` | paint where the master shows empty background | shapes that grew |
 | `nape` | how far the inner back hair hangs below the chin, in half face widths | a dark wedge over the shoulder in a tilt |
+| `chest` | where `bust` lies: head lengths (crown to chin) below the chin and face widths apart. Every character made so far: 0.66 to 1.03 below, 0.54 to 1.15 apart; limits 0.5 to 1.4 and 0.4 to 1.4 | a chest set on the collar: the collar and the clasp swing when she breathes, hops or dances, and her breasts stay still (0.25, found by the owner's eye on one character) |
 | `pair` | smaller against larger side of eyes, lashes, brows | one eye missing |
 | `restack` | all cels laid on each other against the master. Every difference is charged to the cel that causes it; the open middle of the face is looked at harder | a missing mole, a different nose, a lost strand |
 | `finish` | where the painted cel agrees with the master and the finished one no longer does | our own finishing code cutting into good paint. Not a ticket: a bug |

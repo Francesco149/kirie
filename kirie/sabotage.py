@@ -28,6 +28,11 @@ def spilled(c): a = rgba(c.cels / "body.png").copy(); W = a.shape[1]; y = int(a.
 def one_eyed(c): a = rgba(c.cels / "iris.png").copy(); a[:, :a.shape[1] // 2] = 0; save(c, "iris", a)
 def ringed(c): a = rgba(c.cels / "eye_white.png").copy(); z = a[..., 3] > 128; a[nd.binary_dilation(z, iterations=14) & ~z] = (12, 10, 14, 255); save(c, "eye_white", a)
 def framed(c): a, w = rgba(c.cels / "lash_low.png").copy(), rgba(c.cels / "eye_white.png")[..., 3] > 128; a[nd.binary_dilation(w, iterations=12) & ~w] = (12, 10, 14, 255); save(c, "lash_low", a)
+def collar(c):
+    """the bust set a quarter head below the chin, on the collar, as on a character made before the gate"""
+    import re, tomllib
+    f = json.loads((c.run / "face.json").read_text()); h = f["head"]; y = (h["chin"] + .25 * (h["chin"] - h["crown"])) / f["size"][1]; p = c.run / "cast.toml"; s = p.read_text(); b = tomllib.loads(s)["bust"]
+    new = "bust = {at = [" + ", ".join(f"[{x}, {y:.3f}]" for x, _ in b["at"]) + "]" + s[s.index("bust = {at = "):].split("]]", 1)[1].split("\n", 1)[0]; p.write_text(re.sub(r"^bust = \{at = .*$", new, s, count=1, flags=re.M))
 def lost(c): a = rgba(c.cels / "hair_front.png").copy(); ys, xs = np.nonzero(a[..., 3] > 128); y = int(np.percentile(ys, 55)); x = int(np.median(xs)); a[y:, :x] = 0; save(c, "hair_front", a)
 
 
@@ -67,7 +72,7 @@ def sliced(c):
     finish._neck_on = bad
 
 
-CELS = [(moved, ("place", "restack")), (grown, ("place", "restack")), (veiled, ("veil",)), (boxed, ("backdrop",)), (cut, ("cut",)), (hole, ("hole",)), (doubled, ("double",)), (spilled, ("spill",)), (one_eyed, ("pair",)), (ringed, ("ring",)), (framed, ("frame",)), (lost, ("restack",)), (sliced, ("finish",))]
+CELS = [(moved, ("place", "restack")), (grown, ("place", "restack")), (veiled, ("veil",)), (boxed, ("backdrop",)), (cut, ("cut",)), (hole, ("hole",)), (doubled, ("double",)), (spilled, ("spill",)), (one_eyed, ("pair",)), (ringed, ("ring",)), (framed, ("frame",)), (lost, ("restack",)), (collar, ("chest",)), (sliced, ("finish",))]
 RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (loose_back, ("travel",)), (corner, ("bend",)), (sticker, ("seat",)), (sliding, ("stand",)), (rubber, ("stand",)), (short_neck, ("bare", "gap")), (floating_lid, ("lid",)), (stiff, ("physics",)), (torn, ("stretch", "fold"))]
 
 
@@ -98,13 +103,14 @@ def _one(job):
             try: f = face.measure(c)
             except BaseException: f = None                                              # noqa: BLE001
             gates.check_cels(c, R, f)
+            gates.check_chest(Cast(c.run), R, f or f0)
         else: fn(); rig.build(c, f0, c.run / "model"); gates_model.check_model(c, f0, R)
         return fn.__name__, want, [(r["gate"], r["part"], _num(r["value"])) for r in R.bad()]
 
 
 def run(cast, workers=5):
     far = bool(cast.sheets())                                                              # faults of a whole figure need one
-    base = gates.Report(); f = face.measure(cast); C = gates.check_cels(cast, base, f); gates_model.check_model(cast, f, base, C); healthy = {(r["gate"], r["part"]): _num(r["value"]) for r in base.bad()}; jobs = [(str(cast.run), "cel", i) for i in range(len(CELS))] + [(str(cast.run), "rig", i) for i in range(len(RIGS)) if (far or RIGS[i][1] != ("stand",)) and (RIGS[i][0] is not sticker or any(_worn(p, k) for k, p in cast.parts.items()))]; out = []
+    base = gates.Report(); f = face.measure(cast); C = gates.check_cels(cast, base, f); gates.check_chest(cast, base, f); gates_model.check_model(cast, f, base, C); healthy = {(r["gate"], r["part"]): _num(r["value"]) for r in base.bad()}; jobs = [(str(cast.run), "cel", i) for i in range(len(CELS))] + [(str(cast.run), "rig", i) for i in range(len(RIGS)) if (far or RIGS[i][1] != ("stand",)) and (RIGS[i][0] is not sticker or any(_worn(p, k) for k, p in cast.parts.items()))]; out = []
     with ProcessPoolExecutor(workers, max_tasks_per_child=1) as ex:                        # a fresh process for each: a fault of the rig is a patch to the code, and it must not live on in the next one
         for name, want, bad in ex.map(_one, jobs):
             new = [(g, k) for g, k, v in bad if (g, k) not in healthy or v > 1.4 * healthy[g, k]]      # or fails far worse than it did
