@@ -93,7 +93,7 @@ def paint(cast, keys, takes, P):
                 im.save(f); info["seconds"] = round(time.time() - t); j.write_text(json.dumps(info)); P.note(f"step_{k}", h)
             info = json.loads(j.read_text()); bad = 1000 * info["haze"] if own else 0 if not whole else info["off"] if info.get("off") is not None else 2 if info.get("misfit", 1) < .3 else 60; best = min(best or (bad, n, f), (bad, n, f))
             print(f"  {k}: {by}, {info['seconds']} s" + (f", {info.get('off')} px off" if whole else "") + ("" if bad <= NEAR else ": a veil over it" if own else ": does not lie on its picture"), flush=True)
-            if bad <= NEAR: break
+            if bad <= NEAR or s.get("trust"): break
         return best[2]
 
     def work(m):
