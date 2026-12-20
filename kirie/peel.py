@@ -126,6 +126,8 @@ def paint(cast, keys, takes, P):
             if s.get("keep"): k_ = shape(s["keep"]); m_ = np.asarray(Image.open(src[root(makes[c])]).convert("RGB").resize(im.size)).astype(np.float32); q_ = k_ + a[..., 3:] / 255 * (1 - k_); a[..., :3] = np.where(q_ > 0, (m_ * k_ + a[..., :3] * a[..., 3:] / 255 * (1 - k_)) / np.maximum(q_, 1e-3), 0); a[..., 3:] = q_ * 255
             if s.get("holes"): a[..., 3:] *= 1 - shape(s["holes"])
             a = a.round().clip(0, 255).astype(np.uint8); a[a[..., 3] == 0] = 0; im = Image.fromarray(a, "RGBA")
+        if s.get("sheer"):                                                                 # lace, a net: what is lighter than this between its threads is backdrop that was closed in, not cloth
+            a = np.asarray(im).copy(); a[..., 3] = (a[..., 3] * (1 - np.clip((a[..., :3] @ [.3, .59, .11] - (s["sheer"] - 14)) / 28, 0, 1))).astype(np.uint8); a[a[..., 3] < 12] = 0; im = Image.fromarray(a, "RGBA")
         if s.get("top"):                                                                   # the hair in front: what the picture before did not show of it, or shows without any hair as well, is not it
             up = makes[c]
             while S[up].get("same") or S[up]["of"] in ("hair", "hair_bare"): up = S[up]["of"]
