@@ -1,0 +1,139 @@
+# Suzu made entirely at home, the first drawing included (docs/LOCAL.md "All of her at home"). cast.toml beside it is the one for a large model
+name = "Suzu"
+mouth = "plain"
+bust = {at = [[0.355, 0.73], [0.645, 0.73]], r = [0.15, 0.12], give = 1.0}
+
+[peel]
+who = "the girl"
+her = "her"
+
+[peel.bald]
+exact = false
+say = "Remove the eyes, the eyelashes, the thin fold lines above the eyes, the eyebrows and the mouth: plain skin is there. Keep the little nose exactly as it is, as small and as pale as it is, and keep the pink hatched blush lines on both cheeks exactly as they are, in the same pink. Keep the outline of the skull, both ears, the jaw and the chin, the body, the clothes and the flat grey background exactly as they are, at the same position."
+
+[peel.body]
+say = "Remove the small golden bell that hangs on the choker; the wide black choker round her neck stays, complete. Remove the head of the girl: skull, face and both ears are gone, the flat grey background is there. Above the choker her bare neck goes straight up, as wide as it is, to the height where her mouth was, and ends there in a flat edge. The whole neck has the same light skin colour as the shoulders, without any shadow. Keep everything else exactly as it is, at the same position."
+
+[peel.hips]                         # the skirt is peeled too: asked for alone it came out a third too narrow
+sheet = "body"
+of = "master"
+say = "Remove both arms with their sleeves, cuffs and hands, the head, the neck, the chest and the whole sweater with its ribbed hem. Only the lower body remains: the short black pleated skirt, both thighs and the stockings, in front of the same flat backdrop. The skirt is complete: its pleats go on upwards where the sweater lay on them, into a plain black waistband that closes it at the top. The skirt stays exactly as wide and as long as it is, every pleat of its lower edge at the same position. Keep the thighs and stockings exactly as they are."
+
+[peel.skirt]
+of = "hips"
+within = [0, 0.60, 1, 1]             # above that it is under the sweater, and would show beside it when the arms go up
+say = "Remove both thighs and both legs with the stockings. Only the short black pleated skirt with its waistband remains, in front of the same flat backdrop: exactly as it is, as wide as it is, every pleat at the same position and the same size."
+
+[peel.legs_legs]
+within = [0, 0.10, 1, 1]             # the hips above the hem of the sweater would show beside her waist when the arms go up
+
+[peel.bows]
+within = [[0, 0, 1, 0.20], [0, 0.20, 0.30, 0.27], [0.70, 0.20, 1, 0.27]]
+
+[peel.ribbons]
+of = "bows"
+same = true
+within = [[0, 0.235, 1, 1], [0.255, 0.165, 0.745, 1]]
+
+[peel.iris_round]
+seed = 1
+say = "Remove the eyelashes, eyelids, eye whites and eyebrows: plain skin is there. On the skin lie only the two irises, each a complete perfect circle with the same thick black outline, the same large round black pupil and the same white oval highlight at the left of the pupil: the upper part that the eyelid covered is drawn, in the same deep dark magenta; the lower part is bright magenta. Both irises look the same. They keep their size and their place."
+
+[peel.iris]                         # two inked circles on plain skin: code cuts them out, no second picture
+same = true
+
+[peel.crease]
+by = "qwen21"
+alpha = "own"
+window = [0.24, 0.45, 0.76, 0.60]
+say = "Extract only the short thin fold lines above the inner half of each eye: two fine dark strokes on each side, between the thick eyelash and the eyebrow. Delete everything else: fully transparent. No eyelashes, no eyes, no eyebrows, no skin. They stay at exactly the same position and the same size in the canvas, traced line for line."
+
+[peel.body_arms]
+say = "Remove the neck, the choker, the shoulders, the chest, the camisole and the body of the sweater with its wide ribbed collar band and its hem. The flat backdrop is there. Both arms stay exactly as they are, traced line for line, at the same position and the same size: each lilac knitted sleeve with its cable braid along the outer side, its large hard-edged dark purple fold shadows, its ribbed cuff and its hand. At the shoulder each sleeve is closed: plain lilac knit, rounded off with one black outline, no opening, no collar, no ribbing there."
+
+[parts.hair_back]
+between = "tails"
+without = " (the two twin tails, the black bows)"
+note = "Her hair is tied up in two tails. What hangs behind the neck is this inner mass, dark green in its shade: it ends behind the shoulders."
+
+[parts.tails]
+from = "nobody"
+over = "hair_back"
+part = "BOTH TWIN TAILS AND THE HAIR THAT HANGS BETWEEN THEM: the two long wavy pale mint tails, from the place where each is tied at the side of the head down to all of its tips, and behind the neck, from the one tail to the other, the curtain of loose hair in its dark green shade with its black gaps"
+hidden = "Each tail is complete from its root to its tips, also behind the bow, the ear and the front hair. Where the head and the neck were, the dark green curtain is one closed surface from the one tail to the other, from the height of the ears down to behind the shoulders, where it ends in pointed outlined tips."
+without = "no head, no face, no ears, no fringe, no hair on top of the skull, no thin locks in front of the ears, no bows, no body"
+rides = "hair_back"
+swing = {roots = [[0.343, 0.165], [0.658, 0.163]], amount = 6, length = 13}
+
+[parts.hair_front]
+part = "+, with the dark green streak"
+without = "+, no twin tails, no bows"
+
+[parts.bows]
+window = [0.12, 0.02, 0.88, 0.41]
+over = "hair_front"
+part = "BOTH BLACK BOWS: the two big black ribbons with their loops, knots and hanging ends"
+without = "no hair, no head, no face, no ears, no body"
+rides = "hair_front"
+shape = "lies"
+swing = {roots = [[0.343, 0.165], [0.658, 0.163]], amount = 6, length = 9, pin = 0.25}
+
+[parts.ribbons]                      # the hanging ends of the bows: behind the side locks, or they slide over them when she tilts her head
+peel = "own"
+under = "hair_front"
+part = "the hanging ENDS of both black bows"
+without = "no hair, no head, no face, no ears, no body"
+rides = "hair_front"
+shape = "lies"
+swing = {roots = [[0.343, 0.165], [0.658, 0.163]], amount = 6, length = 9, pin = 0.25}
+
+[parts.head]
+note = "The pink hatched blush on both cheeks stays."
+
+[parts.body]
+without = "+, no bell (the black choker stays)"
+
+[parts.bell]
+window = [0.36, 0.40, 0.65, 0.62]
+over = "body"
+on = "body"
+part = "the golden BELL of the choker, with its ring"
+without = "no choker, no neck, no skin, no body"
+swing = {root = [0.507, 0.450], amount = 9, length = 5, rigid = true}
+
+[whole]
+heads = 5.8
+ref = true
+build = "a 26 year old adult woman, short, soft and chubby: full round hips, thick soft thighs, rounded calves, small feet"
+wear = "The lilac sweater goes on down over the waist and ends in a wide ribbed lilac hem at the hips. Below that hem hangs a short black pleated skirt, flared, its hem at the upper thigh. Black thigh-high stockings with one wide lilac stripe round the top that presses softly into the thighs, bare skin between skirt and stockings. Chunky lilac and black platform sneakers with big black laces and a round golden coin charm on each. The sweater sleeves end in wide ribbed cuffs at the wrists; nails painted black. The hands hang relaxed with the thumb in front, the fingers close together, pointing down."
+
+[body]
+order = ["skirt", "arm_r", "arm_l", "body"]
+keep = ", the choker with its golden bell, the camisole straps, the lilac sweater with its wide collar band, and the black skirt"
+
+[body.body]
+part = "the TORSO: the neck with its black choker, the bare shoulders, the chest, the black camisole, and the body of the lilac sweater with its wide ribbed off-shoulder collar band and its ribbed hem at the waist, with BOTH SLEEVES AND ARMS TAKEN OFF"
+hidden = "The wide collar band stays complete from its far left end to its far right end, also where it goes round the upper arms. Below the band the sides of the sweater are complete: they run down from the armpit to the ribbed hem in one unbroken inked outline, with the knit pattern and shading going on to that edge."
+without = "no sleeves, no hands, no forearms, no golden bell, no skirt, no legs, no hair, no head"
+
+[body.arm_r]
+hidden = "The wide ribbed collar band that crosses the top of the arm is another cel: it is not on this one. Where the band was, the plain cable-knit sleeve goes on underneath by about half of the band's width, narrower than the band, and ends there in one smooth round outlined cap. It ends BELOW the bare shoulder: nothing of the sleeve reaches as high as the upper edge of the band. Its inner side is complete where the sweater's body covered it."
+without = "no other arm, no collar band, no body of the sweater, no bare shoulder, no skirt, no legs, no hair"
+
+[body.arm_l]
+hidden = "The wide ribbed collar band that crosses the top of the arm is another cel: it is not on this one. Where the band was, the plain cable-knit sleeve goes on underneath by about half of the band's width, narrower than the band, and ends there in one smooth round outlined cap. It ends BELOW the bare shoulder: nothing of the sleeve reaches as high as the upper edge of the band. Its inner side is complete where the sweater's body covered it."
+without = "no other arm, no collar band, no body of the sweater, no bare shoulder, no skirt, no legs, no hair"
+
+[body.skirt]
+ends = "body"
+solid = true
+part = "the short black pleated SKIRT"
+hidden = "It is complete: its waistband goes on upwards underneath the sweater's hem and closes there in a flat outlined edge, and where the hands hung in front of it its pleats go on."
+without = "no sweater, no hands, no sleeves, no legs, no skin, no hair"
+swing = {root = "waist", amount = 5, length = 9}
+
+[legs]
+keep = ", without the skirt: instead she wears plain tight black shorts that end high on the thigh"
+
+[legs.legs]
+part = "BOTH LEGS with the hips: plain tight black shorts, bare thighs, black thigh-high stockings with the lilac stripe, and the platform sneakers with laces and gold charms"

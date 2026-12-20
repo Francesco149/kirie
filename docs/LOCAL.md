@@ -48,7 +48,10 @@ The same master drawings, the same character files, the same gates, one painted 
 |---|---|---|---|
 | **Suzu**, whole figure, heavy ink | 148 of 160 gates, 42 pictures | 143 of 159 | side by side you have to look twice: the pleats of the skirt are softer, thin loose strands beside the ears are missing. The blind reviewer, who would stream with the first, would not yet stream with the second: an ear that looks doubled in a turn |
 | **Toba**, upper body, a soft style with little ink | 86 of 90 gates, 64 pictures | 78 of 94 | clearly behind: the eyes came out narrower and the top of the braid is cut |
+| **Suzu, all of her**, the first drawing too | 160 of 172 gates | 170 of 186 | another drawing of the same girl, as finished as the cloud's: heavier ink, heavier lashes, a harder stare. Her nails are missing. The blind reviewer would not yet stream with her: in a full turn the far edge of the cheek, where the ear folds away, is ragged. The cloud's has that too, but not against black hair |
 | **Beni**'s dress, coat, legs, pin, tassel, earring, lashes | some after several tries | at the first or second try, every gate passed | no difference that we could name |
+
+(The gates have grown since the first rows were counted: by one that looks for a backdrop that was not taken off.)
 
 So: strong outlines and flat colours work well, soft painterly styles do not yet. Plan an evening with a new character, not a quarter of an hour: the painting is quick, finding the two or three steps that need words of their own is not.
 
@@ -72,6 +75,26 @@ lilac cable knit sweater, black camisole, open eyes, smirk
 
 We tried it on five characters, one of them seen from behind in her picture, one a man. A reviewer who did not know which was which still put the large model's Suzu first and this one second: at home the heavy lashes cover too much of her eyes. We find the one from home truer to the figure and to the artist's black ink. Both are good.
 What did worse: Klein, with a full description, draws her well but softer and on paper grain. Illustrious (WAI 17) with an IP-Adapter draws the prettiest girl, but another one. Anima's base version takes long sentences badly; the Aesthetic version does not mind them.
+
+### All of her at home
+
+Suzu exists a third time, without one picture from the cloud: [`examples/suzu/home.toml`](../examples/suzu/home.toml) is her character file. The order that worked:
+
+```sh
+kirie new suzu ref.png --painter local --takes 4 --notes "TAGS"        # -> LOOK, pick
+kirie master suzu 3 --painter local --mend "Remove the brown shadow on the neck ..."      # one thing at a time, each from the file before
+kirie master suzu runs/suzu/master_mended.png --painter local --mend "Remove the black shadow between the chin and the choker ..."
+kirie paint suzu --painter local                                       # -> LOOK at the enlarged eyes
+kirie whole suzu --takes 4 --painter local                             # -> LOOK, then --pick N
+kirie whole suzu --view body --painter local --mend "Redraw only the hand as ..." --window 0 .59 .257 .845        # and 1 .59 .743 .845 for the other: x0 > x1 sends it mirrored
+kirie paint suzu --sheet body --painter local; kirie paint suzu --sheet legs --painter local
+```
+
+- **Mend the drawing first.** A shadow under the chin becomes a pointed chin, a shadow on the neck stays on the neck when the head turns. "**Remove** the black shadow" works, "the shadow is gone" changed nothing.
+- **The backdrop.** Anima likes a warm grey, and that was as good as the colour of her hair. `kirie master` now gives the drawing another quiet colour, as far from all of hers as there is, when the old one is too near.
+- **Hands** need a window, several takes and simple words. A loosely closed hand comes out well, spread fingers do not.
+- **A skirt asked for alone** comes out a third too narrow. Peel it: the body off, then the legs off (`[peel.hips]`, `[peel.skirt]`).
+- **The loop is not a judge of taste.** It kept a sleeve without its folds because its lines lay a little closer. What it did not keep is in `runs/NAME/tries/`.
 
 ## How it works: the character is peeled
 
@@ -103,7 +126,10 @@ What we learned, in the order in which it cost us time:
    against the picture the step came from (`comfy.calm`, `flat`, `onto`, `tone`).
 8. **The front hair is what you could see before.** Asked for the hair alone, every model also draws the inside of it, right where the face belongs. Nothing lies on the front hair, so all of it shows in the picture before: what does not, goes (`comfy.seen`).
 9. **A number is not a look.** Our first Toba had no face: hair was painted over it, and 66 of 75 gates passed all the same. Look at the sheets.
-10. **A new picture is free.** A step that does not lie on its picture is painted again, by the other model, then with another seed, and the best one stays.
+10. **Compare like with like.** Colours are put right by what both pictures show. Where one shows paper and the other legs, they have nothing to say to each other; ours said it all the same, and pulled lilac towards grey.
+11. **What a small model draws in the middle, code puts back.** An iris that is completed behind the lid lands in the middle of the eye and a third too large, and she looks past you. What was seen of it says where it belongs (`comfy.gaze`); the line of the jaw is taken from the picture before (`comfy.jaw`).
+12. **Black paint has no outline, it is one.** Code that looks for ink by contrast finds none in black hair.
+13. **A new picture is free.** A step that does not lie on its picture is painted again, by the other model, then with another seed, and the best one stays.
 
 ## Your own steps
 
@@ -130,6 +156,22 @@ say = "Remove her upper body ..."
 
 [peel.skirt]                        # the step that makes the part `skirt`, now from that picture
 of = "hips"
+```
+
+One picture can make two parts. A bow lies on the hair with its knot and hangs behind it with its ends:
+
+```toml
+[parts.ribbons]
+peel = "own"                        # the requests for the other parts do not speak of it
+under = "hair_front"
+
+[peel.ribbons]
+of = "bows"                         # the same picture ...
+same = true
+within = [[0, 0.235, 1, 1], [0.255, 0.165, 0.745, 1]]      # ... below the loops and between them, and a little under the bow: the two never move quite alike
+
+[peel.bows]
+within = [[0, 0, 1, 0.20], [0, 0.20, 0.30, 0.27], [0.70, 0.20, 1, 0.27]]
 ```
 
 Look at `runs/NAME/cache/step_*.png` when a part is wrong: the fault is nearly always one step earlier.
