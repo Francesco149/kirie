@@ -188,15 +188,35 @@ class Mouth:
     def rest(self, t): return np.interp(t, np.linspace(-1, 1, len(self.L)), self.L[:, 1])
     def curves(self, t, o, f):
         """t -1..1 along the mouth -> x, y of the upper and of the lower line"""
+        if self.st.get("fang"):
+            return self._speak(t, o, f)
         a = self.a * (1 + .16 * max(f, 0) - .14 * max(-f, 0)) * self.st.get("wide", 1) * (1 - .10 * o * (1 - .8 * max(f, 0))) ; x = self.mx + a * t; q = 1 - t * t
         r_ = self.rest(t); r_ = r_.mean() + (r_ - r_.mean()) * (1 - .9 * max(-f, 0)); y = r_ + self.a * ((.10 * q - .16 * t * t) * max(f, 0) + (.17 * t * t - .07 * q) * max(-f, 0))
         if self.st.get("cat"): y = y + self.a * .16 * (np.abs(np.sin(np.pi * t)) - .5) * self.st["cat"]
-        if self.st.get("fang"):
-            # Parted lips: the corners keep their lift, but as she speaks the
-            # upper lip draws taut across the teeth instead of curving down.
-            y = y + self.a * (.09 * t * t * max(f, 0) - o * q * (.24 + .21 * max(f, 0)))
         D = min(.98 * self.a, .56 * self.room) * self.st.get("deep", 1); p = 2.0 + .8 * max(f, 0) + .9 * max(-f, 0)
         up = y - o * D * .12 * q * (1 - .9 * max(f, 0)); dn = y + o * D * (1 + .02 * f) * (1 - .18 * max(-f, 0)) * np.clip(1 - np.abs(t) ** p, 0, 1) ** (.62 if f >= 0 else .5); return x, up, dn
+
+    def _speak(self, t, o, f):
+        """Relax the drawn smile into two arcs with common corners. In
+        particular, don't carry the upper lip's little dip down the jaw."""
+        smile, pout = max(f, 0), max(-f, 0)
+        q = np.clip(1 - t*t, 0, 1)
+        spread = 1 + .16 * smile - .14 * pout
+        part = ss(0, .5, o)
+        # A rounded vowel draws in further than an open grin.
+        half = self.a * self.st["wide"] * spread * (1 - (.26 - .17 * smile) * part)
+        x = self.mx + half * t
+        shut = (self.rest(t) - self.my) * (1 - .9 * pout)
+        shut += self.a * ((.10 * q - .07 * t*t - .04 * t) * smile + (.17 * t*t - .07 * q) * pout)
+        # Lift the fang side a little more. As she opens, the corners
+        # release and the top lip bows over the teeth.
+        corners = .04 - .12 * smile + .13 * pout - .06 * smile * t + .10 * o
+        bow = (.24 - .10 * smile + .10 * pout + .09 * o) * q ** .68
+        upper = self.my + (1 - part) * shut + part * self.a * (corners - bow)
+        depth = min(.98 * self.a, .56 * self.room) * self.st["deep"]
+        opening = np.interp(o, [0, .05, .12, .30, .5, 1], [0, .034, .10, .38, .67, 1])
+        gap = opening * depth * (1 - .14 * pout) * q ** (.56 + .18 * smile)
+        return x, upper, upper + gap
 
 
 def build(cast, f, out, atlas=4096):
@@ -581,29 +601,55 @@ def _feature(cast, f, H, m, k, parent, over=None):
                 m.mesh(nm, parent, nm, V, uv(V), strip(nc, nr), {O: (0, 1), Sm: (0, 1)}, lambda p, x=x, y=y: (np.c_[x, y + .5 * (E.shut(x, .5 * p[Sm]) - E.T(x)) * (1 - p[O])], .45 + .55 * p[O]))
 
 
+def _canine(ivory):
+    """One ivory cutting edge including the cusp, in units of mouth
+    half-width. Shade from the lip, not from the bottom of the tooth."""
+    v, t = np.mgrid[0:48, 0:256]
+    t = t / 127.5 - 1
+    depth = v / 47 * .40 - .05
+    # The long inside slope sweeps into the incisors; the short outside
+    # one turns back towards the corner. Soften just the very tip.
+    slope = np.interp(t, [.25, .48, .63], [0, 1, 0])
+    cusp = nd.gaussian_filter1d(slope ** 1.32, 1.1, axis=1)
+    edge = .125 * (1 - .28 * t**2 - .72 * t**6) + .20 * cusp
+    cover = ss(-.008, .008, edge - depth) * (1 - ss(.87, 1, abs(t)))
+    light = .73 + .27 * ss(-.01, .08, depth) - .13 * ss(.60, 1, abs(t))
+    return np.dstack((light[..., None] * ivory, 255 * cover)).astype(np.uint8)
+
+
 def _mouth(f, H, m, M, parent, run):
     O, F = "ParamMouthOpenY", "ParamMouthForm"; axes = {O: (0, .5, 1), F: (-1, 0, 1)}; n = 28; t = np.sin(np.linspace(-np.pi / 2, np.pi / 2, n + 1)); warm = M.ink * .25 + np.array([150, 38, 48]) * .75
+    # Sample the same aperture on every layer so the corners meet
+    # between keyforms too, including on the way into the shut line.
+    fang = M.st.get("fang")
+    if fang: axes = {O: (0, .05, .12, .30, .5, 1), F: (-1, 0, 1)}
+    lip_axes = axes if fang else {O: (0, .05, .12, .5, 1), F: (-1, 0, 1)}
     sk = M.skin / 255.; g = np.linspace(0, 1, 64)[:, None, None]; hole = np.dstack([np.broadcast_to(warm * .70 + (warm * 1.12 - warm * .70) * g ** .8, (64, 64, 3)), np.full((64, 64, 1), 255)]).clip(0, 255).astype(np.uint8); m.texture("MouthIn", hole); rows = np.linspace(0, 1, 6); Tt, Rr = np.tile(t, 6), np.repeat(rows, n + 1); uv = np.c_[(Tt + 1) / 2 * 59 + 2, Rr * 59 + 2]
     def cav(p): x, u, d = M.curves(Tt, p[O], p[F]); return np.c_[x, u + (d - u) * Rr], float(p[O] > .01)
-    m.mesh("MouthIn", parent, "MouthIn", cav({O: 0, F: 0})[0], uv, strip(n, 5), {O: (0, .06, .5, 1), F: (-1, 0, 1)}, cav)
+    m.mesh("MouthIn", parent, "MouthIn", cav({O: 0, F: 0})[0], uv, strip(n, 5), axes if fang else {O: (0, .06, .5, 1), F: (-1, 0, 1)}, cav)
     N = 128; yy, xx = np.mgrid[:N, :N] / (N - 1) * 2 - 1; r_ = np.hypot(xx, yy); disc = np.clip((1 - r_) / .16, 0, 1); ton = (np.array([222, 108, 112]) * .8 + M.skin * .2)[None, None] * (1.04 - .20 * np.clip(yy + .2, 0, 1) - .12 * np.exp(-(xx / .10) ** 2) * (yy < .5))[..., None]; ton = np.dstack([ton.clip(0, 255), disc * 255]).astype(np.uint8); ton[ton[..., 3] == 0] = 0; tx, ty = m.texture("Tongue", ton); u9 = np.linspace(-1, 1, 9); G = np.stack(np.meshgrid(u9, u9), -1).reshape(-1, 2)
     def tongue(p):
         a = M.curves(np.array([-1., 0, 1]), p[O], p[F]); hw = (a[0][2] - a[0][0]) / 2; h = max(a[2][1] - a[1][1], 0); x = a[0][1] + G[:, 0] * .66 * hw; return np.c_[x, a[2][1] - .06 * h + G[:, 1] * .40 * h], float(p[O] > .01)
     V = np.array([M.mx, M.my]) + G * [.55 * M.a, .3 * M.a]; m.mesh("Tongue", parent, "Tongue", V, (G + 1) / 2 * (N - 1) - [tx, ty], strip(8, 8), axes, tongue, clip=["MouthIn"])
-    ivory = np.clip(np.array([252, 246, 240]) * (.82 + .18 * sk), 0, 255); v_, h_ = np.mgrid[:48, :256]; c_ = (h_ / 255 * 2 - 1); edge = np.clip((1 - np.abs(c_)) / .10, 0, 1) * np.clip((1 - v_ / 47.) / .16, 0, 1); lit = (.80 + .20 * np.clip(v_ / 47. / .45, 0, 1))[..., None]; tee = np.dstack([np.broadcast_to(ivory, (48, 256, 3)) * lit, edge * 255]).clip(0, 255).astype(np.uint8); tee[tee[..., 3] == 0] = 0; ex, ey = m.texture("Teeth", tee); tr = np.repeat([0, 1], n + 1); Td = np.tile(t, 2)
-    fang = M.st.get("fang")
+    ivory = np.clip(np.array([252, 246, 240]) * (.82 + .18 * sk), 0, 255)
     if fang:
-        # Put vertices at both shoulders and the tip of a single canine.
-        t_ = np.sort(np.r_[t, .23, .42, .56]); tr = np.repeat([0, 1], len(t_)); Td = np.tile(t_, 2)
+        tee = _canine(ivory)
+    else:
+        v_, h_ = np.mgrid[:48, :256]; c_ = (h_ / 255 * 2 - 1); edge = np.clip((1 - np.abs(c_)) / .10, 0, 1) * np.clip((1 - v_ / 47.) / .16, 0, 1); lit = (.80 + .20 * np.clip(v_ / 47. / .45, 0, 1))[..., None]; tee = np.dstack([np.broadcast_to(ivory, (48, 256, 3)) * lit, edge * 255]).clip(0, 255).astype(np.uint8)
+    tee[tee[..., 3] == 0] = 0; ex, ey = m.texture("Teeth", tee); tr = np.repeat([0, 1], n + 1); Td = np.tile(t, 2)
     def teeth(p):
+        if fang:
+            # Reveal a fixed-depth tooth from behind the lip. A narrow
+            # vowel shows much less enamel than an open smile.
+            x, u, _ = M.curves(.86 * Td, p[O], p[F])
+            lift = .09 * (1 - ss(.23, .36, p[O]))
+            show = ss(.23, .36, p[O]) * ss(0, .70, p[F])
+            return np.c_[x, u + M.a * (.40 * tr - .05 - lift)], float(show)
         x, u, d = M.curves(Td * .93, p[O], p[F]); h = d - u
         k = np.minimum(.27 * h.max(), .24 * M.a) * (1 - .30 * Td ** 2 - .62 * Td ** 8)
-        if fang:
-            point = np.interp(Td, [.23, .42, .56], [0, 1, 0])
-            k = .74 * k + np.minimum(.60 * h.max(), .28 * M.a) * point
-        return np.c_[x, u - 2 + tr * (k + 2)], float(ss(.04, .20, p[O]) if fang else ss(.10, .32, p[O]))
-    m.mesh("Teeth", parent, "Teeth", teeth({O: 1, F: 0})[0], np.c_[(Td + 1) / 2 * 255, tr * 47] - [ex, ey], strip(len(Td) // 2 - 1, 1), {O: (0, .1, .25, .5, 1), F: (-1, 0, 1)}, teeth, clip=["MouthIn"])
-    Td = np.tile(t, 2)  # lip outlines use the original sampling
+        return np.c_[x, u - 2 + tr * (k + 2)], float(ss(.10, .32, p[O]))
+    bite = {O: (0, .12, .23, .30, .36, .5, 1), F: (-1, 0, .70, 1)} if fang else {O: (0, .1, .25, .5, 1), F: axes[F]}
+    m.mesh("Teeth", parent, "Teeth", teeth({O: 1, F: 0})[0], np.c_[(Td + 1) / 2 * 255, tr * 47] - [ex, ey], strip(n, 1), bite, teeth, clip=["MouthIn"])
     q = M.strips; um = q["u"]; ts = um * np.sin(np.linspace(-np.pi / 2, np.pi / 2, n + 1))
     def band(nm, pic, off, low, rows, opa):
         """a straightened strip of the artist's own paint, bent back along the upper or the lower line"""
@@ -612,11 +658,20 @@ def _mouth(f, H, m, M, parent, run):
         a = a.copy(); a[a[..., 3] < 5] = 0; x0, y0 = m.texture(nm, a); r = np.linspace(0, 1, rows + 1); Tn, Rn = np.tile(ts, rows + 1), np.repeat(r, n + 1); g = off[0] + (off[1] - off[0]) * Rn
         def fn(p):
             x, u_, d_ = M.curves(np.clip(Tn, -1, 1), p[O], p[F]); x = x + (Tn - np.clip(Tn, -1, 1)) * M.a; y = d_ if low else u_; k = (1 - .22 * p[O]) if low else 1.0; return np.c_[x, y + g * k], float(opa(p[O]))
-        m.mesh(nm, parent, nm, fn({O: 0, F: 0})[0], np.c_[(Tn / um + 1) / 2 * (a.shape[1] - 1), Rn * (a.shape[0] - 1)] - [x0, y0], strip(n, rows), {O: (0, .05, .12, .5, 1), F: (-1, 0, 1)}, fn)
+        m.mesh(nm, parent, nm, fn({O: 0, F: 0})[0], np.c_[(Tn / um + 1) / 2 * (a.shape[1] - 1), Rn * (a.shape[0] - 1)] - [x0, y0], strip(n, rows), lip_axes, fn)
     band("LipUp", "up", (-q["up"], 0), False, 3, lambda o: 1 - .3 * o); band("LipLow", "low", (0, q["low"]), True, 5, lambda o: 1 - .25 * o)
     for nm, up in (("LineLow", False), ("LineUp", True)):
         k = 1.0 if up else .72; st = flat(paint_stroke(gap=0), M.ink if up else np.clip(M.ink * .75 + warm * .25, 0, 255)); x0, y0 = m.texture(nm, st); v = np.repeat([-1, 1], n + 1)
         def line(p, up=up, k=k, v=v):
-            x, u, d = M.curves(t, p[O], p[F]); y = u if up else d; dx, dy = np.gradient(x), np.gradient(y); L = np.hypot(dx, dy) + 1e-9; nx, ny = -dy / L, dx / L; h = M.lw * k * float(np.interp(p[O], [0, .12, .5, 1], [.5, .6, .9, 1])); return np.c_[np.tile(x, 2) + np.tile(nx, 2) * v * h, np.tile(y, 2) + np.tile(ny, 2) * v * h], 1.0 if up else float(ss(0, .08, p[O]))
-        line_ = line; line = (lambda p, g=line_, up=up: (g(p)[0], float(np.interp(p[O], [0, .05, .12], [0, 0, 1])))) ; m.mesh(nm, parent, nm, line({O: 0, F: 0})[0], np.c_[(Td + 1) / 2 * 511, np.repeat([0, 47], n + 1)] - [x0, y0], strip(n, 1), {O: (0, .05, .12, .5, 1), F: (-1, 0, 1)}, line)
-    band("LineShut", "line", (-q["line"], q["line"]), False, 2, lambda o: np.interp(o, [0, .05, .12], [1, 1, 0]))
+            x, u, d = M.curves(t, p[O], p[F]); y = u if up else d; dx, dy = np.gradient(x), np.gradient(y); L = np.hypot(dx, dy) + 1e-9; nx, ny = -dy / L, dx / L
+            if fang:
+                # Where columns crowd together, offset along the vertical
+                # instead of crossing normals at a tightly curved corner.
+                k_normal = ss(0, .12, 1 - abs(t))
+                nx, ny = nx * k_normal, 1 + (ny - 1) * k_normal
+            h = M.lw * k * float(np.interp(p[O], [0, .12, .5, 1], [.5, .6, .9, 1])); return np.c_[np.tile(x, 2) + np.tile(nx, 2) * v * h, np.tile(y, 2) + np.tile(ny, 2) * v * h], 1.0 if up else float(ss(0, .08, p[O]))
+        line_ = line; line = (lambda p, g=line_, up=up: (g(p)[0], float(np.interp(p[O], [0, .05, .12], [0, 0, 1])))) ; m.mesh(nm, parent, nm, line({O: 0, F: 0})[0], np.c_[(Td + 1) / 2 * 511, np.repeat([0, 47], n + 1)] - [x0, y0], strip(n, 1), lip_axes, line)
+    # Keep the two fine pen strokes legible at dialogue scale. Ease out
+    # the extra weight before the open contours take over.
+    weight = q["line"] * (1.55 if fang else 1)
+    band("LineShut", "line", (-weight, weight), False, 2, lambda o: np.interp(o, [0, .05, .12], [1, .52 if fang else 1, 0]))
