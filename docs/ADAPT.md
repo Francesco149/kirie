@@ -45,6 +45,7 @@ key_env = "OPENROUTER_API_KEY"  # the name of the variable, never the key
 unit = "$"
 price = { "2k" = 0.04, "4k" = 0.08 }
 alpha = true                    # false: the model cannot return transparency
+endpoint = "chat"               # OpenRouter only: through its chat endpoint, with an output limit. A key near its spending limit refuses the images endpoint, which holds the worst case of every picture
 
 [painter.comfy]                 # anything that can be started from a shell: a local model, your own script
 kind = "command"

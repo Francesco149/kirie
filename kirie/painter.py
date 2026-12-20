@@ -236,6 +236,13 @@ class Painter:
         if s["model"].startswith("openai/"): body |= dict(size="{}x{}".format(*self._wh(size, aspect)), output_format="png")
         else: body |= dict(resolution=size.upper(), aspect_ratio=aspect)
         if transparent and s.get("alpha", True): body["background"] = "transparent"
+        if s.get("endpoint") == "chat":                                                     # the same model through the chat endpoint, which takes an output limit: a key near its spending limit refuses the images endpoint, which holds the worst case
+            cfg = dict(aspect_ratio=aspect, image_size=size.upper()) | (dict(background="transparent", output_format="png") if transparent and s.get("alpha", True) else {})
+            msg = [*[dict(type="image_url", image_url=x["image_url"]) for x in body["input_references"]], dict(type="text", text=prompt)]
+            r = self._post("https://openrouter.ai/api/v1/chat/completions", dict(model=s["model"], modalities=["image", "text"], max_tokens=dict(k1=2500, k2=4000).get("k" + size[0], 7000), messages=[dict(role="user", content=msg)], image_config=cfg) | s.get("extra", {}), {"Authorization": f"Bearer {self._key('OPENROUTER_API_KEY')}", "X-Title": "kirie"})
+            im = (r["choices"][0]["message"].get("images") or [None])[0]
+            if not im: raise RuntimeError(f"no picture in the answer: {str(r['choices'][0]['message'].get('content'))[:300]}")
+            self._save(base64.b64decode(im["image_url"]["url"].split(",", 1)[1]), out); c = (r.get("usage") or {}).get("cost"); return float(c) if c is not None else None
         r = self._post("https://openrouter.ai/api/v1/images", body | s.get("extra", {}), {"Authorization": f"Bearer {self._key('OPENROUTER_API_KEY')}", "X-Title": "kirie"})
         self._save(base64.b64decode(r["data"][0]["b64_json"]), out); c = (r.get("usage") or {}).get("cost"); return float(c) if c is not None else None
 
