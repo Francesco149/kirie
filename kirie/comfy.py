@@ -16,6 +16,7 @@ import cv2
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
+from .ground import ground
 
 FILES = dict(                                                                              # the names ComfyUI knows them by; a painter in kirie.toml may say others: [painter.local.files.klein3] unet = "..."
     klein3=dict(unet="flux3-image-klein-int8-convrot.safetensors", clip="qwen3vl_4b_int8_convrot.safetensors", vae="flux2-vae.safetensors", steps=16),
@@ -128,23 +129,35 @@ def calm(im, ref=None, t=13):
 
 def flat(im, tol=26):
     """the backdrop made one even colour again, also in the gaps between locks. A picture without a flat backdrop (a face tile) stays as it is"""
-    a = np.asarray(im.convert("RGB")).astype(np.int16); b = max(4, min(a.shape[:2]) // 100); t = a.shape[0] // 3; rim = np.concatenate([a[:b].reshape(-1, 3), a[:t, :b].reshape(-1, 3), a[:t, -b:].reshape(-1, 3)]); bg = np.median(rim, 0); q = max(1, round(min(a.shape[:2]) / 1152))
-    if np.abs(rim - bg).max(-1).mean() > 14: return im
+    a = np.asarray(im.convert("RGB")).astype(np.int16); b = max(4, min(a.shape[:2]) // 100); t = a.shape[0] // 3; rim = np.concatenate([a[:b].reshape(-1, 3), a[:t, :b].reshape(-1, 3), a[:t, -b:].reshape(-1, 3)]); bg = ground(a); q = max(1, round(min(a.shape[:2]) / 1152))
+    if (np.abs(rim - bg).max(-1) < 14).mean() < .4: return im                               # (a sheet of legs: the hips fill half of the top edge)
     d = np.abs(a - bg).max(-1).astype(np.float32); near = cv2.blur(d, (2 * q + 1, 2 * q + 1)) < tol; lab, _ = nd.label(near); ids = np.unique(np.concatenate([lab[0], lab[:, 0], lab[:, -1]])); z = np.isin(lab, ids[ids > 0]); k = a.mean(-1) / bg.mean(); hue = cv2.blur(np.abs(a - k[..., None] * bg).max(-1).astype(np.float32), (2 * q + 1, 2 * q + 1)) < 6; lab, _ = nd.label(near & ~z & (nd.uniform_filter(d, 4 * q + 1) < 15) & hue); z |= np.isin(lab, np.flatnonzero(np.bincount(lab.ravel()) > 150 * q * q)) & (lab > 0)
     k = np.clip(cv2.GaussianBlur(nd.binary_erosion(z).astype(np.float32), (0, 0), .8), 0, 1)[..., None]; return Image.fromarray((a * (1 - k) + bg * k).round().clip(0, 255).astype(np.uint8))
 
 
+def paper(im, far=34):
+    """a master whose backdrop is too near a colour of the character (warm grey behind pale hair and a lilac sweater): it gets another quiet one, as far from all her colours as there is, because everything later tells her from the backdrop by its colour. -> (picture, the colour, or None where the old one is good)"""
+    a = np.asarray(im.convert("RGB")).astype(np.float32); bg = np.median(a[:40].reshape(-1, 3), 0); d = np.abs(a - bg).max(-1); k = a.mean(-1) / bg.mean(); lab, _ = nd.label((d < 8) | (cv2.blur(d, (5, 5)) < 18) & (cv2.blur(np.abs(a - k[..., None] * bg).max(-1), (5, 5)) < 6)); n = np.bincount(lab[d < 8], minlength=lab.max() + 1); z = np.isin(lab, np.flatnonzero(n > 400)) & (lab > 0);      # (a little uneven where something was mended)
+    p = a[::6, ::6][~nd.binary_dilation(z, iterations=4)[::6, ::6]]
+    _, l, cen = cv2.kmeans(p, 16, None, (3, 30, .5), 2, cv2.KMEANS_PP_CENTERS); cen = cen[np.bincount(l.ravel(), minlength=16) > .004 * len(p)]; gap = lambda c: float(np.abs(cen - c).max(-1).min())
+    if gap(bg) >= far: return im, None
+    c = max((np.float32([x, y, v]) for x in range(150, 211, 6) for y in range(150, 211, 6) for v in range(150, 211, 6) if max(x, y, v) - min(x, y, v) <= 18 and v >= x), key=lambda c: min(gap(c), 60) - .15 * float(np.ptp(c)))
+    ring = nd.binary_dilation(z, iterations=4) & ~z; w = np.where(z, 1, np.where(ring, (a / bg).min(-1).clip(0, 1), 0))[..., None]; w = np.where(ring[..., None] & (d[..., None] > 12) & (a.mean(-1, keepdims=True) > .97 * bg.mean()), 0, w)      # (a thin edge of ink takes its share of the new colour; a pale thing without a line keeps its own)
+    return Image.fromarray((a + (c - np.where(z[..., None], a, bg)) * w).round().clip(0, 255).astype(np.uint8)), [int(v) for v in c]
+
+
 def unshade(im):
-    """a soft shadow under a thing that floats: it is the backdrop, only darker, joined to it, and nowhere has an edge, so a flood that only takes small steps finds it"""
-    o = np.asarray(im.convert("RGB")).copy(); a = cv2.GaussianBlur(o, (0, 0), 1.2); h, w = a.shape[:2]; m = np.zeros((h + 2, w + 2), np.uint8); bg = np.median(o[:4].reshape(-1, 3), 0)
+    """a soft shadow under a thing that floats: it is the backdrop, only darker (never lighter: that is pale hair, where its outline has a gap), joined to it, and nowhere has an edge, so a flood that only takes small steps finds it"""
+    o = np.asarray(im.convert("RGB")).copy(); a = cv2.GaussianBlur(o, (0, 0), 1.2); h, w = a.shape[:2]; m = np.zeros((h + 2, w + 2), np.uint8); bg = ground(o)
     for p in ((2, 2), (w - 3, 2), (2, h - 3), (w - 3, h - 3)): cv2.floodFill(a.copy(), m, p, 0, (3, 3, 3), (3, 3, 3), 4 | (255 << 8) | cv2.FLOODFILL_MASK_ONLY)
-    k = a.mean(-1) / bg.mean(); z = (m[1:-1, 1:-1] > 0) & (k > .42) & (np.abs(a - k[..., None] * bg).max(-1) < 7); o[cv2.morphologyEx(z.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)) > 0] = bg; return Image.fromarray(o)
+    k = a.mean(-1) / bg.mean(); z = (m[1:-1, 1:-1] > 0) & (k > .42) & (k < 1.04) & (np.abs(a - k[..., None] * bg).max(-1) < 7); g = cv2.cvtColor(a, cv2.COLOR_RGB2GRAY); K = np.ones((5, 5), np.uint8); z &= cv2.dilate(cv2.subtract(cv2.dilate(g, K), cv2.erode(g, K)), K) < 24      # (not along a thin line: that has an edge)
+    o[cv2.morphologyEx(z.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)) > 0] = bg; return Image.fromarray(o)
 
 
 def key(im):
     """transparency from a flat backdrop, for a picture that holds one part and nothing else: what is joined to the backdrop goes, and at the edge the backdrop's share is taken out of the colour. The edge of an inked part is its ink, however thin: between the backdrop and the
     first line everything is a mixture of those two, and behind the line everything is solid. Nothing is cut out of a drawing here"""
-    a = np.asarray(flat(im.convert("RGB"))).astype(np.float32); q = max(1, min(a.shape[:2]) / 1152); bg = np.median(a[:4].reshape(-1, 3), 0); d = np.abs(a - bg).max(-1); lab, _ = nd.label(d < 5); clear = np.isin(lab, np.flatnonzero(np.bincount(lab.ravel()) > 60 * q * q)) & (lab > 0)
+    a = np.asarray(flat(im.convert("RGB"))).astype(np.float32); q = max(1, min(a.shape[:2]) / 1152); bg = ground(a); d = np.abs(a - bg).max(-1); lab, _ = nd.label(d < 5); clear = np.isin(lab, np.flatnonzero(np.bincount(lab.ravel()) > 60 * q * q)) & (lab > 0)
     r = int(round(1.6 * q)) + 1; K = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)); peak = d >= .9 * cv2.dilate(d, K); peak &= ~clear; rim = clear.copy(); k3 = np.ones((3, 3), np.uint8)
     for _ in range(r + 1): rim |= (cv2.dilate(rim.astype(np.uint8), k3) > 0) & ~peak      # from the backdrop inwards, until the first line
     rim &= ~clear; i = nd.distance_transform_edt(~peak, return_distances=False, return_indices=True); F = a[i[0], i[1]]; v = F - bg; al = np.where(rim, ((a - bg) * v).sum(-1) / np.maximum((v * v).sum(-1), 1), np.where(clear, 0, 1)).clip(0, 1); return Image.fromarray(np.dstack([np.where((rim | clear)[..., None], F, a).clip(0, 255), al * 255]).round().astype(np.uint8), "RGBA")
@@ -159,13 +172,15 @@ def back(im, size):
 # -- back on the picture it came from ------------------------------------------------------------------------------------
 def tone(a, m):
     """the colours of m again. Where a still shows what m shows, the two are compared: one smooth change for all colours, then a small one for every flat colour by itself -> (a, [off before, off after])"""
-    f = max(1, round(max(a.shape[:2]) / 1100)); A, M = (cv2.resize(i, (a.shape[1] // f, a.shape[0] // f), interpolation=cv2.INTER_AREA).astype(np.float32) for i in (a, m)); g = lambda i: cv2.dilate(np.abs(cv2.Laplacian(cv2.cvtColor(i, cv2.COLOR_RGB2GRAY), cv2.CV_32F)), np.ones((3, 3))); same = (np.abs(A - M).max(-1) < 60) & (g(A) < 10) & (g(M) < 10); x, y = A[same], M[same]
+    f = max(1, round(max(a.shape[:2]) / 1100)); A, M = (cv2.resize(i, (a.shape[1] // f, a.shape[0] // f), interpolation=cv2.INTER_AREA).astype(np.float32) for i in (a, m)); g = lambda i: cv2.dilate(np.abs(cv2.Laplacian(cv2.cvtColor(i, cv2.COLOR_RGB2GRAY), cv2.CV_32F)), np.ones((3, 3))); same = (np.abs(A - M).max(-1) < 60) & (g(A) < 10) & (g(M) < 10)
+    pa, pm = (np.abs(i - ground(i)).max(-1) < 10 for i in (A, M)); same &= pa == pm      # paper is compared with paper: where something went, or where legs were drawn on empty paper, the two have nothing to say to each other
+    x, y = A[same], M[same]
     if len(x) < 2000: return a, None
     r = np.random.default_rng(1).permutation(len(x))[:60000]; x, y = x[r], y[r]; B = lambda v: np.c_[v / 255, (v / 255) ** 2, np.ones(len(v))]; k = np.ones(len(x)); off = lambda v: float(np.median(np.abs(v - y).max(-1)))
     for _ in range(6): W = np.sqrt(k)[:, None]; X = B(x) * W; C = np.linalg.solve(X.T @ X + 1e-5 * len(x) * np.diag([1, 1, 1, 1, 1, 1, 0]), X.T @ ((y - x) * W)); k = 1 / (1 + (np.abs(x + B(x) @ C - y).max(-1) / 8) ** 2)
     z = x + B(x) @ C; was, now = off(x), off(z)
     if now > .9 * was: return a, [round(was, 1), round(was, 1)]
-    _, lab, cen = cv2.kmeans(z.astype(np.float32), 28, None, (3, 30, .5), 2, cv2.KMEANS_PP_CENTERS); lab = lab.ravel(); d = np.array([np.median((y - z)[lab == i], 0) if (lab == i).sum() > 60 else np.zeros(3) for i in range(len(cen))]).clip(-14, 14)
+    _, lab, cen = cv2.kmeans(z.astype(np.float32), 28, None, (3, 30, .5), 2, cv2.KMEANS_PP_CENTERS); lab = lab.ravel(); d = np.array([np.median((y - z)[lab == i], 0) if (lab == i).sum() > 60 else np.zeros(3) for i in range(len(cen))]); far = np.array([np.abs(np.median((z - x)[lab == i], 0)) if (lab == i).any() else np.zeros(3) for i in range(len(cen))]); d = np.clip(d, -14 - far, 14 + far)      # (a rare colour, one green streak on a girl in lilac, has no say in the smooth change: it may go all the way back)
     s = np.arange(0, 256, 8); L = np.stack(np.meshgrid(s, s, s, indexing="ij"), -1).reshape(-1, 3).astype(np.float32); v = L + (B(L) @ C).clip(-60, 60); w = np.exp(-((v[:, None] - cen[None]) ** 2).sum(-1) / 450); T = (v + (w[..., None] * d[None]).sum(1) / (w.sum(1, keepdims=True) + .15)).reshape(32, 32, 32, 3)      # one table for every colour
     i = a.astype(np.float32) / 8; j = np.floor(i).astype(int).clip(0, 30); t = i - j; o = np.zeros_like(i)
     for c in range(8): b = [(c >> n) & 1 for n in range(3)]; o += T[j[..., 0] + b[0], j[..., 1] + b[1], j[..., 2] + b[2]] * np.prod([t[..., n] if b[n] else 1 - t[..., n] for n in range(3)], 0)[..., None]
@@ -189,13 +204,19 @@ def threads(im):
     a = np.asarray(im).copy(); al = (a[..., 3] > 60).astype(np.uint8); r = max(3, round(min(al.shape) / 260)); k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)); core = cv2.dilate(cv2.morphologyEx(al, cv2.MORPH_OPEN, k), k); lab, _ = nd.label((al > 0) & (core == 0)); n = np.bincount(lab.ravel()); a[np.isin(lab, np.flatnonzero(n > 8 * r * r)) & (lab > 0)] = 0; return Image.fromarray(a, "RGBA")
 
 
-def seen(im, ref, bare=None):
-    """for a part on which nothing lies: all of it shows in the picture it came from. What does not (the inside of the hair, drawn where the face was) is no part of it. bare: the same picture without the part; where the two are the same (lashes, the line of the jaw) it is not there either"""
+def seen(im, ref, bare=None, blank=None):
+    """for a part on which nothing lies: all of it shows in the picture it came from. What does not (the inside of the hair, drawn where the face was) is no part of it. bare: the same picture without the part; where the two are the same (lashes, the line of the jaw) it is not there either. blank: the bare one without eyes and brows; where a brow or a lash is drawn over the hair, the hair goes on under it"""
     a = np.asarray(im).copy(); H, W = a.shape[:2]; f = max(1, round(max(H, W) / 1560)); S = lambda i: cv2.GaussianBlur(cv2.resize(i, (W // f, H // f), interpolation=cv2.INTER_AREA), (0, 0), .8).astype(np.int16); al = cv2.resize(a[..., 3], (W // f, H // f), interpolation=cv2.INTER_AREA) > 128; A, M = S(a[..., :3]), S(np.asarray(ref.convert("RGB").resize((W, H)) if ref.size != (W, H) else ref.convert("RGB"))); k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
     def off(x, y): return np.min([np.abs(x - np.roll(y, (dy, dx), (0, 1))).max(-1) for dy in (-2, -1, 0, 1, 2) for dx in (-2, -1, 0, 1, 2)], 0)
     same = al & (off(A, M) < 30)
     if bare is not None: B = S(np.asarray(bare.convert("RGB"))); over = cv2.morphologyEx((off(M, B) > 22).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)); same &= cv2.morphologyEx(over, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))) > 0      # (wide enough for a lash that a lock crosses)
     same = nd.uniform_filter(same.astype(np.float32), 5) > .5; same = cv2.morphologyEx(same.astype(np.uint8), cv2.MORPH_CLOSE, k) > 0; gone = al & ~same; lab, _ = nd.label(gone); n = np.bincount(lab.ravel()); gone = np.isin(lab, np.flatnonzero(n > 4e-4 * al.size)) & (lab > 0)      # small differences are drawing, not inside
+    if bare is not None and blank is not None and gone.any():
+        over = cv2.dilate((off(B, S(np.asarray(blank.convert("RGB")))) > 22).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0; kept = al & ~gone; lab, n = nd.label(gone)
+        for i, b in enumerate(nd.find_objects(lab), 1):
+            b = tuple(slice(max(q.start - 2, 0), q.stop + 2) for q in b); z = lab[b] == i; ring = nd.binary_dilation(z, iterations=2) & ~z
+            if over[b][z].mean() > .5 and kept[b][ring].mean() > .4: gone[b] &= ~z
+    paper = ground(M); lit = A.mean(-1) / max(paper.mean(), 1); gap = al & (cv2.erode(((np.abs(M - paper).max(-1) < 9) | (off(M, B) <= 22 if bare is not None else False)).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & (np.abs(A - lit[..., None] * paper).max(-1) < 9) & (lit < 1.04) & (lit > .7); lab, _ = nd.label(gap); gone |= np.isin(lab, np.flatnonzero(np.bincount(lab.ravel()) > 25)) & (lab > 0)      # the backdrop in a loop of hair, where this picture has shaded it
     if not gone.any(): return im
     rest = al & ~gone; lab, _ = nd.label(rest); n = np.bincount(lab.ravel()); n[0] = 0; gone |= np.isin(lab, np.flatnonzero(n < 1.2e-4 * al.size)) & (lab > 0); z = np.clip((cv2.resize(cv2.GaussianBlur(gone.astype(np.float32), (0, 0), .9), (W, H), interpolation=cv2.INTER_CUBIC) - .5) * 5 + .5, 0, 1); a[..., 3] = (a[..., 3] * (1 - z)).astype(np.uint8); a[a[..., 3] == 0] = 0; return Image.fromarray(a, "RGBA")
 
@@ -208,7 +229,48 @@ def lowlid(im, white):
     for s in (np.s_[:, :mid], np.s_[:, mid:]):
         ys = np.flatnonzero(w[s].any(1))
         if len(ys): t, h = ys[0], max(ys[-1] - ys[0], 1); k[s] = (np.clip(((y - t) / h - .36) / .14, 0, 1) * (y < t + 1.85 * h))[:, None]
-    ink = a[..., 3] > 60; dark = np.percentile(l[ink], 30) if ink.any() else 0; lab, n = nd.label(ink); m = nd.median(l, lab, range(1, n + 1)) if n else []; pale = np.isin(lab, [i + 1 for i, v in enumerate(m) if v > dark + 70]) ; a[..., 3] = (a[..., 3] * k * ~nd.binary_dilation(pale, iterations=2)).astype(np.uint8); a[a[..., 3] == 0] = 0; return Image.fromarray(a, "RGBA")
+    ink = a[..., 3] > 60; dark = np.percentile(l[ink], 30) if ink.any() else 0; lab, n = nd.label(ink); m = nd.median(l, lab, range(1, n + 1)) if n else []; pale = np.isin(lab, [i + 1 for i, v in enumerate(m) if v > dark + 70]) ; a[..., 3] = (a[..., 3] * k * ~nd.binary_dilation(pale, iterations=2)).astype(np.uint8);
+    for s in (np.s_[:, :mid], np.s_[:, mid:]):                                             # the inner end of the upper lash, hanging by itself: it never comes down to the lower lid
+        ys = np.flatnonzero(w[s].any(1)); lab, n = nd.label(a[s][..., 3] > 40)
+        for i, b in enumerate(nd.find_objects(lab) if len(ys) else [], 1):
+            if b[0].stop < ys[0] + .82 * (ys[-1] - ys[0]): a[s][b][lab[b] == i] = 0
+    a[a[..., 3] == 0] = 0; return Image.fromarray(a, "RGBA")
+
+
+def gaze(im, face, bare):
+    """both irises laid back where she looks from: a model that draws the covered part of an iris likes to put it in the middle of the eye. face: the enlarged face; bare: the same one without irises, so what differs between the two is what was seen of each -> (picture, [[dx, dy, size] of each])"""
+    a = np.asarray(im); H, W = a.shape[:2]; f = max(1, round(W / 512)); S = lambda i: cv2.resize(i, (W // f, H // f), interpolation=cv2.INTER_AREA).astype(np.float32); F, B = (S(np.asarray(i.convert("RGB").resize((W, H)))) for i in (face, bare)); out = np.zeros_like(a); moved = []
+    see = cv2.morphologyEx((np.abs(F - B).max(-1) > 40).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)); lab, n = nd.label(cv2.morphologyEx(see, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))); size = np.bincount(lab.ravel(), minlength=n + 1); size[0] = 0; L, k = nd.label(a[..., 3] > 100); big = np.bincount(L.ravel(), minlength=k + 1); big[0] = 0
+    if n < 2 or k < 2: return im, None
+    V = sorted(np.argsort(size)[-2:], key=lambda i: nd.center_of_mass(lab == i)[1]); P = sorted(np.argsort(big)[-2:], key=lambda i: nd.center_of_mass(L == i)[1])
+    for v, q in zip(V, P):
+        m = lab == v; ink = B.mean(-1) < 70; y, x = np.nonzero(m); r = 16; y0, y1, x0, x1 = max(y.min() - r, 0), y.max() + r, max(x.min() - r, 0), x.max() + r; one = np.where((nd.binary_dilation(L == q, iterations=4))[..., None], a, 0); low = S(one); cy, cx = nd.center_of_mass(low[..., 3]); t = m[y0:y1, x0:x1]; free = ~ink[y0:y1, x0:x1]; T = F[y0:y1, x0:x1]; best = (1e9, 0, 0, 1)
+        for z in (.52, .56, .6, .64, .68, .72, .76, .8, .84, .88, .92, .96, 1, 1.04):
+            for dy in range(-16, 17):
+                for dx in range(-14, 15):
+                    w = cv2.warpAffine(low, np.float32([[z, 0, cx + dx - z * cx - x0], [0, z, cy + dy - z * cy - y0]]), (x1 - x0, y1 - y0)); on = w[..., 3] > 128; c = float(((on ^ t) & free).sum() + 1.5 * (np.abs(w[..., :3] - T).max(-1) / 255 * (on & t)).sum()) + .02 * (abs(dx) + abs(dy))
+                    if c < best[0]: best = (c, dx, dy, z)
+        _, dx, dy, z = best; pre = one.astype(np.float32); pre[..., :3] *= pre[..., 3:] / 255; X, Y = cx * f, cy * f; w = cv2.warpAffine(pre, np.float32([[z, 0, X + dx * f - z * X], [0, z, Y + dy * f - z * Y]]), (W, H), flags=cv2.INTER_AREA if z < 1 else cv2.INTER_LINEAR); al = w[..., 3:]; w = np.dstack([np.where(al > 1, w[..., :3] * 255 / np.maximum(al, 1), 0), al]).clip(0, 255).astype(np.uint8); out = np.where(w[..., 3:] > out[..., 3:], w, out); moved.append([dx * f, dy * f, z])
+    return Image.fromarray(out, "RGBA"), moved
+
+
+def jaw(im, bald):
+    """the line of the jaw as it was: lifting the head off its neck draws it a little anew, but the picture before has it, closed. The face is filled up to its ink, the line is taken with it, and below the ears that is the head. -> (picture, share of the rows that changed or None where the face is not closed there)"""
+    a = np.asarray(im).copy(); b = np.asarray(bald.convert("RGB").resize(im.size) if bald.size != im.size else bald.convert("RGB")); al = a[..., 3] > 128; ys, xs = np.nonzero(al); y0, y1, x0, x1 = ys.min(), ys.max(), xs.min(), xs.max(); cx = (x0 + x1) // 2; g = cv2.cvtColor(b, cv2.COLOR_RGB2GRAY); skin = np.median(b[y0 + (y1 - y0) // 4:y0 + (y1 - y0) // 2, cx - 60:cx + 60].reshape(-1, 3), 0)
+    ink = g < .55 * float(skin @ [.299, .587, .114]); lab, _ = nd.label(~ink); i = lab[y0 + (y1 - y0) // 3, cx]; face = nd.binary_fill_holes(lab == i) if i else np.zeros_like(al)
+    if not .55 * al.sum() < face.sum() < 1.08 * al.sum(): return im, None                  # it runs out somewhere, or is cut in two
+    rim = nd.binary_dilation(face) & ~face; low = rim.copy(); low[:y0 + int(.75 * (y1 - y0))] = False; wide = 2 * nd.maximum_filter(nd.distance_transform_edt(ink), 25)[low]
+    if not len(wide): return im, None
+    t = float(np.percentile(wide, 35)); far = nd.distance_transform_edt(~face); n = face.sum(1); r = np.arange(y0 + int(.5 * (y1 - y0)), y0 + int(.9 * (y1 - y0))); q = max(6, (y1 - y0) // 120); drop = np.maximum(n[r - q] - n[r + q], 0) / np.maximum(n[r], 1); e = r[int(drop.argmax())] if drop.max() > .05 else y0 + int(.6 * (y1 - y0)); top = int(e + q + t)      # (below the lobes of the ears the face grows narrower all at once)
+    line = np.clip(t + .5 - far, 0, 1); dark = np.median(b[ink & (far > 2) & (far < .7 * t) & (np.arange(a.shape[0])[:, None] > top)], 0); col = np.where(face[..., None], b, dark); k = np.clip((np.arange(a.shape[0]) - top) / 14, 0, 1)[:, None]; new = np.where(face, 1, line) * 255      # the line gets one width: where the ink of the neck runs into it, it has none of its own
+    a[..., :3] = np.where((k > 0)[..., None] & (new > 0)[..., None], a[..., :3] * (1 - k[..., None]) * (a[..., 3:] > 0) + col * np.where(a[..., 3:] > 0, k[..., None], 1), a[..., :3]).round().astype(np.uint8); a[..., 3] = (new * k + a[..., 3] * (1 - k)).round().astype(np.uint8); a[a[..., 3] == 0] = 0; return Image.fromarray(a, "RGBA"), round(float((y1 - top) / (y1 - y0)), 2)
+
+
+def apart(im, others):
+    """a fine thing (the fold of a lid) that came with its neighbours: what the other parts have already goes, and so do the crumbs"""
+    a = np.asarray(im).copy(); z = np.zeros(a.shape[:2], bool); q = max(1, round(a.shape[1] / 1024))
+    for o in others: z |= np.asarray(o.resize(im.size) if o.size != im.size else o)[..., 3] > 60
+    a[cv2.dilate(z.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (8 * q + 1, 8 * q + 1))) > 0] = 0; a[(a[..., 3] > 0) & (a[..., :3].mean(-1) > 150)] = 0; lab, _ = nd.label(a[..., 3] > 40, np.ones((3, 3))); n = np.bincount(lab.ravel()); n[0] = 0; a[~np.isin(lab, np.flatnonzero(n > max(90 * q * q, .12 * n.max())))] = 0; return Image.fromarray(a, "RGBA")
 
 
 def noink(im):
@@ -256,7 +318,7 @@ def lines(a, al, m):
 def onto(im, ref):
     """the answer laid back on the picture it came from, as far as both show the same: a slip of the whole, then a shift and a scale through kirie's own drift, then the colours. -> (picture, what was found). off: what is left, in pixels; large where the drawing was bent or drawn anew. misfit: the same over all its lines, 0 to 1, for pictures too dark or too plain to measure"""
     from .cels import drift
-    a = np.asarray(im.convert("RGB")); m = np.asarray(ref.convert("RGB")); bg = np.median(a[:4].reshape(-1, 3), 0); al = np.where(np.abs(a.astype(int) - bg).max(-1) > 12, 255, 0).astype(np.uint8); size = (a.shape[1], a.shape[0]); info = {}
+    a = np.asarray(im.convert("RGB")); m = np.asarray(ref.convert("RGB")); bg = ground(a); al = np.where(np.abs(a.astype(int) - bg).max(-1) > 12, 255, 0).astype(np.uint8); size = (a.shape[1], a.shape[0]); info = {}
     if (s := slip(a, al, m)): T = np.float32([[s[0], 0, s[1]], [0, s[0], s[2]]]); a = cv2.warpAffine(a, T, size, flags=cv2.INTER_CUBIC, borderValue=tuple(float(v) for v in bg)); al = cv2.warpAffine(al, T, size); info["slipped"] = [round(v, 3) for v in s]
     d = np.array(drift(np.dstack([a, al]), m, cells=12)).reshape(-1, 5); info["regions"] = len(d)
     if len(d) >= 4:

@@ -7,7 +7,7 @@ def main():
     ap = argparse.ArgumentParser(prog="kirie", description=__doc__); s = ap.add_subparsers(dest="cmd", required=True)
     p = s.add_parser("new", help="a run from one picture: draws the master candidates"); p.add_argument("name"); p.add_argument("ref"); p.add_argument("--takes", type=int, default=2); p.add_argument("--notes", default=""); p.add_argument("--painter")
     p = s.add_parser("master", help="pick master candidate N (or a file of your own)"); p.add_argument("name"); p.add_argument("pick"); p.add_argument("--painter"); p.add_argument("--mend", default="", help="one thing to put right in it, in words")
-    p = s.add_parser("whole", help="finish the figure down to the feet: candidates to look at"); p.add_argument("name"); p.add_argument("--takes", type=int, default=2); p.add_argument("--pick", type=int); p.add_argument("--view", choices=("body", "legs")); p.add_argument("--mend", default=""); p.add_argument("--take", type=int, default=0); p.add_argument("--notes", default=""); p.add_argument("--painter")
+    p = s.add_parser("whole", help="finish the figure down to the feet: candidates to look at"); p.add_argument("name"); p.add_argument("--takes", type=int, default=2); p.add_argument("--pick", type=int); p.add_argument("--view", choices=("body", "legs")); p.add_argument("--mend", default=""); p.add_argument("--window", type=float, nargs=4, metavar=("X0", "Y0", "X1", "Y1"), help="with --mend: only this part of the sheet, in fractions, enlarged"); p.add_argument("--take", type=int, default=0); p.add_argument("--notes", default=""); p.add_argument("--painter")
     p = s.add_parser("paint", help="paint the cels"); p.add_argument("name"); p.add_argument("parts", nargs="*"); p.add_argument("--take", type=int); p.add_argument("--painter"); p.add_argument("--ticket", default="")
     p = s.add_parser("rig", help="measure the face, build the model, export it"); p.add_argument("name")
     p = s.add_parser("check", help="every gate, on the cels and on the exported model"); p.add_argument("name"); p.add_argument("--cels", action="store_true")
@@ -35,7 +35,7 @@ def main():
     elif a.cmd == "whole":
         from . import whole
         c = Cast(a.name)
-        if a.view and a.mend: whole.mend(c, a.view, a.mend, a.painter, a.take)
+        if a.view and a.mend: whole.mend(c, a.view, a.mend, a.painter, a.take, a.window)
         elif a.view: whole.view(c, a.view, a.painter, a.take, a.notes)
         elif a.pick is None: whole.draw(c, a.takes, a.notes, a.painter)
         else:

@@ -44,6 +44,15 @@ def _answers(comfy, url):
     except RuntimeError: return False
 
 
+def awake(servers):
+    """the machines that answer now; the others are named and left out. With none, all of them: the first picture says what is wrong"""
+    from . import comfy
+    M = [m if isinstance(m, dict) else dict(url=m) for m in servers]; ok = [m for m in M if _answers(comfy, m["url"])]
+    for m in M:
+        if m not in ok and ok: print(f"  {m['url']} does not answer: going on without it", flush=True)
+    return ok or M
+
+
 def usable(spec):
     """can this painter be called from here? No picture is bought to find out"""
     k = spec.get("kind")
@@ -251,9 +260,9 @@ class Painter:
         """one whole picture: a sheet drawn again, the figure drawn on, a master made sharp. The parts go another way (peel.py)"""
         from PIL import Image
         from . import comfy
-        s = self.spec; M = [m if isinstance(m, dict) else dict(url=m) for m in s["servers"]]
+        s = self.spec; M = awake(s["servers"])
         if self.role == "master" and (m := self.draws()): comfy.first(m["url"], " ".join(prompt.split()), refs[0], take + 1, {**s.get("files", {}).get("anima", {}), **m.get("files", {}).get("anima", {})}).save(out); return
-        by = "qwen21" if transparent else "klein3"; m = next((m for m in M if by in m.get("models", [by])), M[0]); im = comfy.paint(m["url"], by, " ".join(prompt.split()), refs, min(s.get("mp", 1.77), m.get("mp", 99)), take, {**s.get("files", {}).get(by, {}), **m.get("files", {}).get(by, {})}, alpha="own" if transparent else None)
+        by = "qwen21" if transparent else "klein3"; m = next((m for m in M if by in m.get("models", [by])), M[0]); im = comfy.paint(m["url"], by, " ".join(prompt.split()), refs, min(s.get("mp", 1.77), m.get("mp", 99), 1.05 if size == "1k" else 99), take, {**s.get("files", {}).get(by, {}), **m.get("files", {}).get(by, {})}, alpha="own" if transparent else None)
         if not transparent and len(refs) == 1:
             o, i = comfy.onto(im, Image.open(refs[0])); im = o if i.get("off", 99) < 6 else im
         im.save(out)

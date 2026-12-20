@@ -13,7 +13,7 @@ import json, shutil, tomllib
 from concurrent.futures import ThreadPoolExecutor
 import cv2
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 from scipy import ndimage as nd
 from .cast import ROOT, Cast
 from .painter import Painter
@@ -111,10 +111,17 @@ def view(cast, sheet, painter=None, take=0, notes=""):
     im.save(c.master); (c.run / "sheet.json").write_text(json.dumps(s)); print(f"  {sheet}: {c.master}", flush=True); return c
 
 
-def mend(cast, sheet, what, painter=None, take=0):
-    """one thing put right in a sheet's picture, said with its place; everything else stays"""
+def mend(cast, sheet, what, painter=None, take=0, window=None):
+    """one thing put right in a sheet's picture, said with its place; everything else stays. window: [x0, y0, x1, y1], fractions: only that part is sent, enlarged, and only what changed in it is taken (a hand is too small for a model that sees the whole sheet). x0 > x1: it is sent mirrored, so the same words and the same take give the other hand"""
     c = Cast(cast.run, sheet); s = json.loads((c.run / "sheet.json").read_text()); from .cels import VIEWS as V
-    keep = c.run / "master.before.png"; keep.write_bytes(c.master.read_bytes()); p = Painter(painter, cast.run).paint(V["repair"]["text"].format(what=what).strip(), [keep], size="4k", aspect=s["aspect"], take=take, label=f"sheet_{sheet}"); Image.open(p).convert("RGB").resize(s["size"], Image.LANCZOS).save(c.master); print(f"  {sheet}: mended", flush=True)
+    keep = c.run / "master.before.png"; keep.write_bytes(c.master.read_bytes()); P = Painter(painter, cast.run); src = keep
+    if window: im = Image.open(keep).convert("RGB"); flip = window[0] > window[2]; x0, x1 = sorted((window[0], window[2])); b = [round(v * im.size[i % 2]) for i, v in enumerate((x0, window[1], x1, window[3]))]; src = c.run / "window.png"; o = im.crop(b); (ImageOps.mirror(o) if flip else o).save(src)
+    n = Image.open(P.paint(V["repair"]["text"].format(what=what).strip() if not window or P.spec["kind"] != "comfy" else what, [src], size="1k" if window else "4k", aspect="3:4" if window else s["aspect"], take=take, label=f"sheet_{sheet}" + "_window" * bool(window))).convert("RGB")
+    if window:
+        from .master import changed
+        o = Image.open(src); n = n.resize(o.size, Image.LANCZOS); z, part = changed(o, n); d = np.abs(np.asarray(o).astype(int) - np.asarray(n)).max(-1) > 16; d = nd.binary_dilation(nd.binary_opening(d, iterations=2), iterations=10); z = Image.fromarray(np.maximum(np.asarray(z), (cv2.GaussianBlur(d.astype(np.float32), (0, 0), 2.5) * 255).astype(np.uint8))); w = Image.composite(n, o, z); im.paste(ImageOps.mirror(w) if flip else w, b[:2]); n = im; print(f"  {part:.0%} of the window is new")
+    if P.spec["kind"] == "comfy": from . import comfy; n = comfy.flat(n)                    # (the new piece brought a backdrop of its own tone)
+    n.resize(s["size"], Image.LANCZOS).save(c.master); print(f"  {sheet}: mended; what it was is {keep.name}", flush=True)
 
 
 def parts(cast):

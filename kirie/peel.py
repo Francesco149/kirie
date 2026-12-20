@@ -8,6 +8,7 @@ from PIL import Image
 from scipy import ndimage as nd
 from . import comfy
 from .cast import FEATURES, ROOT, Cast
+from .painter import awake
 
 STEPS = tomllib.loads((ROOT / "prompts/peel.toml").read_text())
 NEAR, TRIES = 3.0, 3                                                                       # pixels a step may lie off its parent, and how many pictures it gets
@@ -24,7 +25,7 @@ def groups(cast):
     """the parts that are not in every character: hair that hangs behind, things worn on head or hair, things on the body, and more parts of a sheet"""
     std = {"hair_back", "body", "head", "hair_front", "arm_r", "arm_l", "legs", *FEATURES} if cast.sheet != "legs" else {"legs"}; G = dict(behind=[], worn=[], things=[], extras=[])
     for k, p in cast.parts.items():
-        if k in std or p.get("derived"): continue
+        if k in std or p.get("derived") or p.get("peel") == "own": continue              # "own": it has a step of its own, and the requests for the others do not speak of it
         g = p.get("peel") or ("extras" if cast.sheet else "behind" if k == "hair_long" or p.get("from") in ("nobody", "behind") and HAIR.search(k + " " + short(p)) else "things" if p.get("on") == "body" else "worn"); G[g].append(k)
     return G
 
@@ -43,6 +44,7 @@ def plan(cast):
             q = dict(s); p = parts[k or (s.get("cel") if s.get("cel") in parts else "head" if "head" in parts else next(iter(parts)))]
             if k: q.update(cel=k, **{x: p[x] for x in ("window",) if p.get(x)}); q.update(of="tile", window=None) if p.get("tile") else q.update(by="qwen21", alpha="own", mp=1.05) if p.get("window") else None; q.update(mine.get(k, {}))
             q["say"] = " ".join(q.get("say", "").format(**W, part=p["part"], hidden=p["hidden"], without=p["without"]).split()); q.setdefault("by", "klein3"); out[k or name] = q
+            if name in mine and name not in STEPS and name in parts and not q.get("cels"): q.setdefault("cel", name)      # a step of your own that is called like a part makes that part
     for s in out.values():
         while s["of"] in gone: s["of"] = gone[s["of"]]
     return out
@@ -60,9 +62,10 @@ def paint(cast, keys, takes, P):
     src = dict(master=cast.master, tile=cast.run / "tile_face.png"); want = {makes[k] for k in keys}; again = {makes[k]: takes.get(k, 0) for k in keys}
     for k, n in list(again.items()):                                                       # a step that only this part stands on is painted again with it
         if n and S[k]["of"] in S and sum(q["of"] == S[k]["of"] for q in S.values()) == 1: again[S[k]["of"]] = n
-    if any(S[k].get("top") for k in want): want.add("hairless")
+    if any(S[k].get("top") for k in want): want |= {"hairless", "bald"} & set(S)
+    if "iris" in keys and "eyes_bare" in S: want |= {"eyes_bare"}
     while (more := {S[k]["of"] for k in want if S[k]["of"] not in src} - want): want |= more
-    root = lambda k: S[k]["of"] if S[k]["of"] in src else root(S[k]["of"]); M = [m if isinstance(m, dict) else dict(url=m) for m in P.spec.get("servers", ["http://127.0.0.1:8188"])]; done, busy, errs, lock = {}, set(), [], threading.Lock(); files = P.spec.get("files", {}); other = dict(klein3="qwen21", qwen21="klein3", qwen2511="klein3"); two = ("klein3", "qwen21"); third = any("qwen2511" in m.get("models", ()) for m in M)
+    root = lambda k: S[k]["of"] if S[k]["of"] in src else root(S[k]["of"]); M = awake(P.spec.get("servers", ["http://127.0.0.1:8188"])); done, busy, errs, lock = {}, set(), [], threading.Lock(); files = P.spec.get("files", {}); other = dict(klein3="qwen21", qwen21="klein3", qwen2511="klein3"); two = ("klein3", "qwen21"); third = any("qwen2511" in m.get("models", ()) for m in M)
     for s in S.values():
         if s.get("exact") and third: s["by"] = "qwen2511"
 
@@ -107,17 +110,24 @@ def paint(cast, keys, takes, P):
     if want - set(done): raise SystemExit(f"peel: nobody could paint {', '.join(sorted(want - set(done)))}: is there a server for both models? ([painter.{P.name}] servers)")
     def way(k): j = pathlib.Path(done[k]).with_suffix(".json") if not S[k].get("same") else None; o = (json.loads(j.read_text()).get("off", 0) if j and j.exists() else 0) or 0; return o + (way(S[k]["of"]) if S[k]["of"] not in src else 0)      # what all steps down to this one were off, together
     out = {}
-    for c in sorted(keys, key=lambda c: c == "lash_low"):                                  # (the lower lash is measured by the white)
+    for c in sorted(keys, key=lambda c: c in ("lash_low", "crease")):                                  # (the lower lash is measured by the white)
         s = S[makes[c]]; f = pathlib.Path(done[makes[c]]); im = Image.open(f)
         if im.mode != "RGBA": im = comfy.key(comfy.unshade(im))
         if s.get("within"):                                                                # only this part of the answer counts: a braid that was given more of a beginning than anybody will see
-            a = np.asarray(im).copy(); x0, y0, x1, y1 = (round(v * a.shape[1 - i % 2]) for i, v in enumerate(s["within"])); z = np.zeros(a.shape[:2], bool); z[y0:y1, x0:x1] = True; a[~z] = 0; im = Image.fromarray(a, "RGBA")
+            a = np.asarray(im).copy(); z = np.zeros(a.shape[:2], bool)
+            for r in s["within"] if isinstance(s["within"][0], list) else [s["within"]]: x0, y0, x1, y1 = (round(v * a.shape[1 - i % 2]) for i, v in enumerate(r)); z[y0:y1, x0:x1] = True
+            a[~z] = 0; im = Image.fromarray(a, "RGBA")
         if s.get("top"):                                                                   # the hair in front: what the picture before did not show of it, or shows without any hair as well, is not it
             up = makes[c]
             while S[up].get("same") or S[up]["of"] in ("hair", "hair_bare"): up = S[up]["of"]
-            before = src.get(S[up]["of"]) or done[S[up]["of"]]; im = comfy.seen(im, Image.open(before), Image.open(done["hairless"]))
+            before = src.get(S[up]["of"]) or done[S[up]["of"]]; im = comfy.seen(im, Image.open(before), Image.open(done["hairless"]), Image.open(done["bald"]) if "bald" in done else None)
         if cast.parts[c].get("solid"): im = comfy.threads(im)
+        if c == "head" and S[makes[c]]["of"] == "bald" and "bald" in done: im, _ = comfy.jaw(im, Image.open(done["bald"]))
         if c == "eye_white": im = comfy.noink(im)
+        if c == "crease" and s.get("alpha") == "own": im = comfy.apart(im, [Image.open(f_).convert("RGBA") for k_ in ("lash_up", "eye_white", "iris", "brow") if (f_ := out.get(k_) or cast.cels / f"{k_}.png").exists()])
+        if c == "iris" and "eyes_bare" in done and S[makes[c]]["of"] in done:                # (where she looks: the model puts an iris in the middle of the eye)
+            im, i = comfy.gaze(im, Image.open(done["face"]), Image.open(done["eyes_bare"])); im = comfy.tint(im, Image.open(done["face"])) if i else im
+            if i: print(f"  iris: laid back by {', '.join(f'{x:+d} {y:+d} px, size {z}' for x, y, z in i)}", flush=True)
         if c == "lash_low" and (w := out.get("eye_white") or cast.cels / "eye_white.png").exists(): im = comfy.lowlid(im, Image.open(w))
         if c in s.get("cels", {}): im = half(im, s["cels"][c])
         o = P.cache / f"{c}-{f.stem.rsplit('-', 1)[-1]}.png"; im.save(o); o.with_suffix(".json").write_text(json.dumps(dict(off=round(way(makes[c]), 2)))); t = f.with_suffix(".txt"); o.with_suffix(".txt").write_text(t.read_text() if t.exists() else s["say"]); out[c] = o

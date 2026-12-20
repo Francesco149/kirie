@@ -73,7 +73,13 @@ def mend(cast, f, what, painter=None):
 def sharpen(cast, f, painter=None):
     """A model that keeps an artist's hand best may draw small. Its picture is then drawn again, stroke for stroke, by the painter that keeps lines in place, at the size the cels are painted in."""
     im = Image.open(f).convert("RGB")
-    if im.width >= 3300: shutil.copy(f, cast.master); return
+    if im.width >= 3300:
+        shutil.copy(f, cast.master)
+        if Painter(painter, cast.run).spec["kind"] == "comfy":                             # small models need a backdrop that is far from her colours
+            from . import comfy
+            o, c = comfy.paper(im)
+            if c: o.save(cast.master); print(f"  the backdrop was too near her colours: it is {c} now")
+        return
     w = 3504; h = round(im.height * w / im.width); soft = cast.run / "master_soft.png"; im.resize((w, h), Image.LANCZOS).save(soft); p = Painter(painter, cast.run).paint(SHARP.strip(), [soft], size="4k", aspect="3:4", label="master_sharp"); o = Image.open(p).convert("RGB"); (o if o.size == (w, h) else o.resize((w, h), Image.LANCZOS)).save(cast.master)
     from .cels import drift
     a, m = np.asarray(Image.open(soft)), np.asarray(Image.open(cast.master)); bg = np.median(a[:40].reshape(-1, 3), 0); d = np.array(drift(np.dstack([a, np.where(np.abs(a.astype(int) - bg).max(-1) > 10, 255, 0).astype(np.uint8)]), m)); print(f"  drawn again at {w} x {h}: lines off by {np.percentile(np.hypot(d[:, 2], d[:, 3]), 80):.1f} px" if len(d) else "  drawn again")
