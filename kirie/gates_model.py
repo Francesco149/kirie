@@ -59,12 +59,13 @@ def track(S, k, part, pts):
     return np.array(out)
 
 
-def check_model(cast, f, R, C=None, width=640):
+def check_model(cast, f, R, C=None, far=None, width=640):
+    """far: the Cels of a whole figure's sheets, {sheet: Cels}, where they are at hand"""
     m3 = next((cast.run / "model/export").glob("*.model3.json")); info = json.loads((cast.run / "model/parts.json").read_text()); parts = info["cels"]; S = Shot(m3, [{}]); params = [p["id"] for p in S.j["params"]]; PS = poses(params); S = Shot(m3, PS); C = C or Cels(cast); W, H = S.W, S.H; inner = next((i for i in S.ids if parts.get(i) == "hair_back"), None) if "hair_long" in cast.parts else None
     _motion(cast, S, PS, C, parts, R, width, inner)
     if info.get("sheets"):                                                                 # the rest of a whole figure, sheet by sheet, in poses of its own
         Q = body_poses(params); F = Shot(m3, Q)
-        for c in cast.sheets(): s = json.loads((c.run / "sheet.json").read_text()); _motion(c, Window(F, s["at"], s["px"], s["size"], info["sheets"]), Q, Cels(c), {i: q for i, (sh, q) in info["sheets"].items() if sh == c.sheet}, R, width, only=True)
+        for c in cast.sheets(): s = json.loads((c.run / "sheet.json").read_text()); _motion(c, Window(F, s["at"], s["px"], s["size"], info["sheets"]), Q, (far or {}).get(c.sheet) or Cels(c), {i: q for i, (sh, q) in info["sheets"].items() if sh == c.sheet}, R, width, only=True)
         _stand(F, Q, f, R, info["sheets"])
     _rest(cast, S, f, R); _turn(S, PS, f, R, W and width / W); _travel(cast, S, PS, f, R, parts); _through(S, PS, f, R); _gap(cast, S, PS, f, R, parts); _bend(S, PS, f, R, C); _seat(cast, S, PS, f, R, C, parts); _eyes(m3, f, R); _blink(m3, f, R); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
     n = sum(S.j["verts"]); lim = (LIM["verts"], LIM["moc_mb"]) if not info.get("sheets") else (1.4 * LIM["verts"], 2 * LIM["moc_mb"]); R.add("size", "moc3", [n, round(st_, 1)], list(lim), n <= lim[0] and st_ <= lim[1]); return S

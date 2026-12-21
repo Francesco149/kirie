@@ -135,9 +135,18 @@ def marks(M, S, bg):
 
 def solve_order(cast):
     """which extra part lies over which: the order that gives the master back. Needs no opinion, only the cels. -> runs/<name>/order.json"""
+    from . import kept                                                                    # (an order solved from the same cels is taken, as long as it and the pieces it cut are as they were left)
+    old, keep = kept.look(cast.run / ".solved.json", kept.cels(cast, over=False), None, lambda: [cast.run / "order.json", *sorted(cast.cels.glob("*_over.*"))])
+    if old:
+        for k in [k for k in cast.parts if k.endswith("_over") and k not in old["pieces"]]: cast.parts.pop(k)
+        cast.parts.update(old["pieces"]); cast.order = list(old["order"]); return cast.order
+    full = _solve(cast); keep(dict(order=full, pieces={k: v for k, v in cast.parts.items() if k.endswith("_over")})); return full
+
+
+def _solve(cast):
     if getattr(cast, "said", False): full = interleave(cast, [k for k in cast.order if not k.endswith("_over")]); (cast.run / "order.json").write_text(json.dumps(full)); cast.order = full; return full
     C = Cels(cast, 6); base = [k for k in cast.order if k in C.a]; free = [k for k in base if (k not in STANDARD or cast.sheet) and not cast.parts[k].get("new")]
-    if not free: return cast.order
+    if not base: return cast.order
     for k in free:                                                                        # an order from an earlier run may still have it in front
         if cast.parts[k].get("from") in ("nobody", "behind") and "body" in C.order and k in cast.first and cast.first.index(k) < cast.first.index("body") < len(cast.first) and C.order.index(k) > C.order.index("body"): C.order.remove(k); C.order.insert(C.order.index("body"), k)
     D = lambda: np.minimum(np.abs(C.stack() - C.M).max(-1), 90); e0 = e = float(D().mean()); now = D()
