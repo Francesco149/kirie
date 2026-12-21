@@ -4,7 +4,8 @@ The image model paints a part; a language model can **draw** it: it writes the s
 same words give the same drawing. It suits drawings with flat colours and ink lines. What is painted softly (gradients everywhere, brushwork) stays with the image model.
 
 ```sh
-python -m kirie.easel_all NAME --by codex:gpt-6.3-astra:low --by2 claude:opus:medium      # every part of the upper body, front to back, then cels and SVGs
+kirie draw NAME                                                                           # every part of the upper body, front to back, then cels and SVGs
+kirie draw NAME --only bows,bell --by claude:opus:low --by2 claude:opus:medium            # these parts, by these hands
 python -m kirie.easel_run NAME hair_front --by claude:opus:medium --seed draw             # one part, on top of what is in runs/NAME/draw
 python -m kirie.easel NAME --check                                                        # the easel's gates, by hand
 python -m kirie.easel_sheet NAME hair_front out.jpg DIR...                                # several drawings of a part side by side, with their cost
@@ -38,5 +39,8 @@ Kept in `runs/NAME/draw/PART.txt` in master pixels, and as `PART.svg` for any ve
 | colour | 98.5 % | between the lines: a wrong tone, a shadow or a light that is not there |
 | largest wrong patch | 350 square units | one missing shadow in a part that is right otherwise |
 | faulty edge | 60 units | an outline with no ink (also where it is hidden: it comes out when she moves), a line that hangs in the air, an edge that stops where something covers it |
+
+The parts of an eye and the brows are small and solid. They are judged up close, her left one and her right one each in a window of its own: the places where two colours meet lie on the drawing's own for at least 88 %, at most
+5.5 % are not in the drawing, the paint is right on 93 %. An iris counts only inside its white: both are judged when the white is there.
 
 `python -m kirie.easel NAME --sabotage PART` breaks a finished part in eight ways and shows which gate notices.

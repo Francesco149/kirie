@@ -3,7 +3,7 @@
 Front to back, in waves: a part is drawn when all that covers it is there. The small parts of the face are one session, every other part has one of its own. A part whose gates
 do not pass is given to the second drawer (--by2) once, on top of what is there. At the end the parts are written as cels (kirie's own gates, `kirie fix` and `kirie rig` go on from there)
 and as SVG."""
-import argparse, json, subprocess, sys, time
+import argparse, json, shutil, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from .cast import ROOT, Cast
 
@@ -22,9 +22,15 @@ def waves(order, parts, only=None):
     return W
 
 
-def main():
-    ap = argparse.ArgumentParser(prog="kirie.easel_all", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("--by", default="codex:gpt-6.3-astra:low"); ap.add_argument("--by2"); ap.add_argument("--dir", default="draw"); ap.add_argument("--only"); ap.add_argument("--minutes", type=float, default=25); ap.add_argument("--no-export", action="store_true")
-    a = ap.parse_args(); c = Cast(a.run); D = c.run / a.dir; D.mkdir(exist_ok=True); t0 = time.time(); total = []; from .easel import Board
+def hands():
+    """the drawers this machine has: first hand, second hand"""
+    if shutil.which("codex"): return "codex:gpt-6.3-astra:low", "codex:gpt-6.3-astra:medium"
+    return "claude:opus:low", "claude:opus:medium"
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="kirie.easel_all", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("--by", help="who draws, as claude:MODEL:EFFORT or codex:MODEL:EFFORT. Without it: Astra low where codex is, else Opus low"); ap.add_argument("--by2", help="who mends what did not pass: the same, medium"); ap.add_argument("--dir", default="draw"); ap.add_argument("--only"); ap.add_argument("--minutes", type=float, default=25); ap.add_argument("--no-export", action="store_true")
+    a = ap.parse_args(argv); a.by = a.by or hands()[0]; a.by2 = a.by2 or hands()[1]; print(f"drawn by {a.by}, mended by {a.by2}", flush=True); c = Cast(a.run); D = c.run / a.dir; D.mkdir(exist_ok=True); t0 = time.time(); total = []; from .easel import Board
     judge = Board(str(c.run), dir=a.dir); ok = lambda s, p: judge.passes(p, {"bare": 0, **s})
     def session(parts, by, mend=False):
         d = f"{a.dir}/_{parts[0]}{'_2' if mend else ''}"; q = [sys.executable, "-m", "kirie.easel_run", str(c.run), ",".join(parts), "--by", by, "--dir", d, "--seed", a.dir, "--minutes", str(a.minutes), *(["--mend"] if mend else [])]; (c.run / d).mkdir(parents=True, exist_ok=True); r = subprocess.run(q, capture_output=True, text=True, cwd=ROOT)

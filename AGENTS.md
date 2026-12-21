@@ -51,6 +51,9 @@ kirie story NAME                        # how she was made: every picture of the
 kirie vts NAME...                       # a zip for VTube Studio: mapping, hotkeys, instructions
 ```
 
+**No picture credits, or the same line everywhere?** `kirie draw NAME` in place of `kirie paint NAME`: a language model draws the upper body's cels as shapes, from the master, on the user's Claude or ChatGPT subscription. For drawings in flat
+colours with ink lines. [docs/DRAW.md](docs/DRAW.md)
+
 Everything is cached by what was asked: running a step again costs nothing unless its prompt or its reference changed. A picture takes about a minute; six are painted at a time. `examples/*/cast.toml` are eight finished character files to learn from.
 
 ## Where you are needed

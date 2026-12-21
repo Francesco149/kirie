@@ -9,6 +9,7 @@ def main():
     p = s.add_parser("master", help="pick master candidate N (or a file of your own)"); p.add_argument("name"); p.add_argument("pick"); p.add_argument("--painter"); p.add_argument("--mend", default="", help="one thing to put right in it, in words")
     p = s.add_parser("whole", help="finish the figure down to the feet: candidates to look at"); p.add_argument("name"); p.add_argument("--takes", type=int, default=2); p.add_argument("--pick", type=int); p.add_argument("--view", choices=("body", "legs")); p.add_argument("--mend", default=""); p.add_argument("--window", type=float, nargs=4, metavar=("X0", "Y0", "X1", "Y1"), help="with --mend: only this part of the sheet, in fractions, enlarged"); p.add_argument("--take", type=int, default=0); p.add_argument("--notes", default=""); p.add_argument("--painter")
     p = s.add_parser("paint", help="paint the cels"); p.add_argument("name"); p.add_argument("parts", nargs="*"); p.add_argument("--take", type=int); p.add_argument("--painter"); p.add_argument("--ticket", default="")
+    p = s.add_parser("draw", help="a language model draws the cels instead, as shapes, and no picture is bought (docs/DRAW.md)", add_help=False)
     p = s.add_parser("rig", help="measure the face, build the model, export it"); p.add_argument("name")
     p = s.add_parser("check", help="every gate, on the cels and on the exported model"); p.add_argument("name"); p.add_argument("--cels", action="store_true")
     p = s.add_parser("fix", help="send every failing cel back to the painter with a ticket, until nothing fails"); p.add_argument("name"); p.add_argument("--rounds", type=int, default=3); p.add_argument("--painter")
@@ -25,7 +26,8 @@ def main():
     p = s.add_parser("psd", help="the cels as a layered Photoshop file"); p.add_argument("name")
     p = s.add_parser("best", help="try every picture of a part that was already painted, keep the best"); p.add_argument("name"); p.add_argument("parts", nargs="+")
     for n in ("paint", "fix", "check", "best"): s.choices[n].add_argument("--sheet", choices=("body", "legs", "back"), help="the parts of one sheet of the whole figure")
-    a = ap.parse_args()
+    a, rest = ap.parse_known_args()
+    if rest and a.cmd != "draw": ap.error(f"unrecognized arguments: {' '.join(rest)}")
     if a.cmd == "new":
         from . import master
         master.draw(Cast(a.name), a.ref, a.takes, a.notes, a.painter)
@@ -46,6 +48,9 @@ def main():
         from . import cels
         c = Cast(a.name, a.sheet); k = a.parts or list(c.parts)
         cels.paint(c, k, tickets={x: a.ticket for x in k} if a.ticket else None, takes={x: a.take for x in k} if a.take is not None else None, painter=a.painter)
+    elif a.cmd == "draw":
+        from . import easel_all
+        easel_all.main(rest)
     elif a.cmd == "fix":
         from . import fix
         fix.run(Cast(a.name, a.sheet), a.rounds, a.painter)
