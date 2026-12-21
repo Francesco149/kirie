@@ -74,7 +74,7 @@ class Cels:
         self.shade = None; self.pm = {}
         if cast.opt("hair_shadow", .5) and "hair_front" in self.a and "head" in self.a:                  # the fringe's shadow on the skin, which the rig adds
             al = self.a["hair_front"][..., 3] / 255.; hd = self.a["head"][..., 3] > 128; w = np.ptp(np.flatnonzero(hd.any(0))) / 2 if hd.any() else 0; self.shade = nd.shift(al, (.050 * w, .010 * w), order=1) * cast.opt("hair_shadow", .5)
-        self.order = [k for k in cast.order if k in self.a and not cast.parts[k].get("new")]; self.guests = self._guests(cast) if cast.sheet else ([], []); self.deep = {k: cast.parts[k].get("behind") == "legs" for k in self.order}
+        self.order = [k for k in cast.order if k in self.a and not cast.parts[k].get("new")]; self.elsewhere = None; self.guests = self._guests(cast) if cast.sheet else ([], []); self.deep = {k: cast.parts[k].get("behind") == "legs" for k in self.order}
         c = chin_shadow(cast); self.chin = None if c is None else premul_resize(c, (self.W, self.H)).astype(np.float32)
 
     def _guests(self, cast):
@@ -84,6 +84,13 @@ class Cels:
         def lay(c, k, box): T = np.array([[q / box[2], 0, (me["at"][0] - box[0]) / box[2]], [0, q / box[2], (me["at"][1] - box[1]) / box[2]]], np.float32); a = premul(rgba(c.cels / f"{k}.png")) if (c.cels / f"{k}.png").exists() else None; return None if a is None else cv2.warpAffine(cv2.GaussianBlur(a, (0, 0), .4 * q / box[2]), T, (self.W, self.H), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
         if cast.sheet == "body" and (cast.run.parent / "legs/sheet.json").exists(): l = Cast(cast.run.parent, "legs"); s = json.loads((l.run / "sheet.json").read_text()); under = [lay(l, k, (*s["at"], s["px"])) for k in l.order]
         if cast.sheet == "body": over = [lay(up, k, (0, 0, 1.0)) for k in up.order if up.parts[k].get("on") == "body" and not up.parts[k].get("tile")]
+        # hands and sleeves that hang into the picture of the legs, a veil behind her shoulders, all of her in front of her tails: where a part of another sheet is what this picture shows, or lies over a place that is empty here (the belly above the shorts, under a sweater), no part of this one is missing
+        z = np.zeros((self.H, self.W), bool); empty = ~np.any([self.a[k][..., 3] > 60 for k in self.order], 0); near = {"body": [up], "legs": [Cast(cast.run.parent, "body")], "back": [Cast(cast.run.parent, "body"), Cast(cast.run.parent, "legs"), up]}[cast.sheet]
+        for c in near:
+            box = (0, 0, 1.0) if not c.sheet else (lambda s: (*s["at"], s["px"]))(json.loads((c.run / "sheet.json").read_text())) if (c.run / "sheet.json").exists() else None
+            for k in c.order if box else ():
+                if not c.parts[k].get("tile") and not (cast.sheet == "body" and k in ("body", "head")) and (x := lay(c, k, box)) is not None: z |= (x[..., 3] > 128) & (nd.uniform_filter(np.minimum(np.abs(x[..., :3] - self.M).max(-1), 90), 7) < 34) | (x[..., 3] > 200) & (empty | (cast.sheet == "back"))
+        self.elsewhere = nd.binary_dilation((nd.binary_fill_holes if cast.sheet == "back" else np.asarray)(nd.binary_closing(z, iterations=4)), iterations=4) if z.any() else None
         return [x for x in under if x is not None], [x for x in over if x is not None]
 
     def above(self, k, th=128):
@@ -114,6 +121,16 @@ class Cels:
         """-> edge pixels of a cel, and whether each carries ink: darker within r pixels than the paint further in"""
         a = self.a[k]; al = a[..., 3] > 128; e = al & ~nd.binary_erosion(al); e[[0, -1]] = False; e[:, [0, -1]] = False; e[-3:] = False; g = a[..., :3].astype(np.float32) @ [.3, .59, .11]; big = np.where(al, g, 255.); lo = nd.minimum_filter(big, 2 * r + 1); w = al.astype(np.float32); n = 12 * r + 1; mean = nd.uniform_filter(g * w, n) / np.maximum(nd.uniform_filter(w, n), 1e-4)
         return e, (lo < mean - np.maximum(np.minimum(14, .42 * mean), .16 * mean)) | (lo < 22)      # on nearly black hair ink is only a little darker, and black paint is its own ink
+
+
+def _ink(i):
+    """lightness of a picture, and how much darker each place is than what lies round it: a line"""
+    l = (i @ np.float32([.3, .59, .11])).astype(np.float32); return l, cv2.morphologyEx(l, cv2.MORPH_BLACKHAT, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11)))
+
+
+def marks(M, S, bg):
+    """where two pictures of one thing are drawn differently, not just toned differently -> (ink that the other has nowhere near, paint against bare background)"""
+    a, b = _ink(M.astype(np.float32)), _ink(S.astype(np.float32)); un = lambda p, q: (p[1] > 45) & (nd.maximum_filter(q[1], 5) < .45 * p[1]) | (p[0] < 50) & (nd.minimum_filter(q[0], 5) > p[0] + 60); sky = [np.abs(i.astype(np.float32) - bg).max(-1) < 12 for i in (M, S)]; return un(a, b) | un(b, a), sky[0] ^ sky[1]
 
 
 def solve_order(cast):
@@ -287,16 +304,22 @@ def check_cels(cast, R, f=None, only=None):
     if C.guests[0]:                                                                       # a neighbour painted elsewhere may lie a few pixels off and have its own folds: only the parts of this sheet are judged
         own_ = np.max([C.a[k][..., 3] for k in C.order], 0) > 60; g = (np.max([x[..., 3] for x in C.guests[0]], 0) > 60) & ~own_; z &= ~(nd.binary_dilation(g, iterations=2) & (nd.minimum_filter(np.abs(C.stack() - C.M).max(-1), 9) < 70))
     if C.guests[1]: z &= ~nd.binary_dilation(np.max([x[..., 3] for x in C.guests[1]], 0) > 30, iterations=2)
+    if C.elsewhere is not None: z &= ~C.elsewhere
     if f:                                                                                 # the open middle of the face is looked at harder: a nose, a mole, freckles
         h = f["head"]; yy, xx = np.mgrid[:H, :W] * C.f; e0 = max(v["bot"][1] for v in f["eyes"].values()) + .10 * h["R"]; mid = (np.abs(xx - h["cx"]) < .6 * h["R"]) & (yy > e0) & (yy < h["chin"] - .08 * h["R"]) & ~nd.binary_dilation(C.above("head", 8), iterations=int(.09 * h["R"] / C.f)); z |= nd.binary_opening(nd.uniform_filter(D, 3) > 30, iterations=1) & mid
     if m: L = np.array(m["line"]) / C.f; z[int(L[:, 1].min() - max(12, m["strips"]["up"] / C.f)):int(L[:, 1].max() + max(14, m["strips"]["low"] / C.f)), int(L[:, 0].min() - 8):int(L[:, 0].max() + 8)] = False      # the mouth is drawn by the rig
-    lab, n = nd.label(nd.binary_dilation(z, iterations=2)); bl = sorted(((area(a_), o) for a_, o in zip(nd.sum(z, lab, range(1, n + 1)), nd.find_objects(lab))), key=lambda b: -b[0]) if n else []; tot = sum(b[0] for b in bl)
+    lab, n = nd.label(nd.binary_dilation(z, iterations=2)); bl = sorted(((area(a_), o) for a_, o in zip(nd.sum(z, lab, range(1, n + 1)), nd.find_objects(lab))), key=lambda b: -b[0]) if n else []; ink, bare = marks(C.M, C.stack(), C.bg)
     def weight(o):                                                                        # in the middle of the face a speck matters: a nose, a mole, a lash
         if not f: return 1
         h = f["head"]; x, y = (o[1].start + o[1].stop) / 2 * C.f, (o[0].start + o[0].stop) / 2 * C.f; e = min(v["top"] for v in f["eyes"].values()); return 5 if abs(x - h["cx"]) < .62 * h["R"] and e < y < h["chin"] - .06 * h["R"] else 1
-    w = [b for b in bl if b[0] * weight(b[1]) > LIM["restack_blob"]]
+    skin = (C.a["head"][..., 3] > 128) & ~C.above("head") if "head" in C.a else np.zeros((H, W), bool)      # the open face, eyes included: there every mark counts, ink or not
+    def drawn(o):                                                                         # shape: a line, a mark, an edge of the master that is missing, extra or somewhere else. The rest is shade: the same drawing in another tone, which nobody sees who does not hold the master beside it
+        zz = (lab[o] > 0) & z[o]; u = int((ink[o] & nd.binary_dilation(zz)).sum()); return weight(o) > 1 and skin[o][zz].mean() > .5 or u >= 12 and u > .18 * zz.sum() or bare[o][zz].mean() > .35
+    shade = [b for b in bl if not drawn(b[1])]; bl = [b for b in bl if drawn(b[1])]; w = [b for b in bl if b[0] * weight(b[1]) > LIM["restack_blob"]]
     # who is to blame: the cel that lies on top there, or, where ours is empty, the cel next to it whose paint looks like what is missing
-    own, covers = {}, {}
+    own, covers, light = {}, {}, {}
+    for v, o in [b for b in shade if b[0] > LIM["restack_blob"]]:
+        zz = (lab[o] > 0) & z[o]; k = next((k for k in reversed(C.order) if not cast.parts[k].get("derived") and (C.a[k][o][..., 3] > 128)[zz].mean() > .5), "all"); light.setdefault(k, []).append((v, o))
     for v, o in w:
         zz = (lab[o] > 0) & z[o]; best = (0, None)
         for k in reversed(C.order):
@@ -315,16 +338,19 @@ def check_cels(cast, R, f=None, only=None):
         if best[1]: own.setdefault(best[1], []).append((v, o, miss))
     sky = np.abs(C.M.astype(int) - C.bg).max(-1) < 12
     def right(r, o): return np.where(r[o][..., 3] > 128, np.abs(r[o][..., :3].astype(int) - C.M[o]).max(-1) < 40, sky[o])
+    seen = []
     for k in ("body", "hair_back"):                                                        # finish: the painter's cel had it right and our own finishing took it away. No new picture cures that
         if not w or k not in C.a: continue
         raw = premul_resize(rgba(cast.cels / f"{k}.png"), (W, H)); ours = []
         for v, o in w: zz = (lab[o] > 0) & z[o]; ours += [(v, o, True)] if right(raw, o)[zz].mean() > .5 > right(C.a[k], o)[zz].mean() else []      # every difference, also one that nobody was blamed for
         for p_ in list(own): own[p_] = [x for x in own[p_] if not any(x[1] == y[1] for y in ours)]
+        seen += [x[1] for x in ours]
         if ours: R.add("finish", k, round(sum(x[0] for x in ours), 2), LIM["restack_blob"], False, [pct((o[1].start, o[0].start, o[1].stop, o[0].stop), (W, H)) for _, o, _ in ours], note="the painted cel is right here, the code that finishes it (kirie/finish.py) is not. No new picture helps. Compare the two (cels/ and cels/.final/): often it only closed a hidden edge; if it damaged good paint, finish.py wants repair")
     own = {k: v for k, v in own.items() if v}
     for k, bl_ in own.items():
-        bx = [pct((o[1].start, o[0].start, o[1].stop, o[0].stop), (W, H)) for _, o, _ in bl_]; R.add("restack", k, round(sum(v for v, *_ in bl_), 2), LIM["restack_blob"], False, bx[:6], ticket=f"Compare {name(cast, k)} with the master {' and '.join(say(x) for x in bx[:3])}: it is missing or drawn differently there. Trace the master exactly: every strand, edge and detail of {name(cast, k)} that is visible in the master is there, at the same place, in the same colours." + (f" It reaches too far: there the master shows {' and '.join(name(cast, x) for x in sorted(covers[k]))} in plain view, which is another cel. Take away what covers it and close the edge where the master has it." if k in covers else ""))
-    R.add("restack", "all", round(tot, 2), LIM["restack_total"], tot <= LIM["restack_total"], [pct((o[1].start, o[0].start, o[1].stop, o[0].stop), (W, H)) for _, o in (w or bl)[:6]], note="cels against the master, everything together")
+        bx = [pct((o[1].start, o[0].start, o[1].stop, o[0].stop), (W, H)) for _, o, _ in bl_]; R.add("restack", k, round(sum(v * weight(o) for v, o, _ in bl_), 2), LIM["restack_blob"], False, bx[:6], ticket=f"Compare {name(cast, k)} with the master {' and '.join(say(x) for x in bx[:3])}: it is missing or drawn differently there. Trace the master exactly: every strand, edge and detail of {name(cast, k)} that is visible in the master is there, at the same place, in the same colours." + (f" It reaches too far: there the master shows {' and '.join(name(cast, x) for x in sorted(covers[k]))} in plain view, which is another cel. Take away what covers it and close the edge where the master has it." if k in covers else ""))
+    for k, b in light.items(): R.add("shade", k, round(sum(v for v, _ in b), 2), None, True, [pct((o[1].start, o[0].start, o[1].stop, o[0].stop), (W, H)) for _, o in b[:6]], note="drawn as in the master, in another tone")
+    named = [x[1] for v in own.values() for x in v] + seen; rest = [b for b in bl if b[1] not in named]; tot = sum(b[0] for b in rest); R.add("restack", "all", round(tot, 2), LIM["restack_total"], tot <= LIM["restack_total"], [pct((o[1].start, o[0].start, o[1].stop, o[0].stop), (W, H)) for _, o in rest[:6]], note="what is drawn differently and charged to no part, everything together")
     Image.fromarray(np.hstack([C.M, C.stack().clip(0, 255).astype(np.uint8), np.repeat((D * 2).clip(0, 255).astype(np.uint8)[..., None], 3, 2)])).resize((int(W * 3 * 900 / H), 900)).save(cast.run / "restack.jpg", quality=90)
     # pair: both sides of the face are there and of a size
     if f:
@@ -347,4 +373,5 @@ def _box(z): ys, xs = np.nonzero(z); return xs.min(), ys.min(), xs.max() + 1, ys
 def show(R, stage=""):
     for r in R.rows:
         if not r["ok"]: print(f"  FAIL {r['gate']:8} {r['part']:11} {r['value']} (limit {r['limit']}) {'at ' + str(r['where'][:3]) if r['where'] else ''} {r['note']}")
+    if any(r["gate"] == "shade" for r in R.rows): print("  shade    in another tone than the master, drawn the same; nothing to repaint: " + ", ".join(f"{r['part']} {r['value']}" for r in R.rows if r["gate"] == "shade"))
     ok = sum(r["ok"] for r in R.rows); print(f"  {stage}{ok}/{len(R.rows)} gates passed")

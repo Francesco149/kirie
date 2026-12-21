@@ -19,7 +19,8 @@ Limits are in `kirie/gates.json`. Lengths are permille of the canvas width, area
 | `nape` | how far the inner back hair hangs below the chin, in half face widths | a dark wedge over the shoulder in a tilt |
 | `chest` | where `bust` lies: head lengths (crown to chin) below the chin and face widths apart. Every character made so far: 0.66 to 1.03 below, 0.54 to 1.15 apart; limits 0.5 to 1.4 and 0.4 to 1.4 | a chest set on the collar: the collar and the clasp swing when she breathes, hops or dances, and her breasts stay still (0.25, found by the owner's eye on one character) |
 | `pair` | smaller against larger side of eyes, lashes, brows | one eye missing |
-| `restack` | all cels laid on each other against the master. Every difference is charged to the cel that causes it; the open middle of the face is looked at harder | a missing mole, a different nose, a lost strand |
+| `restack` | all cels laid on each other against the master, and there the **shape**: a line, a mark or an outline that is missing, extra or somewhere else. Charged to the cel that causes it; the open middle of the face is looked at harder and counts five times (the printed number has that in it). `all` is what no part was charged for | a missing mole, a different nose, a lost strand |
+| `shade` | the other half of `restack`: the same drawing in another tone, or with its shadow laid otherwise. **A note, never a failure, never a ticket**: nobody sees it who does not hold the master beside it, and a new picture has another tone again | |
 | `finish` | where the painted cel agrees with the master and the finished one no longer does | our own finishing code cutting into good paint. Not a ticket: a bug |
 
 ## On the exported model
@@ -75,4 +76,6 @@ them, but both exposed faults in the code, which were then repaired, so they are
 
 - On nearly black hair an ink line can hardly be told from the paint: `bare` then reports long edges that look perfectly finished.
 - `restack` on a cel painted from a repaired view: the painter may have drawn a hidden curl its own way. Compare the sheets, not the number.
+- `shade` misses one thing: an outline that moved on dark paint over dark paint (a black sleeve before a black skirt) has no ink of its own to be found by.
+- `window` leaves out what has something see-through at its edge (a veil, lace, glasses), and everything below the chin: hair and neck may part there. An open curl whose own gap grows in a tilt reaches 0.56 of the 0.6 allowed.
 - `double` on the hidden root of a ponytail that lies under the front hair: harmless as long as no head position shows it.
