@@ -12,7 +12,7 @@ part = "the MANE: the big messy ponytail, ash blonde outside and burnt orange in
 hidden = "It is complete from its root to its tips, also behind the cord, the front hair, the ears and the earrings. Behind the head and the neck it is one continuous surface of burnt orange and black shade."
 without = "no head, no face, no ears, no fringe, no hair of the skull in front of the tie, no thin long locks in front of the ears, no red and white cord, no tassel, no scissors clip, no earrings, no body"
 rides = "hair_back"
-swing = {roots = [[0.30, 0.27], [0.72, 0.27]], amount = 5, length = 13}
+swing = {roots = [[0.30, 0.27], [0.72, 0.27]], amount = 5}
 [parts.hair_front]
 part = "+, together with the silver scissors hair clip"
 without = "+, no mane behind the ears and shoulders, no orange hair, no red and white cord, no tassel"
@@ -28,7 +28,7 @@ part = "the hanging end of the hair cord below the knot: the short twisted red a
 hidden = "At its top it goes on a little way underneath the knot."
 without = "no loops, no knot, no other part of the cord, no hair, no head, no ears, no body, no scissors clip, no small choker tassel"
 rides = "hair_front"
-swing = {root = [0.702, 0.212], amount = 12, length = 7}
+swing = {root = [0.702, 0.212], amount = 12}
 
 [parts.head]
 part = "the bare HEAD: the face skin and both human ears with the small studs and rings in the ear rims, bald, with no facial features at all"
@@ -39,7 +39,7 @@ part = "the two big silver HOOP EARRINGS, one under each ear lobe"
 hidden = "Each hoop is a complete closed ring, also where hair or the cheek covers it."
 without = "no ears, no small studs, no head, no skin, no hair, no body"
 rides = "ear"
-swing = {roots = [[0.353, 0.394], [0.634, 0.388]], amount = 14, rigid = true, length = 5}
+swing = {roots = [[0.353, 0.394], [0.634, 0.388]], amount = 14, rigid = true}
 
 [whole]
 heads = 6.9
@@ -76,7 +76,7 @@ solid = true
 part = "THE FRONT PANEL OF THE OPEN JACKET on the LEFT side of the picture: the hanging black satin panel with its golden zipper, its pocket and its striped ribbed hem"
 hidden = "It is complete: at its top it goes on underneath the striped collar, and at its outer side underneath the sleeve as far as the side seam, closed with its own ink outline."
 without = "NO SLEEVE at its outer side, not even a part of it, no cuff, no hand, no striped collar, no other front panel, no torso, no tank top, no belt, no trousers, no hair"
-swing = {root = "top", amount = 4, length = 12, pin = 0.15}
+swing = {root = "top", amount = 4, pin = 0.15}
 note = "WHERE SLEEVE AND FRONT PANEL MEET: their seam is not drawn, it lies inside the black shade. It runs from 25% of the picture's width at 24% of its height down to 21% of the width at 62% of the height. Everything to the LEFT of that line is the sleeve and is gone: the pale stripes, the cuff, all folds left of 21% of the width. Along that line the panel closes with its own ink outline."
 
 [body.front_l]
@@ -84,7 +84,7 @@ solid = true
 part = "THE FRONT PANEL OF THE OPEN JACKET on the RIGHT side of the picture: the hanging black satin panel with its golden zipper and zip pull, its pocket and its striped ribbed hem"
 hidden = "It is complete: at its top it goes on underneath the striped collar, and at its outer side underneath the sleeve as far as the side seam, closed with its own ink outline."
 without = "no sleeve, no cuff, no hand, no striped collar, no red crane, no other front panel, no torso, no tank top, no belt, no trousers, no hair"
-swing = {root = "top", amount = 4, length = 12, pin = 0.15}
+swing = {root = "top", amount = 4, pin = 0.15}
 note = "WHERE SLEEVE AND FRONT PANEL MEET: their seam is not drawn, it lies inside the black shade. It runs from 74% of the picture's width at 24% of its height down to 79% of the width at 62% of the height. Everything to the RIGHT of that line is the sleeve and is gone. Along that line the panel closes with its own ink outline."
 
 [body.lining]
@@ -99,7 +99,7 @@ without = "no front halves, no zipper, no sleeves, no collar, no crane, no hands
 over = "body"
 part = "the small red folded PAPER CRANE that hangs from the belt, with its hook and its little chain"
 without = "no belt, no trousers, no jacket, no zipper, no hand"
-swing = {root = "top", amount = 14, length = 6}
+swing = {root = "top", amount = 14}
 
 [legs]
 keep = ", with the trousers complete up to the waistband, without belt, jacket and the hanging paper crane"
