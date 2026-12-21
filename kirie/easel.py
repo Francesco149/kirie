@@ -19,7 +19,7 @@ from .draw import INK, Layer, Shape, Snap, hexa, lab, parse
 from .ground import ground
 
 cv2.setNumThreads(3)
-LIM = dict(found=90.0, false=8.0, colour=98.5, blob=350, miss=30, bare=60, feature=93.0, speck=150)      # shares in percent, lengths and areas in units of the frame
+LIM = dict(found=90.0, false=8.0, colour=98.5, blob=350, miss=30, bare=60, feature=93.0, speck=150, step=12.0, near=.4, border=88.0, stray=5.5)      # shares in percent, lengths and areas in units of the frame
 
 
 _far = lambda m: cv2.distanceTransform((~m).astype(np.uint8), cv2.DIST_L2, 5)               # how far every pixel is from the marked ones
@@ -69,10 +69,12 @@ class Board:
 
     def alpha(self, part, frame, n=1000):
         if part not in self.layers: return np.zeros((n, n), np.float32)
-        key = (part, *frame, n, hash(self.layers[part].text()))
+        key = (part, *frame, n, hash(self.layers[part].text() + (self.layers["eye_white"].text() if part == "iris" and "eye_white" in self.layers else "")))
         if key not in self.tops:
             if len(self.tops) > 60: self.tops.clear()
-            at, k = self.window(frame); self.tops[key] = self.layers[part].render(at, k * 1000 / n, (n, n), 1)[1]
+            at, k = self.window(frame); a = self.layers[part].render(at, k * 1000 / n, (n, n), 1)[1]
+            if part == "iris" and "eye_white" in self.layers: a = a * self.layers["eye_white"].render(at, k * 1000 / n, (n, n), 1)[1]      # it shows only inside the white
+            self.tops[key] = a
         return self.tops[key]
 
     def above(self, part): i = self.order.index(part); return [p for p in self.order[i + 1:] if p in self.layers and p not in self.new]
@@ -90,6 +92,21 @@ class Board:
     def thin(a, w):
         """drawn lines: what is darker or lighter than both its sides"""
         g = np.clip(a.astype(np.float32) @ np.array([.3, .59, .11], np.float32), 0, 255).astype(np.uint8); n = int(2 * round(1.6 * w) + 3); e = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (n, n)); return (cv2.subtract(cv2.morphologyEx(g, cv2.MORPH_CLOSE, e), g) > 16) | (cv2.subtract(g, cv2.morphologyEx(g, cv2.MORPH_OPEN, e)) > 16)
+
+    @staticmethod
+    def steps(a, t):
+        """where two colours meet, as lines one pixel wide: t is how far apart they are (Lab)"""
+        q = cv2.GaussianBlur(lab(a.astype(np.float32)).astype(np.float32), (0, 0), 1.6); e = np.zeros(q.shape[:2], bool)
+        for i in range(3): e |= cv2.Canny((cv2.Sobel(q[..., i], cv2.CV_32F, 1, 0) * 8).clip(-32000, 32000).astype(np.int16), (cv2.Sobel(q[..., i], cv2.CV_32F, 0, 1) * 8).clip(-32000, 32000).astype(np.int16), t * 5, t * 10, L2gradient=True) > 0
+        return e
+
+    def sides(self, part, margin=.08):
+        """the frames a small feature is judged in: her left one and her right one, each up close"""
+        B = sorted([(s.P[:, 0].min(), s.P[:, 0].max(), s) for s in self.layers[part].shapes if len(s.P)], key=lambda b: b[0]); a, b = B[0][0], max(q[1] for q in B); G = [[B[0]]]
+        for q in B[1:]: G[-1].append(q) if q[0] < max(x[1] for x in G[-1]) + .08 * (b - a) else G.append([q])
+        o = []
+        for g in G[:4]: P = np.vstack([q[2].P for q in g]); u, v = np.maximum(P.min(0), 0), np.minimum(P.max(0), [self.W, self.H]); s = max(float((v - u).max()) * (1 + 2 * margin), 60.0); c = (u + v) / 2; o.append((float(c[0] - s / 2), float(c[1] - s / 2), s))
+        return o
 
     def judge(self, frame, part=None):
         """-> numbers, and what is wrong with its places. Only where something is drawn (part: only where that part shows)"""
@@ -121,16 +138,26 @@ class Board:
             yy, xx = np.nonzero(q); w_ = nd.distance_transform_edt(np.pad(q, 1)).max()
             if w_ < 2.2: continue
             cr, cm = np.median(R[s][q], 0), np.median(C[s][q], 0); j = np.argmax(nd.distance_transform_edt(np.pad(q, 1))[1:-1, 1:-1]); y, x = np.unravel_index(j, q.shape); bad.append((a, f"colour: at {x + s[1].start},{y + s[0].start} (x {s[1].start}-{s[1].stop}, y {s[0].start}-{s[0].stop}) the drawing has {hexa(cr)}, yours {hexa(cm)}"))
-        if part and self.cast.parts.get(part, {}).get("tile"): S["colour"] = round(100 * (1 - off.sum() / z.sum()), 1)      # small solid shapes: all of their paint counts, their lines do not
+        if part and self.tile(part):                                                       # small solid shapes: their paint, a step in from its soft edge, and the places where colours meet instead of lines (a lash is thin here and thick there)
+            q = nd.binary_erosion(z, iterations=max(2, round(1.6 / k))); q = z if q.sum() < 50 else q; S["colour"] = round(100 * (1 - (off & q).sum() / max(q.sum(), 1)), 1)
+            er, em = self.steps(R, LIM["step"]), self.steps(C, LIM["step"]); er_, em_ = self.steps(R, LIM["step"] * .4), self.steps(C, LIM["step"] * .4); tol = max(4.0, LIM["near"] * w); miss, extra = er & zi & (_far(em_) > tol), em & near & (_far(er_) > tol)
+            S["found"], S["false"] = round(100 * (1 - miss.sum() / max((er & zi).sum(), 1)), 1), round(100 * extra.sum() / max((em & near).sum(), 1), 1); bad = [b for b in bad if b[1].startswith("colour")]
+            for name, m in (("a border of the drawing is not where yours is", miss), ("yours has a border where the drawing has none", extra)):
+                l, n = nd.label(nd.binary_dilation(m, iterations=4))
+                for i, s in enumerate(nd.find_objects(l)):
+                    q = np.argwhere(m[s] & (l[s] == i + 1))[:, ::-1] + [s[1].start, s[0].start]
+                    if len(q) > 24: j = int(np.ptp(q[:, 1]) > np.ptp(q[:, 0])); q = q[q[:, j].argsort()]; bad.append((len(q) * 6, f"{name}: " + " ".join(f"{x},{y}" for x, y in q[[0, len(q) // 2, -1]])))
         S["blob"] = max([a for a, t_ in bad if t_.startswith("colour")], default=0); return S, sorted(bad, reverse=True)
 
     def frame_of(self, part, margin=.04):
         """the square that holds what is drawn of a part"""
         P = np.vstack([s.P for s in self.layers[part].shapes if len(s.P)]); a, b = P.min(0), P.max(0); a, b = np.maximum(a, 0), np.minimum(b, [self.W, self.H]); s = float((b - a).max()) * (1 + 2 * margin); c = (a + b) / 2; return (float(c[0] - s / 2), float(c[1] - s / 2), s)
 
+    def tile(self, part): return bool(self.cast.parts.get(part, {}).get("tile"))
+
     def passes(self, part, S):
         """the gates' word on a part's numbers"""
-        if self.cast.parts.get(part, {}).get("tile"): return bool(S["colour"] >= LIM["feature"] and S["blob"] <= LIM["speck"])
+        if self.tile(part): return bool(S["colour"] >= LIM["feature"] and S["blob"] <= LIM["speck"] and S["found"] >= LIM["border"] and S["false"] <= LIM["stray"])
         return bool(S["found"] >= LIM["found"] and S["false"] <= LIM["false"] and S["colour"] >= LIM["colour"] and S["blob"] <= LIM["blob"] and S["bare"] <= LIM["bare"])
 
     def edges(self, part, frame):
@@ -146,7 +173,7 @@ class Board:
     def ink_gate(self, part, frame):
         """gate: a cel is closed by its own ink all round, also where it is hidden, for hidden edges come out when she moves; and no line hangs in the air beside the paint"""
         L = self.layers[part]; F = [q for q in L.shapes if q.kind in ("fill", "edge", "ink")]
-        if not any(q.kind == "edge" or q.kind == "ink" for q in F) or self.cast.parts.get(part, {}).get("tile"): return []      # (the parts of an eye have no outline)
+        if not any(q.kind == "edge" or q.kind == "ink" for q in F) or self.tile(part): return []      # (the parts of an eye have no outline)
         at, k = self.window(frame); w = max(self.line / k, 1.5); ink, paint = Layer("i"), Layer("p"); paint.shapes = [q for q in L.shapes if q.kind == "fill" and not q.blur]; ink.shapes = [*[Shape(q.id, q.kind, q.P, q.corner, q.color, alpha=0.0) for q in paint.shapes], *[q for q in L.shapes if q.kind in ("edge", "ink")]]
         for a, b in zip(ink.shapes, paint.shapes): a.rimw = b.rimw
         P, I = paint.render(at, k, (1000, 1000), 1)[1] > .5, ink.render(at, k, (1000, 1000), 1)[1] > .5; dark = np.zeros_like(P)
@@ -219,10 +246,9 @@ class Board:
     def gate(self, part):
         """the part as a whole: tiles, so nothing small is lost in a large one -> (numbers, faults with the frame they are in)"""
         f = self.frame_of(part); n = max(1, round(f[2] / 1100)); s = f[2] / n; T, B = [], []
-        for j in range(n):
-            for i in range(n):
-                t = (f[0] + i * s, f[1] + j * s, s); S, bad = self.judge(t, part)
-                if S["area"] > 200: T.append(S); B += [(a, t, w) for a, w in bad]
+        for t in self.sides(part) if self.tile(part) else [(f[0] + i * s, f[1] + j * s, s) for j in range(n) for i in range(n)]:
+            S, bad = self.judge(t, part)
+            if S["area"] > 200: T.append(S); B += [(a, t, w) for a, w in bad]
         a = sum(t["area"] for t in T) or 1; S = {k: round(sum(t[k] * t["area"] for t in T) / a, 1) for k in ("found", "false", "colour")}; S["blob"] = max([t["blob"] for t in T], default=0); E = self.raw_edges = self.edges(part, f); S["bare"] = int(sum(n for n, _ in E)); return S, sorted(B, key=lambda b: -b[0]), [(f, w) for _, w in E]
 
     def done(self, part, leave=""):
@@ -230,8 +256,10 @@ class Board:
         if part not in self.layers or not self.layers[part].shapes: return f"nothing is drawn of `{part}`", None
         i = self.order.index(part)
         if part in self.new: return f"`{part}`: PASSED." + (f" Next: `{self.order[i - 1]}`." if i else ""), None
-        S, B, E = self.gate(part); ok = self.passes(part, S)
-        out = [f"`{part}`: its paint is right on {S['colour']}% (at least {LIM['feature']:.0f}), largest wrong patch {S['blob']} (at most {LIM['speck']})."] if self.cast.parts.get(part, {}).get("tile") else [f"`{part}`: lines found {S['found']}% (at least {LIM['found']:.0f}), lines that are not in the drawing {S['false']}% (at most {LIM['false']:.0f}), colour right {S['colour']}% (at least {LIM['colour']:.0f}), largest wrong patch {S['blob']} (at most {LIM['blob']}), faulty edge {S['bare']} units (at most {LIM['bare']})."]; out += [f"- frame {self._f(f)}: {w}" for f, w in E[:8]] + [f"- frame {self._f(t)}: {w}" for _, t, w in B[:12 if not ok else 4]]
+        if part == "iris" and "eye_white" not in self.layers: return f"`iris` shows only inside `eye_white`: both are judged when the white is there. Next: `{self.order[i - 1]}`.", None
+        S, B, E = self.gate(part); ok = self.passes(part, S); also = []
+        if part == "eye_white" and "iris" in self.layers: s, b, _ = self.gate("iris"); also = [] if self.passes("iris", s) else [f"`iris`, inside this white: its paint is right on {s['colour']}%, largest wrong patch {s['blob']}.", *[f"- frame {self._f(t)}: {w}" for _, t, w in b[:6]]]; ok = ok and not also
+        out = [f"`{part}`: its paint is right on {S['colour']}% (at least {LIM['feature']:.0f}), largest wrong patch {S['blob']} (at most {LIM['speck']}), its borders lie on the drawing's own for {S['found']}% (at least {LIM['border']:.0f}), borders the drawing does not have {S['false']}% (at most {LIM['stray']}).", *also] if self.tile(part) else [f"`{part}`: lines found {S['found']}% (at least {LIM['found']:.0f}), lines that are not in the drawing {S['false']}% (at most {LIM['false']:.0f}), colour right {S['colour']}% (at least {LIM['colour']:.0f}), largest wrong patch {S['blob']} (at most {LIM['blob']}), faulty edge {S['bare']} units (at most {LIM['bare']})."]; out += [f"- frame {self._f(f)}: {w}" for f, w in E[:8]] + [f"- frame {self._f(t)}: {w}" for _, t, w in B[:12 if not ok else 4]]
         nx = self.order[i - 1] if i else None; out.append(("PASSED. " if ok else f"LEFT AS IT IS: {leave} " if leave else "NOT DONE. Mend these, the largest first, then call done again; or call it with `leave` and say why it stays. ") + ((f"Next: `{nx}`." if nx else "That was the last part.") if ok or leave else ""))
         if (ok or leave) and not nx: c, o = self.left(); out.append(f"Drawn by now: {c}% of her." + (" Nobody has drawn: " + "; ".join(f"x {b[0]}-{b[2]} y {b[1]}-{b[3]}" for _, b in o) if o else ""))
         (self.dir / "scores.json").write_text(json.dumps({**(json.loads((self.dir / "scores.json").read_text()) if (self.dir / "scores.json").exists() else {}), part: dict({k: float(v) for k, v in S.items()}, ok=bool(ok), leave=leave)}, indent=1)); return "\n".join(out), self.picture(self.frame_of(part), part)
@@ -256,19 +284,24 @@ TOOLS = [dict(name="look", description="See a square window of the drawing as 10
 def sabotage(B, part):
     """break a finished part in the ways a drawer does, one at a time, and see that `done` no longer passes. A gate that was never seen to fail proves nothing"""
     import copy
-    keep = B.layers[part]; u = B.frame_of(part)[2] / 1000; big = max((s for s in keep.shapes if s.kind == "fill"), key=lambda s: np.prod(np.ptp(s.P, 0))); at = {s.id: i for i, s in enumerate(keep.shapes)}; mid = [s for s in keep.shapes if s.kind == "shade"] or [big]; dark = max(mid, key=lambda s: np.prod(np.ptp(s.P, 0)))
+    keep = B.layers[part]; F0 = B.sides(part) if B.tile(part) else [B.frame_of(part)]; u = max(F0[0][2] / 1000, B.line / 9); pics = lambda: [B.mine(f)[0] for f in F0]; P0 = pics(); W = []
+    for s in sorted(keep.shapes, key=lambda s: -np.prod(np.ptp(s.P, 0) + 1) if len(s.P) else 0)[:14]:      # which of the larger shapes show, and how much
+        if s.kind == "edge": continue
+        L = copy.deepcopy(keep); L.shapes = [q for q in L.shapes if q.id != s.id and s.id not in q.on]; B.layers[part] = L; W.append((int(sum((np.abs(a - b).max(-1) > 12).sum() for a, b in zip(P0, pics()))), s.id))
+    B.layers[part] = keep; W = [w for w in sorted(W, reverse=True) if w[0] > 400]; big = keep[max(W, key=lambda w: w[0] * (keep[w[1]].closed + .01))[1]]; rest = [i for a, i in W if i != big.id and a < W[0][0] * .6]; dark = rest[0] if rest else None; edged = any(s.kind == "edge" and s.on[0] == big.id for s in keep.shapes); lines = [s.id for s in keep.shapes if s.kind in ("edge", "ink")]
     def moved(L): L[big.id].P = L[big.id].P + [9 * u, 0]
     def grown(L): q = L[big.id]; c = q.P.mean(0); q.P = c + (q.P - c) * 1.05
-    def gone(L): L.shapes.remove(L[dark.id])
+    def gone(L): L.shapes = [q for q in L.shapes if q.id != dark and dark not in q.on]
     def tinted(L): L[big.id].color = tuple(np.clip(np.array(big.color) + [26, 26, -6], 0, 255))
     def bare(L): L.shapes = [s for s in L.shapes if not (s.kind == "edge" and s.on[0] == big.id)]
-    def thick(L): [setattr(s, "width", [v * 2.2 for v in s.width]) or setattr(L[s.on[0]], "rimw", None) for s in L.shapes if s.kind == "edge"]
-    def stray(L): a, b = big.P.min(0), big.P.max(0); L.shapes.append(Shape("x", "ink", [a + (b - a) * .3, a + (b - a) * .7], [False, False], B.ink, (), [B.line]))
+    def thick(L): [setattr(s, "width", [v * 2.2 for v in s.width]) or (s.on and setattr(L[s.on[0]], "rimw", None)) for s in L.shapes if s.id in lines]
+    def stray(L): a, b = big.P.min(0), big.P.max(0); L.shapes.append(Shape("x", "ink", [a + (b - a) * .3, a + (b - a) * .7], [False, False], (235, 235, 235) if np.mean(big.color or B.ink) < 60 else B.ink, (), [B.line]))
     def rough(L): r = np.random.default_rng(3); q = L[big.id]; q.P = q.P + r.normal(0, 7 * u, q.P.shape)
-    S0, _, E0 = B.gate(part); good = lambda S, E: B.passes(part, S); print(f"{part} as it is: {S0} {'passes' if good(S0, E0) else 'fails'}"); n = 0; F = (moved, grown, gone, tinted, bare, thick, stray, rough)
-    for f in F:
-        B.layers[part] = copy.deepcopy(keep); f(B.layers[part]); S, _, E = B.gate(part); worse = [k for k in S if (S[k] - S0[k]) * (-1 if k in ("found", "colour") else 1) > (1.0 if k != "blob" else 60)]; ok = not good(S, E); n += ok; print(f"  {f.__name__:8} {'caught' if ok else 'MISSED'}  {S}  worse: {', '.join(worse)}")
-    B.layers[part] = keep; print(f"{n} of {len(F)} caught"); return n == len(F)
+    S0, _, E0 = B.gate(part); say = lambda S: " ".join(f"{k} {v:g}" for k, v in S.items()); print(f"{part} as it is: {say(S0)}  {'passes' if B.passes(part, S0) else 'FAILS'}"); n = m = 0
+    for f, able in ((moved, 1), (grown, big.closed), (gone, dark), (tinted, 1), (bare, edged), (thick, lines), (stray, 1), (rough, 1)):
+        if not able: print(f"  {f.__name__:8} -"); continue
+        B.layers[part] = copy.deepcopy(keep); f(B.layers[part]); S, _, E = B.gate(part); ok = not B.passes(part, S); n += ok; m += 1; print(f"  {f.__name__:8} {'caught' if ok else 'MISSED'}  {say(S)}")
+    B.layers[part] = keep; print(f"{n} of {m} caught"); return n == m
 
 
 def serve(B, log=None):
