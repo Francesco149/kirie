@@ -130,9 +130,16 @@ class Head:
         c, s = np.cos(a) - 1, np.sin(a)
         return P + follow[:, None] * (delta + np.c_[c * x - s * y, s * x + c * y])
 
-    def hang(self, P, ax, ay, az, keep=.22):
+    def hang(self, P, ax, ay, az, keep=.22, inset=0.):
         """long hair behind the shoulders. At the skull it is the back of the head; further down it lies on the back and goes with that, and only `keep` of the head's movement still reaches it"""
-        P = np.asarray(P, float); Q = self.turn(P, "back", ax, ay); a = np.radians(ROLL * az / 30); X, Y = (Q - self.pivot).T; Q = self.pivot + np.stack([X * np.cos(a) - Y * np.sin(a), X * np.sin(a) + Y * np.cos(a)], 1)
+        P = np.asarray(P, float); Q = self.turn(P, "back", ax, ay)
+        if inset:
+            # Keep the emerging edge of the curtain under the temple lock.
+            # Turn it in toward the skull on the side exposed by yaw.
+            side = (P[:, 0] - self.cx) / self.R
+            root = ss(self.chin, self.eye - .18 * self.R, P[:, 1])
+            Q[:, 0] += inset * self.R * (ax / 30) * root * ss(0, .9, -side * np.sign(ax))
+        a = np.radians(ROLL * az / 30); X, Y = (Q - self.pivot).T; Q = self.pivot + np.stack([X * np.cos(a) - Y * np.sin(a), X * np.sin(a) + Y * np.cos(a)], 1)
         w = 1 - (1 - keep) * ss(self.chin - .1 * self.R, self.chin + 2.4 * self.R, P[:, 1]); return P + w[:, None] * (Q - P)
 
 

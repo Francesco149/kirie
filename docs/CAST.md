@@ -151,3 +151,20 @@ On an arm with explicit joints, `drape = true` lets a wide panel below the cuff 
 On `[parts.brow]`, `over = "hair_front"` draws the whole moving brow above the bangs even if its ink is too pale to trigger automatic overlap detection.
 
 On `[parts.iris]`, `travel` is the maximum horizontal excursion as a fraction of each eye opening’s width (default 0.20). Reduce for narrow, strongly angled eyes.
+
+On `parts.hair_long`, `fall = [start, end, extra]` lets the inner locks of a portrait continue behind the hands of a full figure. Heights are fractions of the master: release below `start`, add `extra` at `end`. Set `inside = [outer, inner]` (distances from centre as fractions of width) to taper the extension to zero at the outer curls. Optional `gather` brings the ends inward by that fraction of width.
+`carry` is the share of the head tilt still felt at the lower end (default 0.22). With `fall`, the swing is measured along the hanging length from the average height of the roots; keep `pin` below 1. The two sides share a wave but the ends have different leverage on the second weight.
+
+`collar_shadow = [r, g, b]` at top level: on whole figures with a high ink-bordered collar, shade the neck inside it with this multiplicative tint (0–255). `chin_shadow` controls the separate moving shadow, now cool on the cloth.
+
+`floor_length = true` on `[legs.legs]` means a single piece all the way to the ground. Ignore pinholes in lace when placing the hips; use the whole figure’s hand-tip guide.
+
+`overlap = 0.21` on `[body.body]`: for a single long garment, fade into the aligned legs sheet over the bottom 21% of the body sheet (or less if the overlap is shorter). Only for matching outlines and folds.
+
+`behind_shoulders` on `[parts.hair_front]` is an alternative to `tuck` when **only the outside** falls behind the cape. `parting` rows give `[y, left x, right x]` on the master; triangulate down the ink between locks. Outside that moving window, within these heights, draw behind the body. `extend = [start, peak, release, extra]` eases the cut tips farther down under the shoulder, returning to the painted length at release (use zero extra if not needed). `hair_front` must be above the body.
+
+`free_sides = true` on `[parts.hair_front]` uses the longer, gentler release from head rotation of tucked hair without changing layer order. For long side locks on the chest that should still fall downward when she looks around.
+
+`span = 1.25` on `[parts.lash_shut]` makes the total closed lash 1.25 times the width of the white. The inner corner and the thickness stay put. Default 1.10.
+
+`temple_inset` on `[parts.hair_long]` keeps the back layers beneath the near temple lock when turning. Maximum inward travel at full yaw, as a fraction of head radius; fades away by the chin. Default zero.

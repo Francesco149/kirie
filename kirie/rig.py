@@ -268,6 +268,17 @@ def build(cast, f, out, atlas=4096):
             hf = load(cast, "hair_front")[0]; hc = hf[..., :3][hf[..., 3] > 250].astype(np.float32); lum = hc @ [.3, .59, .11]; hc = np.median(hc[(lum > np.percentile(lum, 22)) & (lum < np.percentile(lum, 45))], 0); p = a[..., :3].astype(np.float32); al = a[..., 3] > 128; v = p.max(-1); full = np.percentile(v[al], 60); x = np.abs(np.arange(a.shape[1]) * box[2] + box[0] - cx); x = x / x[al.any(0)].max(); w = ss(n - .02, n + .02, x)[None, :, None]; a = a.copy(); a[..., :3] = (p * (1 - w) + hc * np.clip(v / full, 0, 1)[..., None] * w).round().clip(0, 255).astype(np.uint8)
         return scaled(a, box, scale)
     S = o.get("texture_scale", .75)
+    if far and (overlap := far["body"][0].parts["body"].get("overlap")):
+        # Two sheets of one continuous garment. They meet line for line,
+        # but their large gradients need not have the same exposure.
+        # Feather only the upper sheet, where the lower is already behind it.
+        start = far["legs"][1][1]
+        _, top_y, scale = far["body"][1]
+        n = len(torso)
+        start_row = max((start - top_y) / scale, n * (1 - overlap))
+        if start_row >= n - 1: raise ValueError("overlap needs the legs behind the torso")
+        torso = torso.copy()
+        torso[..., 3] = np.rint(torso[..., 3] * ss(n - 1, start_row, np.arange(n))[:, None])
 
     def add(id, a, box, parent, step, axes, fn, clip=None, name=None, behind=None):
         name = name or id; x0, y0 = m.texture(name, a); V, Q, T = grid(a, step / box[2], box)
@@ -289,9 +300,37 @@ def build(cast, f, out, atlas=4096):
             i = near(V); root, L = roots[i], Ls[i]; d = V - root; q = np.clip((np.hypot(d[:, 0], d[:, 1]) / L - pin) / (1 - pin), 0, 1.15); an = -(s * amp * (q ** .8 if not spec.get("rigid") else np.ones(len(V))) + t * amp * .9 * np.clip((q - .35) / .65, 0, 1.2) ** 1.6 * (0 if spec.get("rigid") else 1)); c, n = np.cos(an), np.sin(an); return root + np.stack([d[:, 0] * c - d[:, 1] * n, d[:, 0] * n + d[:, 1] * c], 1)
         return go
 
+    def fall(V, spec):
+        """The inside locks of very long hair continue below the portrait.
+        Let them down behind the sleeves, leaving the outer curls in place.
+        Bend in after lengthening, so even a long extension stays monotone."""
+        start, end, extra = np.array(spec["fall"]) * H_
+        x, y = V.T
+        inner = ss(*np.array(spec["inside"]) * W_, np.abs(x - cx))
+        drop = inner * extra * np.clip((y - start) / (end - start), 0, 1.15) ** 1.25
+        sweep = float(spec.get("gather", 0)) * W_ * ss(start, end + extra, y + drop)
+        # Open the narrower tips a little as they fall free of the arm.
+        flare = .35 * ss(end - .08 * H_, end + extra, y + drop)
+        axis = cx + np.sign(x - cx) * .26 * W_
+        return np.c_[x - np.sign(x - cx) * sweep + flare * (x - axis), y + drop]
+
     def hang():
         """long hair and the inner hair behind it are one thing and move in one warp. It hangs from the skull and lies on the back: it belongs to both, so it is a child of the body and takes the head's angles itself"""
-        if "TurnHairLong" not in m.def_: r = np.array([_rect(*tex(q, S), .15) for q in ("hair_long", "hair_back") if q in cast.parts]); m.warp("TurnHairLong", "Breath", (r[:, 0].min(), r[:, 1].min(), r[:, 2].max(), r[:, 3].max()), 30, 12, dict(**XY, ParamAngleZ=(-30, 0, 30)), lambda p, g: H.hang(g, p["ParamAngleX"], p["ParamAngleY"], p["ParamAngleZ"]))
+        # Lower curls should lag a tilt, not sweep the full arc of the skull.
+        spec = cast.parts["hair_long"]
+        carry = spec.get("carry", .22)
+        if "TurnHairLong" not in m.def_:
+            r = np.array([_rect(*tex(q, S), .15) for q in ("hair_long", "hair_back") if q in cast.parts])
+            bottom = r[:, 3].max()
+            rows = 30
+            if "fall" in spec:
+                # Cover the full drop; extrapolating beyond the last grid row
+                # magnifies the tiny differences between adjacent vertices.
+                bottom += H_ * spec["fall"][2] * 1.2
+                rows = 44
+            rect = (r[:, 0].min(), r[:, 1].min(), r[:, 2].max(), bottom)
+            m.warp("TurnHairLong", "Breath", rect, rows, 12, dict(**XY, ParamAngleZ=(-30, 0, 30)),
+                   lambda p, g: H.hang(g, p["ParamAngleX"], p["ParamAngleY"], p["ParamAngleZ"], keep=carry, inset=spec.get("temple_inset", 0)))
         return "TurnHairLong"
 
     # Tucked locks: one texture, one warp, two draw orders. Split at a row
@@ -300,19 +339,55 @@ def build(cast, f, out, atlas=4096):
     if tuck is not None and cast.order.index("hair_front") < cast.order.index("head"):
         raise ValueError("tuck needs hair_front after head")
 
+    outer = cast.parts.get("hair_front", {}).get("behind_shoulders")
+    if outer and cast.order.index("hair_front") < cast.order.index("body"):
+        raise ValueError("behind_shoulders needs hair_front after body")
+    if outer and tuck is not None:
+        raise ValueError("choose either tuck or behind_shoulders")
+
     def front_hair():
         a, box = tex("hair_front", S)
-        move = _hang(H, a, box, tuck is not None)
-        parent = turn("hair" if tuck is None else "tucked", _rect(a, box, .12), (32, 28), "TurnHair", move.sag)
+        hanging = tuck is not None or cast.parts["hair_front"].get("free_sides", False)
+        move = _hang(H, a, box, hanging)
+        parent = turn("tucked" if hanging else "hair", _rect(a, box, .12), (32, 28), "TurnHair", move.sag)
         axes = dict(ParamHairFront=(-1, 0, 1), ParamHairSide=(-1, 0, 1), ParamHairSideTip=(-1, 0, 1))
         def fn(p, V): return move(V, p["ParamHairFront"], p["ParamHairSide"], p["ParamHairSideTip"])
         made["hair_front"] = ("HairFront", parent, 44, axes, fn)
-        if tuck is None:
+        if tuck is None and not outer:
             add("HairFront", a, box, parent, 44, axes, fn)
             return
         offset = m.texture("HairFront", a)
-        V, Q, T = grid(a, 44 / box[2], box)
-        below = V[T, 1].min(1) >= tuck * H_
+        if outer:
+            # Keep a margin of cells around the original alpha silhouette:
+            # snapping columns sideways must not uncover the painted edge.
+            Y, L, U = np.array(outer["parting"]).T
+            pad = int(np.ceil((max(np.ptp(L), np.ptp(U)) * W_ + 24) / box[2]))
+            mask = cv2.dilate(a[..., 3], np.ones((1, 2 * pad + 1), np.uint8))
+            V, Q, T = grid(np.broadcast_to(mask[..., None], a.shape), 24 / box[2], box)
+            # The outer hair goes behind the shoulders but the central locks
+            # stay in front. Follow the parting between them, widening the
+            # central window again below the outer tips. Same UVs on the seam.
+            # Put a column exactly on each ink boundary, in the texture
+            # as well as in space. A centroid split alone leaves saw teeth.
+            for edge in (L, U):
+                target = np.interp(V[:, 1] / H_, Y, edge) * W_
+                col = V[np.abs(V[:, 0] - target.mean()).argmin(), 0]
+                delta = target - col
+                weight = ss(np.max(np.abs(delta)) * 2 + 25, 0, np.abs(V[:, 0] - col))
+                V[:, 0] += weight * delta
+                Q[:, 0] += weight * delta / box[2]
+            x, y = V[T].mean(1).T / np.array([[W_], [H_]])
+            below = (y >= Y[0]) & (y <= Y[-1]) & ((x < np.interp(y, Y, L)) | (x > np.interp(y, Y, U)))
+            # Let the cut ends continue under the shoulder. Ease back to
+            # the original front tips below it, with no jump across the split.
+            start, end, release, extra = np.array(outer["extend"]) * H_
+            if not (start < end < release and 0 <= extra < (release - end) / 1.5):
+                raise ValueError("behind_shoulders: leave room below the extension")
+            y = V[:, 1]
+            y += extra * ss(start, end, y) * ss(release, end, y)
+        else:
+            V, Q, T = grid(a, 44 / box[2], box)
+            below = V[T, 1].min(1) >= tuck * H_
         if below.all() or not below.any(): raise ValueError("tuck must be within the front hair")
         def section(name, tris):
             u, inv = np.unique(tris, return_inverse=True)
@@ -343,6 +418,7 @@ def build(cast, f, out, atlas=4096):
             if pt["derived"] in FEATURES: _feature(cast, f, H, m, pt["derived"], turn("brow" if pt["derived"] == "brow" else "lash", face_rect, (18, 18), "TurnBrow" if pt["derived"] == "brow" else "TurnLash"), over=k); continue
             id, T_, step, ax, fn = made[pt["derived"]]; a, box = tex(k, S); add(id + "Over", a, box, T_, step, ax, fn); continue
         if k == "body":
+            if outer: draw_fringe = front_hair()
             for q in far or ["body"]:
                 if q == "body_over": add("BodyOver", *scaled(cel(far[q][0], q), far[q][1], S), top, 56, {}, lambda p, V: V); continue
                 if q != "body": _limb(q, far, B, m, add, P, phys, S, (W_, H_)); continue
@@ -366,7 +442,10 @@ def build(cast, f, out, atlas=4096):
             a, box = tex(k, S)
             def fn(p, V):
                 j = p["ParamMouthOpenY"] * .05 * (H.chin - H.eye) * ss(H.mouth - .15 * R, H.chin, V[:, 1]) * np.exp(-((V[:, 0] - cx) / (.75 * R)) ** 4); return H.turn(V + np.c_[j * 0, j], "face", p["ParamAngleX"], p["ParamAngleY"])
-            if (w_ := float(o.get("chin_shadow", 1.0 if far else 0.0))) > 0: _neck_shadow(H, m, w_)      # (an upper body's neck has the painted one)
+            inset = o.get("collar_shadow")
+            if far and inset:
+                _collar_shade(H, m, torso, far["body"][1], top, B, inset)
+            if (w_ := float(o.get("chin_shadow", 1.0 if far else 0.0))) > 0: _neck_shadow(H, m, w_, cool=bool(inset))      # (an upper body's neck has the painted one)
             whole_, ears = a, {}
             if H.ears: a, ears = _ears(H, a, box)
             for s, (e, _) in ears.items(): add(f"Ear{'R' if s < 0 else 'L'}", e, box, "Skull", .05 * R, dict(ParamAngleX=EARX, ParamAngleY=Y5), lambda p, V, s=s: (H.turn(V, "face", p["ParamAngleX"], p["ParamAngleY"]), float(p["ParamAngleX"] * s < 17)), behind=H.face)
@@ -381,7 +460,7 @@ def build(cast, f, out, atlas=4096):
         elif k in FEATURES:
             _feature(cast, f, H, m, k, turn("brow" if k == "brow" else "lash" if k in ("lash_up", "lash_low", "crease", "lash_shut") else "face", face_rect, (18, 18), {"brow": "TurnBrow", "lash_up": "TurnLash", "lash_low": "TurnLash", "crease": "TurnLash", "lash_shut": "TurnLash"}.get(k, "TurnFace")))
         elif k == "hair_front":
-            if tuck is None: front_hair()
+            if tuck is None and not outer: front_hair()
             else: draw_fringe()
             phys += [("HairFront", HAIR, [("ParamHairFront", 1, 1.0)], [(0, 0, 1, 1, 1, 0), (0, 8, .92, .9, 1.3, 8)]), ("HairSide", HAIR, [("ParamHairSide", 1, 1.0), ("ParamHairSideTip", 2, 1.0)], [(0, 0, 1, 1, 1, 0), (0, 11, .9, .85, 1.1, 11), (0, 21, .88, .8, 1.05, 10)])]
         else:
@@ -418,6 +497,20 @@ def build(cast, f, out, atlas=4096):
             if sp:
                 n1, n2 = f"ParamSwing{id}", f"ParamSwing{id}Tip"; P(n1, -1, 1); P(n2, -1, 1); go = swing(a, box, sp, None); ln = float(sp.get("length", 10))
                 fn = lambda p, V, go=go, n1=n1, n2=n2: go(V, p[n1], p[n2]); ax = {n1: (-1, 0, 1), n2: (-1, 0, 1)}; drive = HAIR
+                if k == "hair_long" and "fall" in pt:
+                    # Swing by height along the curtain. A radial swing about
+                    # each temple strains neighbouring curls of unequal length.
+                    y0 = np.mean(np.atleast_2d(sp.get("roots", sp.get("root", [.5, .3]))), axis=0)[1] * H_
+                    length = sum(pt["fall"][1:]) * H_ - y0
+                    def fn(p, V, n1=n1, n2=n2, spec=pt, start=y0, L=length, sp=sp):
+                        x, y = fall(V, spec).T
+                        pin = sp.get("pin", .1)
+                        u = np.maximum(0, ((y - start) / L - pin) / (1 - pin))
+                        side = ss(cx - R, cx + R, x)
+                        sway = p[n1] * u ** 1.5 * (1 - .12 * side)
+                        tip = p[n2] * np.maximum(0, (u - .25) / .75) ** 2 * (.64 + .22 * side)
+                        d = L * np.radians(sp.get("amount", 6)) * (sway + tip)
+                        return np.c_[x + d, y - d * d / (2 * L)]
                 if sp.get("rigid") and depth == EAR:                                       # an earring hangs down, whatever the head does: gravity is in the mesh, physics only adds the swing
                     rr = np.array(sp.get("roots") or [sp["root"]], float) * [W_, H_]; drive = [("ParamAngleX", 60, "X"), ("ParamAngleZ", 45, "X"), ("ParamBodyAngleX", 40, "X")]; ax["ParamAngleZ"] = (-30, 0, 30); f0 = fn
                     def fn(p, V, f0=f0, rr=rr): q = f0(p, V); c = rr[np.argmin([np.hypot(*(V - r).T) for r in rr], 0)]; w = -np.radians(.85 * ROLL * p["ParamAngleZ"] / 30); d = q - c; return c + np.c_[d[:, 0] * np.cos(w) - d[:, 1] * np.sin(w), d[:, 0] * np.sin(w) + d[:, 1] * np.cos(w)]
@@ -498,14 +591,41 @@ def _shadow(cast, f, H, m, add, turn, strength):
     if (tuck := cast.parts["hair_front"].get("tuck")) is not None:
         y = max(y0, 0) + np.arange(len(al)) / s
         al *= ss(tuck * f["size"][1], tuck * f["size"][1] - .12 * R, y)[:, None]
-    skin = np.array(f["mouth"]["skin"] if f.get("mouth") else [240, 205, 185]); ink = (skin * [.80, .62, .60]).clip(0, 255); t = flat(al, ink); t[t[..., 3] < 8] = 0; hang = _hang(H, *load(cast, "hair_front"), tuck is not None); off = np.array([.010 * R, .050 * R]); r = _rect(a, box, .12)
+    skin = np.array(f["mouth"]["skin"] if f.get("mouth") else [240, 205, 185]); ink = (skin * [.80, .62, .60]).clip(0, 255); t = flat(al, ink); t[t[..., 3] < 8] = 0; hang = _hang(H, *load(cast, "hair_front"), tuck is not None or cast.parts["hair_front"].get("free_sides", False)); off = np.array([.010 * R, .050 * R]); r = _rect(a, box, .12)
     add("HairShadow", t, (max(x0, 0), max(y0, 0), 1 / s), turn("hair", r, (32, 28), "TurnHair", hang.sag), 60, dict(ParamHairFront=(-1, 0, 1), ParamHairSide=(-1, 0, 1), ParamHairSideTip=(-1, 0, 1)), lambda p, V: (hang(V, p["ParamHairFront"], p["ParamHairSide"], p["ParamHairSideTip"]) + off, strength), clip=["Head"])
 
 
-def _neck_shadow(H, m, strength):
+def _collar_shade(H, m, torso, box, parent, B, tint):
+    """Occlusion inside a high collar. Follow the neck, not the jaw.
+    Find the skin bounded by the ink walls above the V. Only a coverage
+    mask: all the drawing remains on the body mesh underneath."""
+    q = box[2]
+    x, y = np.rint((np.array([H.cx, H.chin]) - box[:2]) / q).astype(int)
+    r = round(H.R / q)
+    l, t = max(0, x - r), max(0, y - r)
+    tile = torso[t:y + r, l:x + r]
+    seed = (max(0, y - t - r // 4), x - l)
+    rgb = tile[..., :3].astype(float)
+    skin = (np.max(np.abs(rgb - rgb[seed]), axis=2) < 48) & (tile[..., 3] > 170)
+    labels, _ = nd.label(skin)
+    if not labels[seed]: raise ValueError("collar_shadow: no skin above chin")
+    inside = labels == labels[seed]
+    # Taper away into the light below a lifted jaw.
+    cov = nd.gaussian_filter(inside.astype(float), 1.)
+    cov *= ss(.48, -.10, (np.arange(len(tile)) + t - y) / r)[:, None]
+    a = flat(cov, tint)
+    V, U, T = grid(a, 56 / q, (box[0] + l*q, box[1] + t*q, q))
+    uv = U - m.texture("CollarShade", a)
+    axes = {"ParamAngle" + k: (-30, 0, 30) for k in "XYZ"}
+    m.mesh("CollarShade", parent, "CollarShade", V, uv, T, axes,
+           lambda p: B.neck_follow(V, H, p["ParamAngleX"], p["ParamAngleY"], p["ParamAngleZ"]),
+           clip=["Neck"], blend="multiplicative")
+
+
+def _neck_shadow(H, m, strength, cool=False):
     """the head's shadow on the neck: a layer of its own that only darkens what it falls on, skin, choker or collar. Its upper edge is the jaw and goes with it; the lower edge lies on the neck and follows half the way, so it grows shorter when she looks down and slides along when she turns. A shadow glued to the chin, or one painted on the neck, gives the drawing away in the first movement"""
     R = H.R; X = np.linspace(-.95, .95, 27) * R; ys = np.arange(H.crown, H.chin + 1); w = H.half(ys); jaw = np.array([ys[np.flatnonzero(w >= abs(x))[-1]] if (w >= abs(x)).any() else ys[0] for x in X]); low = nd.gaussian_filter1d(jaw + R * (.08 + .13 * np.exp(-(X / (.36 * R)) ** 2)), 1.6, mode="nearest"); rows = np.array([-.18, 0, .25, .5, .75, 1.0]); n = len(X)
-    J = np.tile(np.c_[H.cx + X, jaw], (len(rows), 1)); v = np.repeat(rows, n); lo = np.tile(low, len(rows)); V = J + np.c_[0 * v, np.where(v < 0, v * R, (lo - J[:, 1]) * v)]; follow = 1 - .5 * np.clip(v, 0, 1); k = 256; g = np.mgrid[:k, :k][0] / (k - 1); cov = np.clip((1 - g) / .03, 0, 1) * strength; x0, y0 = m.texture("NeckShadow", flat(cov, (218, 190, 192)))
+    J = np.tile(np.c_[H.cx + X, jaw], (len(rows), 1)); v = np.repeat(rows, n); lo = np.tile(low, len(rows)); V = J + np.c_[0 * v, np.where(v < 0, v * R, (lo - J[:, 1]) * v)]; follow = 1 - .5 * np.clip(v, 0, 1); k = 256; g = np.mgrid[:k, :k][0] / (k - 1); cov = np.clip((1 - g) / .03, 0, 1) * strength; x0, y0 = m.texture("NeckShadow", flat(cov, (190, 198, 218) if cool else (218, 190, 192)))
     def fn(p):
         Q = H.turn(J, "face", p["ParamAngleX"], p["ParamAngleY"]); a = np.radians(ROLL * p["ParamAngleZ"] / 30); D = Q - H.pivot; Q = H.pivot + np.c_[D[:, 0] * np.cos(a) - D[:, 1] * np.sin(a), D[:, 0] * np.sin(a) + D[:, 1] * np.cos(a)]; return V + (Q - J) * follow[:, None]
     m.mesh("NeckShadow", "Breath", "NeckShadow", V, np.c_[np.tile(np.linspace(0, k - 1, n), len(rows)), np.repeat((rows + .18) / 1.18 * (k - 1), n)] - [x0, y0], strip(n - 1, len(rows) - 1), dict(ParamAngleX=X5, ParamAngleY=Y5, ParamAngleZ=(-30, 0, 30)), fn, clip=["Body", "Neck"], blend="multiplicative")
@@ -588,7 +708,12 @@ def _feature(cast, f, H, m, k, parent, over=None):
                     o_ = p[O]; z = np.interp(o_, [0, .3, 1], [-.75, .70, 1]); th = .80 + .20 * o_; e = np.where(d >= 0, d * (.20 + .80 * o_), np.where(d > -band, d * th, -band * th + (d + band) * z)); return np.c_[x, E.top(x, o_, p[Sm]) + e], 1.0 if not shut else float(np.interp(o_, [0, .06, .09], [0, 0, 1]))
                 shut = "lash_shut" in cast.parts; m.mesh(nm, parent, nm, V, uv(V), strip(nc, nr), {O: (0, .06, .09, .3, 1) if shut else (0, .3, 1), Sm: (0, 1)}, fn)
             elif k == "lash_shut":                                                    # painted closed lash: straightened along its own middle line, then laid on the rig's closed line, bowl or arch
-                al = b[..., 3] > 100; cs = np.flatnonzero(al.any(0)); X = cs * q + box[0]; low = np.array([np.flatnonzero(al[:, i])[0] for i in cs]) * q + box[1]; mid = polyfit(X, nd.median_filter(low, 15), 3); w0, w1 = X[0], X[-1]; sc = (1.10 * E.w) / (w1 - w0); ctr = (E.x0 + E.x1) / 2 + (-1 if s == "L" else 1) * .05 * E.w; nx = ctr + (x - (w0 + w1) / 2) * sc; d = (y - mid(np.clip(x, w0, w1))) * min(sc, 1.15)
+                al = b[..., 3] > 100; cs = np.flatnonzero(al.any(0)); X = cs * q + box[0]; low = np.array([np.flatnonzero(al[:, i])[0] for i in cs]) * q + box[1]; mid = polyfit(X, nd.median_filter(low, 15), 3); w0, w1 = X[0], X[-1]
+                # Anchor the closed lash at the inner corner and carry the
+                # painted wing past the white to the same point as the open lid.
+                span = cast.parts[k].get("span", 1.10)
+                sc = (span * E.w) / (w1 - w0)
+                ctr = E.x1 - .5 * span * E.w if s == "L" else E.x0 + .5 * span * E.w; nx = ctr + (x - (w0 + w1) / 2) * sc; d = (y - mid(np.clip(x, w0, w1))) * min(sc * 1.10 / span, 1.15)
                 m.mesh(nm, parent, nm, np.c_[nx, E.C(nx) + d], uv(V), strip(nc, nr), {O: (0, .09, .12, 1), Sm: (0, 1)}, lambda p, nx=nx, d=d, E=E: (np.c_[nx, E.shut(nx, p[Sm]) + (E.T(nx) - E.shut(nx, p[Sm])) * min(p[O], .12) * .8 + d], float(np.interp(p[O], [0, .09, .12], [1, 1, 0]))))
             elif k == "lash_low":
                 # shade under the eye (eye bags, a rosy rim) is skin: it stays when the line goes

@@ -127,5 +127,5 @@ class Hat:
     def cover(self):
         """what lies under the hat goes with the hat, or the top of the head looks out over the brim when she nods: -> fn(points, kind) -> (share, where the hat takes them)"""
         x, solid, R = self.X[0], self.front(), self.H.R
-        def share(P, kind): h = (np.interp(P[:, 0], x, self.low) - P[:, 1]) / R; return ss(-.1, .3, h) if kind in ("hair", "back") else ss(.15, .6, h)
+        def share(P, kind): h = (np.interp(P[:, 0], x, self.low) - P[:, 1]) / R; return ss(-.1, .3, h) if kind in ("hair", "tucked", "back") else ss(.15, .6, h)
         return share, solid

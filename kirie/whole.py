@@ -147,5 +147,7 @@ def outline(cast, P):
     lo = min(b[1] for _, b in P.values()); hi = max(b[1] + c_.shape[0] * b[2] for k, (c, b) in P.items() for c_ in [cel(c, k)]); ys = np.arange(lo, hi, 8.0); h = json.loads((cast.run / "face.json").read_text())["head"]; cx = cast.opt("body_cx", h["cx"]); w = np.zeros(len(ys)); crotch = None
     for k in [k for k in ("legs", "body") if k in P]:
         c, b = P[k]; al = cel(c, k)[..., 3] > 128; r = ((ys - b[1]) / b[2]).astype(int); ok = (r >= 0) & (r < al.shape[0]); i = al[np.clip(r, 0, al.shape[0] - 1)] & ok[:, None]; x = np.arange(al.shape[1]) * b[2] + b[0]; any_ = i.any(1); l = np.where(any_, x[i.argmax(1)], cx); e = np.where(any_, x[al.shape[1] - 1 - i[:, ::-1].argmax(1)], cx); w = np.where(any_, np.maximum(w if k == "legs" else 0, (e - l) / 2), w)
-        if k == "legs": m = int((cx - b[0]) / b[2]); q = int(.10 * h["R"] / b[2]); gap = (~al[:, m - q:m + q]).any(1) & al.any(1); f = np.flatnonzero(gap & (np.arange(len(gap)) > .15 * len(gap))); crotch = float(f[0] * b[2] + b[1]) if len(f) else None
+        # Small openings in lace near the floor are not a division into
+        # legs. With a single long gown, fall back to the figure's hip guide.
+        if k == "legs" and not c.parts[k].get("floor_length"): m = int((cx - b[0]) / b[2]); q = int(.10 * h["R"] / b[2]); gap = (~al[:, m - q:m + q]).any(1) & al.any(1); f = np.flatnonzero(gap & (np.arange(len(gap)) > .15 * len(gap))); crotch = float(f[0] * b[2] + b[1]) if len(f) else None
     i = np.flatnonzero(w > 0); w = nd.gaussian_filter1d(np.interp(ys, ys[i], w[i]), .12 * h["R"] / 8); return (ys, w), crotch
