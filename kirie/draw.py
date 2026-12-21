@@ -14,6 +14,7 @@ the model as a picture of 1000 x 1000 pixels, so a place it sees is a place it c
 The model says what a line is and where it runs; `snap` moves a line that is nearly on the master's own line onto it, to a fraction of a pixel, and
 reads its width there. What the master does not show (what lies under something else) stays as the model drew it."""
 import json, re
+from collections import OrderedDict
 import cv2
 import numpy as np
 from scipy import ndimage as nd
@@ -48,10 +49,18 @@ def pieces(P, corner, closed):
 
 def sample(B, step=2.0):
     """-> points along the curve, and where each lies: piece + fraction"""
-    S, U = [], []
-    for i, (a, b, c, d) in enumerate(B):
-        n = max(2, int(np.ceil((np.hypot(*(b - a)) + np.hypot(*(c - b)) + np.hypot(*(d - c))) / step))); t = (np.arange(n) / n)[:, None]; S.append((1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t * t * c + t ** 3 * d); U.append(i + t[:, 0])
-    return np.vstack([*S, B[-1][3][None]]), np.r_[np.concatenate(U), len(B)]
+    B = np.asarray(B); n = np.maximum(2, np.ceil(np.sqrt((np.diff(B, axis=1) ** 2).sum(-1)).sum(1) / step)).astype(int); i = np.repeat(np.arange(len(B)), n); u = (np.arange(n.sum()) - np.r_[0, np.cumsum(n)[:-1]][i]) / n[i]; t = u[:, None]; a, b, c, d = B[i].transpose(1, 0, 2)
+    return np.vstack([(1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t * t * c + t ** 3 * d, B[-1][3][None]]), np.r_[i + u, len(B)]
+
+
+_ways, _views = OrderedDict(), OrderedDict()                                                # what was worked out a moment ago: a judge asks for the same curve and the same view many times
+
+
+def _kept(d, k, make, most):
+    if k in d: d.move_to_end(k); return d[k]
+    d[k] = v = make()
+    if len(d) > most: d.popitem(last=False)
+    return v
 
 
 class Shape:
@@ -59,7 +68,7 @@ class Shape:
         self.id, self.kind, self.P, self.corner, self.color, self.on, self.width, self.alpha, self.blur, self.to, self.span = id, kind, np.asarray(P, float).reshape(-1, 2), np.asarray(corner, bool), color, tuple(on), width, alpha, blur, to, span
         self.rimw = None                                                                  # of a closed shape: how wide the master's ink is along its outline, a number a point (0: not found)
     closed = property(lambda s: s.kind in ("fill", "shade"))
-    def curve(self, step=2.0): return sample(pieces(self.P, self.corner, self.closed), step)
+    def curve(self, step=2.0): return _kept(_ways, (self.P.tobytes(), self.corner.tobytes(), self.closed, step), lambda: sample(pieces(self.P, self.corner, self.closed), step), 6000)
     def widths(self, u):
         """the stroke's width at places along it: given at its points (one a point) or as start-middle-end"""
         w = np.asarray(self.width, float); x = np.linspace(0, len(self.P) - 1, len(w)); return np.interp(u, x, w)
@@ -76,9 +85,16 @@ class Layer:
     def __getitem__(self, id): return next((s for s in self.shapes if s.id == id), None)
 
     def render(self, at, scale, size, ss=2):
+        """a window of the part: (premultiplied colour, alpha). Not to be written into: the next one who asks gets the same"""
+        return _kept(_views, (self.text(), tuple(map(float, at)), float(scale), tuple(size), ss), lambda: self._render(at, scale, size, ss), 16)
+
+    def _render(self, at, scale, size, ss):
         """-> RGBA float, not premultiplied-free: (premultiplied colour, alpha) of a window. at: its corner in the master, scale: master pixels to one of its pixels, size: (w, h)"""
         w, h = size[0] * ss, size[1] * ss; k = ss / scale; C, A = np.zeros((h, w, 3), np.float32), np.zeros((h, w), np.float32); at = np.asarray(at, float); masks = {}; go = lambda P: (np.asarray(P) - at) * k; st = max(1.2, 1.2 * scale)
         for s in self.shapes:
+            q = self[s.on[0]] if s.kind == "edge" and s.on else s
+            if q is not None and len(q.P): a, b = q.P.min(0), q.P.max(0); far = .3 * float((b - a).max()) + 40 + 3 * s.blur + float(np.max(s.width if s.width is not None else 0)); lo, hi = at - far, at + np.array(size) * scale + far
+            if q is not None and len(q.P) and ((b < lo).any() or (a > hi).any()): continue  # nowhere near this window
             W = None
             if s.kind == "edge":
                 b = self[s.on[0]] if s.on else None
