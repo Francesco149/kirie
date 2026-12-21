@@ -15,7 +15,7 @@ work was not rigging. It was mending pictures that had been **cut** instead of *
 | 7 | Earrings slide over the cheek; a hat takes a piece of face along; hair moves with a small hat | an ornament tied to the wrong carrier, or two things in one cel | `rides` in the cast file gives an ornament the depth of what it sits on; ornaments that hang are parts of their own |
 | 8 | A forearm stretches while the hand holds a hat | one end follows the head, the other the chest | keep hands off the head in the master; gate `stretch` |
 | 9 | The fringe slides as one plate, the head "looks straight while moving its neck" | flat layers shifted against each other | one pose function turns every point by its depth; gate `turn` |
-| 10 | A closed eye shows a sliver of white; the lid line floats; skin between lash and white | lid pictures swapped or squashed | lid line folded along measured curves; gates `shut`, `lid` |
+| 10 | A closed eye shows a sliver of white; the lid line floats; skin between lash and white | lid pictures swapped or squashed | lid line folded along measured curves, one lash at a time; gates `shut`, `lid`, `leak`, `ghost lash` |
 | 11 | The neck ends in mid-air under a lifted chin | neck painted only as far as it showed | the neck runs on behind the head and follows it; gate `bare` |
 | 12 | Hair stops dead, or whips like a spring | no physics, or physics at its limit | gate `physics`: moves, comes to rest, does not hang at its limit |
 

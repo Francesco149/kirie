@@ -66,7 +66,7 @@ def check_model(cast, f, R, C=None, width=640):
         Q = body_poses(params); F = Shot(m3, Q)
         for c in cast.sheets(): s = json.loads((c.run / "sheet.json").read_text()); _motion(c, Window(F, s["at"], s["px"], s["size"], info["sheets"]), Q, Cels(c), {i: q for i, (sh, q) in info["sheets"].items() if sh == c.sheet}, R, width, only=True)
         _stand(F, Q, f, R, info["sheets"])
-    _rest(cast, S, f, R); _turn(S, PS, f, R, W and width / W); _travel(cast, S, PS, f, R, parts); _gap(cast, S, PS, f, R, parts); _bend(S, PS, f, R, C); _seat(cast, S, PS, f, R, C, parts); _eyes(m3, f, R); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
+    _rest(cast, S, f, R); _turn(S, PS, f, R, W and width / W); _travel(cast, S, PS, f, R, parts); _through(S, PS, f, R); _gap(cast, S, PS, f, R, parts); _bend(S, PS, f, R, C); _seat(cast, S, PS, f, R, C, parts); _eyes(m3, f, R); _blink(m3, f, R); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
     n = sum(S.j["verts"]); lim = (LIM["verts"], LIM["moc_mb"]) if not info.get("sheets") else (1.4 * LIM["verts"], 2 * LIM["moc_mb"]); R.add("size", "moc3", [n, round(st_, 1)], list(lim), n <= lim[0] and st_ <= lim[1]); return S
 
 
@@ -205,6 +205,32 @@ def _stand(S, Q, f, R, sheets):
         p = S.points(0, id); a, b = p[:, 1].argmin(), p[:, 1].argmax(); n0 = np.hypot(*(p[a] - p[b])); straight = [k for k in range(S.n) if not any(Q[k].get(f"ParamArm{c}B") for c in "LR")]; v = max((abs(np.hypot(*(S.points(k, id)[a] - S.points(k, id)[b])) / n0 - 1), k) for k in straight); R.add("stand", q, round(float(v[0]), 3), LIM["arm"], v[0] <= LIM["arm"], note="" if v[0] <= LIM["arm"] else f"the arm changes its length at {json.dumps(Q[v[1]])}")
 
 
+def _through(S, PS, f, R, width=520):
+    """background seen through the head when she turns or tilts, where there was none at rest: beside an ear, between the hair and what it is tied into. A gap that is drawn (lace, an open curl) goes with the mesh it is drawn on: carried back to rest by that mesh it is a gap there too. So a pixel counts only when every part round it says that something covered this place at rest. In percent of a square as wide as half the face"""
+    h = f["head"]; r = h["R"]; box = (h["cx"] - 2 * r, h["crown"] - .5 * r, h["cx"] + 2 * r, h["chin"] + 1.2 * r); q = width / (box[2] - box[0]); o = np.array(box[:2]); out = []
+    def look(k):
+        al, top = None, None
+        for id, a in S.layers(k, box, width):
+            if al is None: al, top = np.zeros(a.shape[:2], np.float32), np.full(a.shape[:2], -1)
+            top[a[..., 3] > .5] = S.ids.index(id); al = np.maximum(al, a[..., 3])
+        return al, top
+    rest = look(0)[0] > .5; full = nd.binary_erosion(rest, iterations=2)                  # (a hair's breadth beside an edge is not covered)
+    def solid(a): z = np.pad(a[..., 3], 8); return z[z > .1].size and (z > .9).sum() / nd.binary_closing(z > .1, iterations=5).sum() > .72
+    lace = {S.ids.index(id) for id, a in S.layers(0, box, width) if not solid(a) and not id.startswith(("Eye", "Iris", "Lash", "Brow", "Crease", "Line", "Lip", "Mouth", "SkinTint"))}      # what one can see through anyway: a veil, lace, glasses
+    for k, p in enumerate(PS):
+        if not p or not {a for a, v in p.items() if v} <= {A + c for c in "XYZ"}: continue
+        al, top = look(k); hole = nd.binary_opening(nd.binary_fill_holes(al > .5) & (al < .5), iterations=1); lab, n = nd.label(hole); bad = np.zeros_like(hole)
+        for i, w in enumerate(nd.find_objects(lab)):
+            w = tuple(slice(max(s.start - 4, 0), s.stop + 4) for s in w); z = lab[w] == i + 1; rim = nd.binary_dilation(z, iterations=3) & ~z; ids, n_ = np.unique(top[w][rim], return_counts=True); ids = [d for d, c in zip(ids, n_) if d >= 0 and c > .08 * rim.sum()]; ys, xs = np.nonzero(z); P = np.c_[xs + w[1].start, ys + w[0].start] / q + o; ok = np.ones(len(P), bool)
+            if lace & set(ids): continue
+            for d in ids:
+                a, b = S.points(k, S.ids[d]), S.points(0, S.ids[d]); g, j = cKDTree(a).query(P, k=min(4, len(a))); g = 1 / (g + 1e-3); Q = P - ((a - b)[j] * g[..., None]).sum(1) / g.sum(1)[:, None]; u = np.round((Q - o) * q).astype(int); ok &= full[np.clip(u[:, 1], 0, full.shape[0] - 1), np.clip(u[:, 0], 0, width - 1)]
+            hd = S.points(k, "Head"), S.points(0, "Head"); g, j = cKDTree(hd[0]).query(P); Q = P - (hd[0] - hd[1])[j]; ok &= (np.abs(Q[:, 0] - h["cx"]) < 1.35 * r) & (Q[:, 1] < h["chin"])      # (below the chin hair and neck may part as they like)
+            bad[ys[ok] + w[0].start, xs[ok] + w[1].start] = True
+        bad = nd.binary_opening(bad, iterations=1); b = _b(bad); out.append((100 * float(bad.sum()) / (q * r) ** 2, k, [100 * v / m for v, m in zip((b[0] / q + o[0], b[1] / q + o[1], b[2] / q + o[0], b[3] / q + o[1]), (S.W, S.H, S.W, S.H))]))
+    v, k, w = max(out, default=(0.0, 0, [])); R.add("window", "head", round(v, 2), LIM["window"], v <= LIM["window"], [w] if v > LIM["window"] else [], note=f"the background shows through at {json.dumps({a[10:]: b for a, b in PS[k].items()})}: what lies there ends where something lay on it at rest" if v > LIM["window"] else ""); return out
+
+
 def _travel(cast, S, PS, f, R, parts):
     """what is behind the head's axis travels less than the face, whichever way she turns, or it seems to slide the wrong way; and what hangs below the shoulders lies on the back and hardly follows the head at all"""
     h = f["head"]; at = {tuple(sorted((a, b) for a, b in p.items() if b)): k for k, p in enumerate(PS)}; pose = lambda **k: at[tuple(sorted((A + a, b) for a, b in k.items()))]; r = h["R"]; kx, ky, kz = pose(X=30), pose(Y=-30), pose(Z=30)
@@ -240,6 +266,26 @@ def _eyes(m3, f, R):
         L = dict(G.layers(k, box, 700)); part.append([float((L[f"Iris{c}"][..., 3] * (1 - L[f"LashUp{c}"][..., 3])).sum()) if f"Iris{c}" in L and f"LashUp{c}" in L else 1.0 for c in "LR"])
     w = min((min(part[k][c] / max(part[0][c], 1) for c in (0, 1)), k) for k in range(1, G.n)); R.add("gaze", "eyes", round(w[0], 2), LIM["gaze"], w[0] >= LIM["gaze"], note="" if w[0] >= LIM["gaze"] else f"an iris goes under its lid at {json.dumps(Q[w[1]])}")
     R.add("shut", "eyes", round(shut, 3), LIM["shut_white"], shut <= LIM["shut_white"], note="eye white or iris showing in a shut eye" if shut > LIM["shut_white"] else ""); R.add("lid", "eyes", round(gap[0], 1), LIM["lid_gap_px"], gap[0] <= LIM["lid_gap_px"], note=f"skin between the lash and the white at {gap[1]}" if gap[0] > LIM["lid_gap_px"] else "")
+
+
+def _blink(m3, f, R):
+    """a slow blink, looked at where the open lash gives way to the shut one. ghost lash: two lashes at once, both half transparent. leak: iris or white over or beside the shut lash (a mask does not ask how opaque it is, so an iris can outlive its white)"""
+    O = lambda o, s=0: {f"ParamEye{x}Open": o for x in "LR"} | {f"ParamEye{x}Smile": s for x in "LR"}; low = [(o, s) for o in (0, .03, .05, .08) for s in (0, .5, 1)]; way = [.05, .06, .07, .075, .08, .085, .095, .1, .11, .12, .14]; P = [O(1)] + [O(*q) for q in low] + [O(o) for o in way]; S = Shot(m3, P)
+    h = f["head"]; r = h["R"]; ey = np.mean([e["bot"][1] for e in f["eyes"].values()]); box = (h["cx"] - r, ey - .7 * r, h["cx"] + r, ey + .3 * r); wd = 1100; px = 2 * r / wd; eye = sum((e["x"][1] - e["x"][0]) * (e["bot"][1] - e["top"]) for e in f["eyes"].values()) / px ** 2; leak, two = (0.0, 0), (0.0, 0)
+    for k in range(1, S.n):
+        L = S.layers(k, box, wd); over = np.ones((int(round(wd / 2)), wd), np.float32); ink = 1 - over
+        if k <= len(low):
+            v = 0.0
+            for id, a in reversed(L):
+                if id.startswith(("Hair", "Cord", "Swing")): continue
+                if id.startswith(("EyeWhite", "Iris")): v += float((a[..., 3] * over).sum())
+                over = over * (1 - a[..., 3])
+            leak = max(leak, (100 * v / eye, k)); continue
+        for id, a in L:
+            if id.startswith(("LashUp", "LashShut")) and not id.endswith("Over"): ink = 1 - (1 - ink) * (1 - a[..., 3])
+        two = max(two, (float(nd.binary_opening((ink > .2) & (ink < .85), iterations=1).sum() / max((ink > .1).sum(), 1)), k))
+    at = lambda k: f"open {P[k]['ParamEyeLOpen']} smile {P[k]['ParamEyeLSmile']}"
+    R.add("ghost lash", "eyes", round(two[0], 2), LIM["ghost_lash"], two[0] <= LIM["ghost_lash"], note=f"the lashes are half transparent at {at(two[1])}" if two[0] > LIM["ghost_lash"] else ""); R.add("leak", "eyes", round(leak[0], 2), LIM["leak"], leak[0] <= LIM["leak"], note=f"iris or white shows at a shut lash at {at(leak[1])}, in percent of the eye" if leak[0] > LIM["leak"] else "")
 
 
 def _physics(m3, R):
