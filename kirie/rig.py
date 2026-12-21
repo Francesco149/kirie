@@ -77,7 +77,7 @@ def _limb(q, far, B, m, add, P, phys, S, size):
     if q in ("arm_r", "arm_l"):
         A = Arm(a[..., 3], box, -1 if q == "arm_r" else 1, B.cx, {k: np.array(v) * [W_, H_] for k, v in pt.get("joints", {}).items()}); s = q[-1].upper(); far_ = float(pt.get("reach", 1.0)); X = dict(ParamBodyAngleX=(-10, 0, 10), ParamBodyAngleY=(-10, 0, 10), ParamBodyAngleZ=(-10, 0, 10), ParamBreath=(0, 1))
         for k, r in ((f"ParamArm{s}A", 30), (f"ParamArm{s}B", 30), (f"ParamHand{s}", 10)): P(k, -r, r)      # the names of Live2D's standard list; + spreads the arm
-        if "ParamSwingArms" not in m.params: P("ParamSwingArms", -1, 1); P("ParamSwingArmsTip", -1, 1); phys.append(("Arms", [("ParamBodyAngleX", 60, "X"), ("ParamBodyAngleZ", 50, "Angle"), ("ParamAngleX", 20, "X")], [("ParamSwingArms", 1, 1.0), ("ParamSwingArmsTip", 2, 1.0)], [(0, 0, 1, 1, 1, 0), (0, 13, .9, .85, 1.1, 13), (0, 25, .88, .8, 1.05, 12)]))
+        if "ParamSwingArms" not in m.params: P("ParamSwingArms", -1, 1); P("ParamSwingArmsTip", -1, 1); phys.append(("Arms", [("ParamBodyAngleX", 60, "X"), ("ParamBodyAngleZ", 50, "Angle"), ("ParamBodyAngleY", 25, "X")], [("ParamSwingArms", 1, 1.0), ("ParamSwingArmsTip", 2, 1.0)], [(0, 0, 1, 1, 1, 0), (0, 13, .9, .85, 1.1, 13), (0, 25, .88, .8, 1.05, 12)]))
         m.warp(f"Carry{s}", None, _rect(a, box, .25), 12, 6, X, lambda p, g: A.carry(g, B, p["ParamBodyAngleX"], p["ParamBodyAngleY"], p["ParamBodyAngleZ"], p["ParamBreath"]))
         m.rotation(f"Shoulder{s}", f"Carry{s}", A.S, {f"ParamArm{s}A": (-30, 0, 30), "ParamSwingArms": (-1, 0, 1)}, lambda p: -A.side * (26 if p[f"ParamArm{s}A"] > 0 else 5) * far_ * p[f"ParamArm{s}A"] / 30 - 4 * p["ParamSwingArms"])
         def fn(p, V):
@@ -121,11 +121,11 @@ def _limb(q, far, B, m, add, P, phys, S, size):
                 D.append(dist)
             w = np.exp(-(np.array(D) - np.min(D, 0)) / wide)
             return np.sum(w[..., None] * G, axis=0) / w.sum(0)[:, None]
-        drive = [("ParamBodyAngleX", 60, "X"), ("ParamBodyAngleZ", 45, "Angle"), ("ParamAngleX", 20, "X"), ("ParamBreath", 35, "X")]
+        drive = [("ParamBodyAngleX", 60, "X"), ("ParamBodyAngleZ", 45, "Angle"), ("ParamBodyAngleY", 25, "X"), ("ParamBreath", 35, "X")]
     else:
         al = a[..., 3] > 60; i = np.flatnonzero(al.any(1))[0]; r = np.array([np.flatnonzero(al[i]).mean() * box[2] + box[0], i * box[2] + box[1]]) if sp.get("root", "top") == "top" else np.array(sp["root"], float) * [W_, H_]; pin = sp.get("pin", .05)
         def fn(p, V): d = V - r; q_ = np.clip((np.hypot(*d.T) / L - pin) / (1 - pin), 0, 1.1); an = -amp * (p[n1] * q_ ** .7 + p[n2] * .9 * np.clip((q_ - .35) / .65, 0, 1.2) ** 1.5); return r + np.c_[d[:, 0] * np.cos(an) - d[:, 1] * np.sin(an), d[:, 0] * np.sin(an) + d[:, 1] * np.cos(an)]
-        drive = [("ParamBodyAngleX", 70, "X"), ("ParamBodyAngleZ", 50, "Angle"), ("ParamAngleX", 10, "X")]
+        drive = WORN
     phys.append((id, drive, [(n1, 1, 1.0), (n2, 2, 1.0)], [(0, 0, 1, 1, 1, 0), (0, ln, .92, .85, 1.2, ln), (0, 2 * ln, .9, .8, 1.1, ln)])); add(id, a, box, "Breath", 50, {n1: (-1, 0, 1), n2: (-1, 0, 1)}, fn)
 
 
@@ -513,7 +513,7 @@ def build(cast, f, out, atlas=4096):
             sp = pt.get("swing") or (dict(roots=[[(cx - .6 * R) / W_, H.eye / H_], [(cx + .6 * R) / W_, H.eye / H_]], amount=3, length=14, pin=.2) if k == "hair_long" else None)
             if sp:
                 n1, n2 = f"ParamSwing{id}", f"ParamSwing{id}Tip"; P(n1, -1, 1); P(n2, -1, 1); go = swing(a, box, sp, None); ln = float(sp.get("length", 10))
-                fn = lambda p, V, go=go, n1=n1, n2=n2: go(V, p[n1], p[n2]); ax = {n1: (-1, 0, 1), n2: (-1, 0, 1)}; drive = HAIR
+                fn = lambda p, V, go=go, n1=n1, n2=n2: go(V, p[n1], p[n2]); ax = {n1: (-1, 0, 1), n2: (-1, 0, 1)}; drive = WORN if pt.get("on") == "body" and "drape" not in pt else HAIR      # (a lock draped over the shoulder still hangs from the head)
                 if k == "hair_long" and "fall" in pt:
                     # Swing by height along the curtain. A radial swing about
                     # each temple strains neighbouring curls of unequal length.
@@ -529,7 +529,7 @@ def build(cast, f, out, atlas=4096):
                         d = L * np.radians(sp.get("amount", 6)) * (sway + tip)
                         return np.c_[x + d, y - d * d / (2 * L)]
                 if sp.get("rigid") and depth == EAR:                                       # an earring hangs down, whatever the head does: gravity is in the mesh, physics only adds the swing
-                    rr = np.array(sp.get("roots") or [sp["root"]], float) * [W_, H_]; drive = [("ParamAngleX", 60, "X"), ("ParamAngleZ", 45, "X"), ("ParamBodyAngleX", 40, "X")]; ax["ParamAngleZ"] = (-30, 0, 30); f0 = fn
+                    rr = np.array(sp.get("roots") or [sp["root"]], float) * [W_, H_]; drive = LOBE; ax["ParamAngleZ"] = (-30, 0, 30); f0 = fn
                     def fn(p, V, f0=f0, rr=rr): q = f0(p, V); c = rr[np.argmin([np.hypot(*(V - r).T) for r in rr], 0)]; w = -np.radians(.85 * ROLL * p["ParamAngleZ"] / 30); d = q - c; return c + np.c_[d[:, 0] * np.cos(w) - d[:, 1] * np.sin(w), d[:, 0] * np.sin(w) + d[:, 1] * np.cos(w)]
                 phys.append((id, drive, [(n1, 1, 1.0), (n2, 2, 1.0)], [(0, 0, 1, 1, 1, 0), (0, ln, .92, .85, 1.2, ln), (0, 2 * ln, .9, .8, 1.1, ln)]))
             else: fn, ax = (lambda p, V: V), {}
@@ -545,7 +545,10 @@ def build(cast, f, out, atlas=4096):
 
 
 FPS = 60                                                                                # the physics steps at this rate whatever the program draws at: without it a swing takes twice as long to settle at 30 frames a second as at 120
-HAIR = [("ParamAngleX", 60, "X"), ("ParamAngleZ", 60, "Angle"), ("ParamBodyAngleX", 40, "X"), ("ParamBodyAngleZ", 40, "Angle")]
+# What throws a swing. The heaviest first: The exporter reads four inputs and drops the rest without a word. A nod counts as a push to the side, the only way a string can answer it
+HAIR = [("ParamAngleX", 60, "X"), ("ParamAngleZ", 60, "Angle"), ("ParamAngleY", 40, "X"), ("ParamBodyAngleX", 40, "X"), ("ParamBodyAngleZ", 40, "Angle")]
+LOBE = [("ParamAngleX", 60, "X"), ("ParamAngleZ", 45, "X"), ("ParamAngleY", 40, "X"), ("ParamBodyAngleX", 40, "X")]      # an earring: gravity is in its mesh
+WORN = [("ParamBodyAngleX", 70, "X"), ("ParamBodyAngleZ", 50, "Angle"), ("ParamBodyAngleY", 30, "X")]                    # on the body: a turn of the head alone does not reach it
 
 
 def _physics(name, inputs, outputs, particles):
