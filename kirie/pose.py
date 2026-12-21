@@ -19,6 +19,7 @@ def curve(y, ys, vs):
 
 
 AXIS = .48                                                                              # the head turns about the neck, which stands behind its middle: all of it travels, the face most
+NOD = .60                                                                               # and it nods on that neck as a solid: up and down too all of it goes along by one and the same step, the crown a third of the nose's way
 EAR = .17                                                                              # an ear's depth on the near side; on the far side it slips back behind the cheek (turn)
 
 
@@ -93,7 +94,7 @@ class Head:
         dx = z * a - X * ca * (1 - u ** 4); dy = -z * b - Y * cb * (1 - v ** 4)              # the outline of a solid does not shrink when it turns: other parts of it come round
         if isinstance(kind, float) and kind != EAR:                                         # stiff things at the sides (horns, animal ears): the far one tucks in behind the head and narrows, the near one opens
             far = ss(0, .30, np.sign(X) * a) * ss(.35, 1.0, np.abs(X) / self.R); near = ss(0, .30, -np.sign(X) * a) * ss(.35, 1.0, np.abs(X) / self.R); dx = dx - X * .055 * far + X * .03 * near
-        dx = dx + AXIS * self.R * a; e = ss(self.eye, self.crown - .1 * self.H, y); dy = dy + b * e * .13 * self.R      # looking up the crown sinks back, looking down it comes over
+        dx = dx + AXIS * self.R * a; e = ss(self.eye, self.crown - .1 * self.H, y); dy = dy + b * (e * .13 - NOD) * self.R      # looking up the crown sinks back, looking down it comes over
         dy = dy + .10 * a * b * X * 1.0                                                      # a turned and lifted head leans its eye line a little
         k = 1 + .05 * (-X / self.R * a) * np.clip(z / self.R, 0, 1)                          # near side a touch larger, far side smaller
         Q = np.stack([x + dx + X * (k - 1), y + dy + Y * (k - 1)], 1)
@@ -201,7 +202,7 @@ class Body:
         """the neck's top goes with the skull (it must never show its end under a lifted chin), its foot stays with the shoulders"""
         P = np.asarray(P, float); x, y = P[:, 0], P[:, 1]; k = (1 - ss(head.chin - .70 * self.R, self.nape, y)) * (1 - ss(1.15 * self.neck, 1.9 * self.neck, np.abs(x - self.cx)))
         a = np.radians(ROLL * az / 30) * k; px, py = head.pivot; X, Y = x - px, y - py
-        lift = np.sin(PITCH * ay / 30) * self.R * (.22 if ay > 0 else .12) * k; side = np.sin(YAW * ax / 30) * self.R * .30 * k
+        lift = np.sin(PITCH * ay / 30) * self.R * ((.22 if ay > 0 else .12) + NOD) * k; side = np.sin(YAW * ax / 30) * self.R * .30 * k
         return np.stack([px + X * np.cos(a) - Y * np.sin(a) + side, py + X * np.sin(a) + Y * np.cos(a) - lift], 1)
 
 
