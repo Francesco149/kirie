@@ -35,7 +35,7 @@ Kept in `runs/NAME/draw/PART.txt` in master pixels, and as `PART.svg` for any ve
 |---|---|---|
 | lines found | 90 % | a missing strand, fold, crease; an outline in the wrong place |
 | false lines | 8 % | lines the master does not have; an outline beside its place |
-| colour | 96 % | a wrong tone, a shadow or a light that is not there |
+| colour | 98.5 % | between the lines: a wrong tone, a shadow or a light that is not there |
 | largest wrong patch | 350 square units | one missing shadow in a part that is right otherwise |
 | faulty edge | 60 units | an outline with no ink (also where it is hidden: it comes out when she moves), a line that hangs in the air, an edge that stops where something covers it |
 

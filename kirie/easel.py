@@ -19,7 +19,7 @@ from .draw import INK, Layer, Shape, Snap, hexa, lab, parse
 from .ground import ground
 
 cv2.setNumThreads(3)
-LIM = dict(found=90.0, false=8.0, colour=96.0, blob=350, miss=30, bare=60)      # shares in percent, lengths and areas in units of the frame
+LIM = dict(found=90.0, false=8.0, colour=98.5, blob=350, miss=30, bare=60)      # shares in percent, lengths and areas in units of the frame
 
 
 _far = lambda m: cv2.distanceTransform((~m).astype(np.uint8), cv2.DIST_L2, 5)               # how far every pixel is from the marked ones
@@ -100,8 +100,9 @@ class Board:
         LR, LC = lab(R), lab(C); d = np.full(z.shape, 1e9, np.float32); sR = cv2.blur(LR, (3, 3)); sC = cv2.blur(LC, (3, 3))
         for dy in (-3, 0, 3):
             for dx in (-3, 0, 3): q = np.roll(sR, (dy, dx), (0, 1)); d = np.minimum(d, np.sqrt(((q - sC) ** 2).sum(-1)))
-        off = (d > 9) & z; blob = nd.binary_opening(off & (_far(r_ | m_) > 1.0), iterations=2)
-        S = dict(found=round(100 * (1 - miss.sum() / max((r_ & zi).sum(), 1)), 1), false=round(100 * extra.sum() / max((m_ & near).sum(), 1), 1), colour=round(100 * (1 - off.sum() / z.sum()), 1), area=int(z.sum()))
+        off = (d > 9) & z; flat = _far(r_ | m_) > 2.0                                     # between the lines: these have judges of their own, and their soft edges are nobody's colour
+        blob = nd.binary_opening(off & (_far(r_ | m_) > 1.0), iterations=2)
+        S = dict(found=round(100 * (1 - miss.sum() / max((r_ & zi).sum(), 1)), 1), false=round(100 * extra.sum() / max((m_ & near).sum(), 1), 1), colour=round(100 * (1 - (off & flat).sum() / max((z & flat).sum(), 1)), 1), area=int(z.sum()))
         for name, m in (("a line is missing", miss), ("your line has none there in the drawing", extra)):
             l, n = nd.label(nd.binary_dilation(m, iterations=2))
             for i, s in enumerate(nd.find_objects(l)):
