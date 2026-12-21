@@ -20,7 +20,7 @@ part = "the PONYTAIL: the big messy side ponytail, ash blonde outside and burnt 
 hidden = "It is complete from its root to its tips, also behind the cord and the front hair."
 without = "no head, no fringe, no front locks, no cord, no body"
 rides = "hair_back"                                # turns with the head at the depth of the back hair
-swing = {root = [0.60, 0.16], amount = 7}          # hangs from here (fractions of the picture), swings 7 degrees
+swing = {root = [0.60, 0.16], amount = 7}          # hangs from here (fractions of the picture), swings 7 degrees; how fast follows from its length
 ```
 
 All places are fractions of the master (0..1, from the top left). `kirie grid NAME` lays a grid over it to read them off.
@@ -44,7 +44,7 @@ All places are fractions of the master (0..1, from the top left). `kirie grid NA
 | `behind_cheek = true` | On a pair of ear pendants with `rides = "ear"` and `swing.roots`: let the far one pass behind the jaw. |
 | `tuck = 0.235` | On `hair_front` after `head`: put the locks below this y fraction behind the cheek (starts at next mesh row). Use where hair parts to show the ear. |
 | `drape = 0.53` | For `on = "body"` with one `swing.root` and `rides`: the root follows the head at that depth, easing into the body by this y fraction. Set the root behind the ear, not down at the tie. |
-| `swing` | `root` (or `roots`, one a side), `amount` in degrees, `plumb` (how far it keeps hanging straight down when the head tilts: 1 is a plumb line), `length` (longer is slower), `pin` (how much of it stays still at the root), `rigid = true` (an earring turns as a whole), `along` (only a loose end of something stiff swings: the fold and the tip of a hat's point, `[[x, y], [x, y]]`) |
+| `swing` | `root` (or `roots`, one a side), `amount` in degrees (left out: from the drawn length, 12 for an earring, 7 for a tail; half as much for hair on the back), `plumb` (how far it keeps hanging straight down when the head tilts: 1 is a plumb line), `length` (longer is slower; left out it follows from the drawing, 5 for an earring, 14 for a tail as long as a forearm, 22 for a mane to the knees: write it only to overrule that, for something stiff say), `pin` (how much of it stays still at the root), `rigid = true` (an earring turns as a whole), `along` (only a loose end of something stiff swings: the fold and the tip of a hat's point, `[[x, y], [x, y]]`) |
 | `window` | where it is, `[x0, y0, x1, y1]`: for painting with local models, which get small things from an enlarged window (docs/LOCAL.md) |
 | `between = "tails"` | on `hair_back`: the inside of the hair hangs as one closed curtain between these two tails, in their dark shade |
 | `outer = 0.7` | on `hair_back`: the inside of the hair has another colour than the outside. Beyond this share of its half width it takes the front hair's shade: that is what shows beside it in a turn |
