@@ -1,8 +1,8 @@
 // A webcam moves the model. MediaPipe's face landmarker runs in the page; no picture leaves it.
-// follow(model, { held, note, mouth }) -> stop(). held: a Map of parameters somebody else has in hand; mouth(): false when a microphone drives it
+// follow(model, { held, note, mouth }) -> stop(). held: a Map of parameters somebody else has in hand; mouth(): false when a microphone drives it; own: the face she rests with, where that is not the drawing's
 const CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.21", TASK = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 
-export async function follow(model, { held = new Map(), note = () => {}, mouth = () => true } = {}) {
+export async function follow(model, { held = new Map(), note = () => {}, mouth = () => true, own = {} } = {}) {
   note("Loading the face tracker");
   const V = await import(`${CDN}/vision_bundle.mjs`), files = await V.FilesetResolver.forVisionTasks(`${CDN}/wasm`);
   const make = (delegate) => V.FaceLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: TASK, delegate }, runningMode: "VIDEO", outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true });
@@ -13,7 +13,7 @@ export async function follow(model, { held = new Map(), note = () => {}, mouth =
   for (const f of ["look", "eyeBlink"]) model.setEffect(f, false);
   note("Look straight ahead for a moment");
   let live = true, zero = null, n = 0;
-  const s = {}, deg = 180 / Math.PI, cl = (x, a, b) => Math.min(b, Math.max(a, x)), put = (k, x, a = .45) => { s[k] = s[k] === undefined ? x : s[k] + (x - s[k]) * a; if (!held.has(k)) model.setParameter(k, s[k]); };
+  const s = {}, deg = 180 / Math.PI, cl = (x, a, b) => Math.min(b, Math.max(a, x)), put = (k, x, a = .45) => { s[k] = s[k] === undefined ? x : s[k] + (x - s[k]) * a; if (!held.has(k)) model.setParameter(k, s[k] + (own[k] || 0) * (1 - Math.min(1, Math.abs(s[k])))); };
   const tick = () => {
     if (!live) return;
     const r = T.detectForVideo(v, performance.now());

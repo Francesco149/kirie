@@ -54,6 +54,19 @@ All places are fractions of the master (0..1, from the top left). `kirie grid NA
 
 Top level: `order` (optional array of part names from back to front, as on a body sheet; fixes an ambiguous overlap, e.g. a braid that must always stay behind the face), `hair_shadow` (0 to 1, the fringe's shadow on the skin; .5), `chin_shadow` (0 to 1, the head's shadow on a clean neck; 1 for a whole figure), `texture_scale` (.75), `atlas` (4096), `face_box`.
 
+## The face she rests with
+
+A character may look calmer in the flat drawing than she is. `[rest]` says how she looks when nobody asks anything of her: a smirk, one low brow. One line for each parameter that is not where the drawing has it.
+
+```toml
+[rest]
+ParamMouthForm = 0.85
+ParamBrowRY = -0.71
+ParamBrowLY = -0.50
+```
+
+These become the defaults of the exported model, so sheets, gates and the browser show them. Expressions still end where they would without it. Only the gate `rest` looks at the drawing's own face. The exporter reads the same section.
+
 ## What is worn on the head
 
 A hat, a mask, a horn turns with the head only if every point of it has its own depth, and if it is pinned where it touches. The shapes do both; you say which one it is.
@@ -145,7 +158,7 @@ picture that has to be right.
 - **Hair under a hat, a headscarf, a hood.** The front hair ends under the band. Ask for "a closed dome" only when nothing is worn on the head: otherwise
   there are two crowns when she looks up.
 - **A hat in one cel.** The underside of the brim lies behind the head, the rest before it: two parts, `hat` and `brim`. Measure the `band` on the master; a band that is off by a tenth of the hat's width makes the crown lean in a turn.
-The `fang` mouth style keeps the drawn line at closure with extra stroke weight. Positive form lifts the canine side and reveals a single upper tooth as the smile opens; round vowels cover it. Set `ParamMouthOpenY = 0.0` in the game’s `[rest]` for a closed smile.
+The `fang` mouth style keeps the drawn line at closure with extra stroke weight. Positive form lifts the canine side and reveals a single upper tooth as the smile opens; round vowels cover it. Set `ParamMouthOpenY = 0.0` in `[rest]` for a closed smile.
 
 `smirk = 0.25` at top level (only for `mouth = "fang"`; default 0, range 0–0.35) lifts the canine corner of a closed smile by this much of the drawn half-width at full positive form. The other corner lifts a quarter as much. Eases away on opening; at `ParamMouthOpenY` 0.5 or greater, or non-positive form, there is no extra curl. This does not open the mouth or reveal the fang. With `smirk` enabled, the lower lip strip uses mirrored diagonals to avoid folding its margin on a deep nod with the jaw open.
 
@@ -153,7 +166,7 @@ On an arm with explicit joints, `drape = true` lets a wide panel below the cuff 
 
 On `[parts.brow]`, `over = "hair_front"` draws the whole moving brow above the bangs even if its ink is too pale to trigger automatic overlap detection.
 
-`hood = 0.4` on `[parts.lash_up]` (optional, 0–0.5) gives a slanted, half-lidded look under low brows. It draws the lid edges closer together, most towards the nose. Follows the lower of `ParamBrowRY` and `ParamBrowLY` with a small independent contribution per side. Full effect at −1, back to the drawing with both brows at 0 or above. Set both heights in the game's `[rest]` for a habitual look. A smile already raises the lower lid so applies less; a closed eye is unchanged.
+`hood = 0.4` on `[parts.lash_up]` (optional, 0–0.5) gives a slanted, half-lidded look under low brows. It draws the lid edges closer together, most towards the nose. Follows the lower of `ParamBrowRY` and `ParamBrowLY` with a small independent contribution per side. Full effect at −1, back to the drawing with both brows at 0 or above. Set both heights in `[rest]` for a habitual look. A smile already raises the lower lid so applies less; a closed eye is unchanged.
 
 On `[parts.iris]`, `travel` is the maximum horizontal excursion as a fraction of each eye opening’s width (default 0.20). Reduce for narrow, strongly angled eyes.
 

@@ -541,11 +541,12 @@ def build(cast, f, out, atlas=4096):
             if k in behind: pendants.append(args)
             else: add(*args)
         if k == mouth_after and f.get("mouth"): _mouth(f, H, m, Mouth(f, o.get("mouth", "plain"), o.get("smirk", 0)), turn("face", face_rect, (18, 18), "TurnFace"), cast.run)
-    extra = [dict(name="physics.setFps", args=dict(fps=FPS))] + [_physics(*x) for x in phys] + [dict(name="meta.setStandardGroups", args=dict(eyeBlink=["@param:ParamEyeLOpen", "@param:ParamEyeROpen"], lipSync=["@param:ParamMouthOpenY"]))] + expressions(m.brows)
+    drawn = _resting(m, o.get("rest", {}))
+    extra = [dict(name="physics.setFps", args=dict(fps=FPS))] + [_physics(*x) for x in phys] + [dict(name="meta.setStandardGroups", args=dict(eyeBlink=["@param:ParamEyeLOpen", "@param:ParamEyeROpen"], lipSync=["@param:ParamMouthOpenY"]))] + expressions(m.brows, {p: m.params[p]["default"] - v for p, v in drawn.items()})
     owner = {"HairBack": "hair_back", "Body": "body", "Neck": "body", "Head": "head", "EarR": "head", "EarL": "head", "FarCheekR": "head", "FarCheekL": "head", "HairFront": "hair_front", "HairTucked": "hair_front", **{"".join(w.title() for w in k.split("_")): k for k in cast.order}}; owner |= {n + c: k for k, n in NAMES.items() for c in "LR"}
     if far: owner = {i: q for i, q in owner.items() if i not in ("Body", "Neck")}
     mine = {"Body": "body", "Neck": "body", **{"".join(w.title() for w in q.split("_")): q for q in far if q != "body"}} if far else {}
-    (m.out / "parts.json").write_text(json.dumps(dict(cels={i: owner[i] for i in m.meshes if i in owner}, sheets={i: [far[q][0].sheet, q] for i, q in mine.items() if i in m.meshes}, at=m.at.tolist(), size=[m.W, m.H], meshes=m.meshes))); log = m.write(cast.t.get("name", cast.name), extra, atlas=o.get("atlas", atlas)); return m, log
+    (m.out / "parts.json").write_text(json.dumps(dict(cels={i: owner[i] for i in m.meshes if i in owner}, sheets={i: [far[q][0].sheet, q] for i, q in mine.items() if i in m.meshes}, at=m.at.tolist(), size=[m.W, m.H], drawn=drawn, meshes=m.meshes))); log = m.write(cast.t.get("name", cast.name), extra, atlas=o.get("atlas", atlas)); return m, log
 
 
 FPS = 60                                                                                # the physics steps at this rate whatever the program draws at: without it a swing takes twice as long to settle at 30 frames a second as at 120
@@ -585,11 +586,21 @@ def _physics(name, inputs, outputs, particles):
                 particles=[dict(x=x, y=y, mobility=a, delay=b, acceleration=c, radius=r) for x, y, a, b, c, r in particles], normalization=dict(position=dict(min=-10, default=0, max=10), angle=dict(min=-10, default=0, max=10))))
 
 
-def _expr(name, **v):
-    e = [dict(parameter=f"@param:{k}", value=x, blend="Add") for k, x in v.items() if x]; return dict(name="expression.create", args=dict(name=name, fadeIn=.25, fadeOut=.25, entries=e))
+def _expr(name, off, **v):
+    """off: how far the face she rests with is from the drawing. An expression is added to that, and is to end where it does on a face without one"""
+    v = {k: round(x - off.get(k, 0), 3) for k, x in v.items()}; e = [dict(parameter=f"@param:{k}", value=x, blend="Add") for k, x in v.items() if x]; return dict(name="expression.create", args=dict(name=name, fadeIn=.25, fadeOut=.25, entries=e))
 
 
 both = lambda k, v: {k.replace("#", s): v for s in "LR"}
+
+
+def _resting(m, rest):
+    """[rest] of the character file: the face she rests with becomes the model's defaults -> {parameter: where the drawing has it}"""
+    for p, v in rest.items():
+        if p not in m.params or not m.params[p]["lo"] <= v <= m.params[p]["hi"]: raise ValueError(f"[rest] {p} = {v}: no such parameter, or outside its range")
+    drawn = {p: m.params[p]["default"] for p in rest}
+    for p, v in rest.items(): m.params[p]["default"] = float(v); m.params[p]["keys"].add(float(v))
+    return drawn
 
 
 class Brow:
@@ -602,13 +613,13 @@ class Brow:
     def aim(self, slant): d = slant - self.drawn; return float(np.clip(d / (self.up if d > 0 else self.down), -1, 1))
 
 
-def expressions(brows):
+def expressions(brows, off):
     """the seven faces, from her own brows: brows = {side: Brow}"""
     slant = lambda fn: {f"ParamBrow{c}Angle": round(b.aim(fn(b.drawn)), 3) for c, b in brows.items()}
-    return [_expr("happy", **both("ParamEye#Smile", 1), **both("ParamEye#Open", -1), ParamMouthForm=1, **both("ParamBrow#Y", .5), **both("ParamBrow#Form", .6), **slant(lambda d: max(d, 0))), _expr("smile", **both("ParamEye#Smile", .7), ParamMouthForm=1, **slant(lambda d: max(d, .5 * d))),
-            _expr("angry", **slant(lambda d: min(d - 7, -20)), **both("ParamBrow#Y", -.8), **both("ParamEye#Open", -.15), ParamMouthForm=-.55, ParamMouthOpenY=.18),
-            _expr("sad", **slant(lambda d: max(d + 6, 13)), **both("ParamBrow#Y", .5), **both("ParamBrow#Form", -.6), ParamMouthForm=-1, **both("ParamEye#Open", -.25), ParamEyeBallY=-.45),
-            _expr("smug", **both("ParamEye#Open", -.35), **slant(lambda d: min(d, max(d - 10, -8))), ParamMouthForm=1), _expr("blush", ParamCheek=1), _expr("wink", ParamEyeLOpen=-1, ParamEyeLSmile=1, ParamMouthForm=1)]
+    return [_expr("happy", off, **both("ParamEye#Smile", 1), **both("ParamEye#Open", -1), ParamMouthForm=1, **both("ParamBrow#Y", .5), **both("ParamBrow#Form", .6), **slant(lambda d: max(d, 0))), _expr("smile", off, **both("ParamEye#Smile", .7), ParamMouthForm=1, **slant(lambda d: max(d, .5 * d))),
+            _expr("angry", off, **slant(lambda d: min(d - 7, -20)), **both("ParamBrow#Y", -.8), **both("ParamEye#Open", -.15), ParamMouthForm=-.55, ParamMouthOpenY=.18),
+            _expr("sad", off, **slant(lambda d: max(d + 6, 13)), **both("ParamBrow#Y", .5), **both("ParamBrow#Form", -.6), ParamMouthForm=-1, **both("ParamEye#Open", -.25), ParamEyeBallY=-.45),
+            _expr("smug", off, **both("ParamEye#Open", -.35), **slant(lambda d: min(d, max(d - 10, -8))), ParamMouthForm=1), _expr("blush", off, ParamCheek=1), _expr("wink", off, ParamEyeLOpen=-1, ParamEyeLSmile=1, ParamMouthForm=1)]
 
 
 def _solid(cast, H, k, a, box, tex, size, hats):

@@ -19,7 +19,7 @@ MAP = [("Face Left/Right Rotation", "FaceAngleX", -30, 30, -30, 30, "ParamAngleX
        ("Eye X", "EyeRightX", -1, 1, 1, -1, "ParamEyeBallX", 8), ("Eye Y", "EyeRightY", -1, 1, -1, 1, "ParamEyeBallY", 8),
        ("Brow Height Left", "Brows", 0, 1, -1, 1, "ParamBrowLY", 10), ("Brow Height Right", "Brows", 0, 1, -1, 1, "ParamBrowRY", 10), ("Brow Form Left", "Brows", 0, 1, -1, 1, "ParamBrowLForm", 15), ("Brow Form Right", "Brows", 0, 1, -1, 1, "ParamBrowRForm", 15),
        ("Mouth Smile", "MouthSmile", 0, 1, -1, 1, "ParamMouthForm", 0), ("Mouth Open", "MouthOpen", 0, 1, 0, 2.1, "ParamMouthOpenY", 0), ("Auto Breath", "", 0, 1, 0, 1, "ParamBreath", 0)]
-SAY = dict(happy="eyes shut, laughing", smile="soft smile", angry="angry", sad="sad", smug="smug", blush="red cheeks", wink="wink")
+SAY = dict(happy="eyes shut, laughing", smile="soft smile", angry="angry", sad="sad", smug="smug", blush="red cheeks", wink="wink", rest="her own resting face (leave it on)")
 ZERO, ONE = dict(r=0.0, g=0.0, b=0.0, a=1.0), dict(r=1.0, g=1.0, b=1.0, a=1.0)
 
 
@@ -47,6 +47,8 @@ def folder(c, out):
     """one model, as VTube Studio wants it -> what the page says about it"""
     ex = c.run / "model/export"; m3 = next(ex.glob("*.model3.json")); stem = m3.name[:-len(".model3.json")]; j = json.loads(m3.read_text()); d = out / f"kirie_{stem}"; R = j["FileReferences"]; E = [e["Name"] for e in R.get("Expressions", [])]
     for f in [m3.name, R["Moc"], R["Physics"], R["DisplayInfo"], *R["Textures"], *[e["File"] for e in R.get("Expressions", [])]]: (d / f).parent.mkdir(parents=True, exist_ok=True); shutil.copy(ex / f, d / f)      # only what the model names; a file that is missing stops it here and not on the other machine
+    rest = {p: c.t["rest"][p] - v for p, v in json.loads((c.run / "model/parts.json").read_text()).get("drawn", {}).items()}
+    if rest: E.append("rest"); (d / "expressions/rest.exp3.json").write_text(json.dumps(dict(Type="Live2D Expression", FadeInTime=.25, FadeOutTime=.25, Parameters=[dict(Id=p, Value=round(v, 3), Blend="Add") for p, v in rest.items()])))      # the tracking writes over the model's defaults: here her resting face has to be an expression
     S = Shot(m3, [{}]); params = {p["id"] for p in S.j["params"]}; h = json.loads((c.run / "face.json").read_text())["head"]; r = h["R"]; y = (h["crown"] + h["chin"]) / 2 - .12 * r; w = 1.75 * r; im = Image.fromarray(S.draw(0, (h["cx"] - w, y - w, h["cx"] + w, y + w), 512, bg=(222, 213, 200), smooth=2)); im.save(d / f"ico_{stem}.png")
     (d / f"{stem}.vtube.json").write_text(json.dumps(config(c.t.get("name", c.name), stem, params, E), indent=1)); return dict(name=c.t.get("name", c.name), dir=d.name, icon=im, expressions=E, whole=bool(c.sheets()), mb=sum(f.stat().st_size for f in d.rglob("*") if f.is_file()) / 1e6)
 

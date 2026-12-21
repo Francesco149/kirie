@@ -26,7 +26,7 @@ Limits are in `kirie/gates.json`. Lengths are permille of the canvas width, area
 
 | Gate | Measures | Catches |
 |---|---|---|
-| `rest` | the model at rest against the master; the mouth by itself | a mouth drawn at the wrong place; anything the rig changed at rest |
+| `rest` | the model with the drawing's own face (a character's `[rest]` put back to zero) against the master; the mouth by itself | a mouth drawn at the wrong place; anything the rig changed at rest |
 | `bare` | edges that have no ink and are covered at rest, followed through 25 poses: how much of them comes into view | every kind of unfinished edge, in the pose that shows it. The most useful gate there is |
 | `fold`, `stretch` | per triangle that is really visible: turned over; largest and smallest stretch (99th and 1st percentile) | tearing, rubber |
 | `seam` | meshes over one drawing: the points they share at rest, followed through all poses | a hood torn off at the neck |
@@ -42,7 +42,7 @@ Limits are in `kirie/gates.json`. Lengths are permille of the canvas width, area
 | `physics` | four seconds of head shaking, then rest: every output moves, comes to rest, is not stuck at its limit | dead or frozen hair |
 | `size` | points and megabytes | |
 
-A whole figure is judged in three windows: the master's, and one for each sheet, in fourteen poses of its own (leans, turns, arms spread and bent, cloth swung both ways). `rest` then compares head and hair with the master, and the meshes of a sheet with its
+A whole figure is judged in three windows: the master's, and one for each sheet, in fourteen poses of its own (leans, turns, arms spread and bent, cloth swung both ways). Every pose but the first shows the face she rests with (`[rest]`). `rest` then compares head and hair with the master, and the meshes of a sheet with its
 cels.
 
 `rig/core-check.mjs` loads the file in Live2D's own Cubism Core (their library, from their server, under their licence) and compares every
