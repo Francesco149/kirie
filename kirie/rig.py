@@ -260,7 +260,7 @@ def build(cast, f, out, atlas=4096):
     M = .16 * W_; all_ = (-M, -M, W_ + M, H_ + M) if not far else (m.at[0], -M, m.at[0] + m.W, m.H + .02 * m.H)
     m.warp("BodyTurn", None, all_, 38 if far else 10, 20 if far else 10, dict(ParamBodyAngleX=(-10, 0, 10), ParamBodyAngleY=(-10, 0, 10), ParamBodyAngleZ=(-10, 0, 10)), lambda p, g: B.sway(g, p["ParamBodyAngleX"], p["ParamBodyAngleY"], p["ParamBodyAngleZ"]))
     m.warp("Breath", "BodyTurn", all_, 24 if far else 10, 6, dict(ParamBreath=(0, 1)), lambda p, g: B.breath(g, p["ParamBreath"]))
-    top = "Breath"; phys = Strings(R)
+    top = "Breath"; phys = Strings(R); m.brows = {}
     if C_:                                                                     # each side a weight of its own, with a tip that comes after it (pose.Chest)
         for i, s in enumerate("RL"):                                                      # HER right is on the picture's left
             n = [f"ParamBust{s}{q}" for q in ("X", "Y", "Tip")]; [P(q, -1, 1) for q in n]
@@ -541,7 +541,7 @@ def build(cast, f, out, atlas=4096):
             if k in behind: pendants.append(args)
             else: add(*args)
         if k == mouth_after and f.get("mouth"): _mouth(f, H, m, Mouth(f, o.get("mouth", "plain"), o.get("smirk", 0)), turn("face", face_rect, (18, 18), "TurnFace"), cast.run)
-    extra = [dict(name="physics.setFps", args=dict(fps=FPS))] + [_physics(*x) for x in phys] + [dict(name="meta.setStandardGroups", args=dict(eyeBlink=["@param:ParamEyeLOpen", "@param:ParamEyeROpen"], lipSync=["@param:ParamMouthOpenY"]))] + EXPRESSIONS
+    extra = [dict(name="physics.setFps", args=dict(fps=FPS))] + [_physics(*x) for x in phys] + [dict(name="meta.setStandardGroups", args=dict(eyeBlink=["@param:ParamEyeLOpen", "@param:ParamEyeROpen"], lipSync=["@param:ParamMouthOpenY"]))] + expressions(m.brows)
     owner = {"HairBack": "hair_back", "Body": "body", "Neck": "body", "Head": "head", "EarR": "head", "EarL": "head", "FarCheekR": "head", "FarCheekL": "head", "HairFront": "hair_front", "HairTucked": "hair_front", **{"".join(w.title() for w in k.split("_")): k for k in cast.order}}; owner |= {n + c: k for k, n in NAMES.items() for c in "LR"}
     if far: owner = {i: q for i, q in owner.items() if i not in ("Body", "Neck")}
     mine = {"Body": "body", "Neck": "body", **{"".join(w.title() for w in q.split("_")): q for q in far if q != "body"}} if far else {}
@@ -586,12 +586,29 @@ def _physics(name, inputs, outputs, particles):
 
 
 def _expr(name, **v):
-    e = [dict(parameter=f"@param:{k}", value=x, blend="Add") for k, x in v.items()]; return dict(name="expression.create", args=dict(name=name, fadeIn=.25, fadeOut=.25, entries=e))
+    e = [dict(parameter=f"@param:{k}", value=x, blend="Add") for k, x in v.items() if x]; return dict(name="expression.create", args=dict(name=name, fadeIn=.25, fadeOut=.25, entries=e))
 
 
 both = lambda k, v: {k.replace("#", s): v for s in "LR"}
-EXPRESSIONS = [_expr("happy", **both("ParamEye#Smile", 1), **both("ParamEye#Open", -1), ParamMouthForm=1, **both("ParamBrow#Y", .5)), _expr("smile", **both("ParamEye#Smile", .7), ParamMouthForm=1), _expr("angry", **both("ParamBrow#Angle", -1), **both("ParamBrow#Y", -.8), **both("ParamEye#Open", -.15), ParamMouthForm=-.55, ParamMouthOpenY=.18),
-               _expr("sad", **both("ParamBrow#Angle", 1), **both("ParamBrow#Y", .5), **both("ParamBrow#Form", -.6), ParamMouthForm=-1, **both("ParamEye#Open", -.25), ParamEyeBallY=-.45), _expr("smug", **both("ParamEye#Open", -.35), **both("ParamBrow#Angle", -.4), ParamMouthForm=1), _expr("blush", ParamCheek=1), _expr("wink", ParamEyeLOpen=-1, ParamEyeLSmile=1, ParamMouthForm=1)]
+
+
+class Brow:
+    """one brow's slant, measured on its cel, in degrees: + is worried (the inner end up), - is cross. ParamBrowAngle goes from a clear scowl to a clear worry whatever she is drawn with, so a face is asked for as a slant and not as a step: 15 degrees up from a brow drawn at -36 is still a frown"""
+    CROSS, SAD = -22.0, 14.0
+    def __init__(self, b, box, inn):
+        ys, xs = np.nonzero(b[..., 3] > 76); self.drawn = -float(np.degrees(np.arctan(np.polyfit(xs, ys, 1, w=b[ys, xs, 3] / 255.)[0]))) * inn
+        self.up, self.down = float(np.clip(self.SAD - self.drawn, 15, 55)), float(np.clip(self.drawn - self.CROSS, 9, 32))
+    def turn(self, v): return v * (self.up if v > 0 else self.down)
+    def aim(self, slant): d = slant - self.drawn; return float(np.clip(d / (self.up if d > 0 else self.down), -1, 1))
+
+
+def expressions(brows):
+    """the seven faces, from her own brows: brows = {side: Brow}"""
+    slant = lambda fn: {f"ParamBrow{c}Angle": round(b.aim(fn(b.drawn)), 3) for c, b in brows.items()}
+    return [_expr("happy", **both("ParamEye#Smile", 1), **both("ParamEye#Open", -1), ParamMouthForm=1, **both("ParamBrow#Y", .5), **both("ParamBrow#Form", .6), **slant(lambda d: max(d, 0))), _expr("smile", **both("ParamEye#Smile", .7), ParamMouthForm=1, **slant(lambda d: max(d, .5 * d))),
+            _expr("angry", **slant(lambda d: min(d - 7, -20)), **both("ParamBrow#Y", -.8), **both("ParamEye#Open", -.15), ParamMouthForm=-.55, ParamMouthOpenY=.18),
+            _expr("sad", **slant(lambda d: max(d + 6, 13)), **both("ParamBrow#Y", .5), **both("ParamBrow#Form", -.6), ParamMouthForm=-1, **both("ParamEye#Open", -.25), ParamEyeBallY=-.45),
+            _expr("smug", **both("ParamEye#Open", -.35), **slant(lambda d: min(d, max(d - 10, -8))), ParamMouthForm=1), _expr("blush", ParamCheek=1), _expr("wink", ParamEyeLOpen=-1, ParamEyeLSmile=1, ParamMouthForm=1)]
 
 
 def _solid(cast, H, k, a, box, tex, size, hats):
@@ -766,11 +783,11 @@ def _feature(cast, f, H, m, k, parent, over=None):
                 gx, gy = p["ParamEyeBallX"], p["ParamEyeBallY"]; d = V - cc; go = gx * tx * (.72 if gx * nose > 0 else 1.0); slope = .9 * (mid(cc[0] + go) - mid(cc[0])); return cc + d * [1 - .07 * abs(gx), 1 - .05 * abs(gy)] + [go, slope - gy * (up_ if gy > 0 else dn_)]
             m.mesh(nm, parent, nm, V, uv(V), strip(n, n), dict(ParamEyeBallX=(-1, 0, 1), ParamEyeBallY=(-1, 0, 1)), fn, clip=[f"EyeWhite{c}"])
         elif k == "brow":
-            nc = 16; V = np.stack(np.meshgrid(np.linspace(bx[0], bx[2], nc + 1), np.linspace(bx[1], bx[3], 4)), -1).reshape(-1, 2); cc = np.array([(bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2]); inn = 1 if s == "L" else -1; hw = (bx[2] - bx[0]) / 2
-            def fn(p, V=V, inn=inn, cc=cc, hw=hw):
-                t = (V[:, 0] - cc[0]) / hw * inn; an = np.radians(15 if p[f"ParamBrow{c}Angle"] > 0 else 9) * p[f"ParamBrow{c}Angle"] * -inn; d = V - cc; W = cc + np.c_[d[:, 0] * np.cos(an) - d[:, 1] * np.sin(an), d[:, 0] * np.sin(an) + d[:, 1] * np.cos(an)]
+            nc = 16; V = np.stack(np.meshgrid(np.linspace(bx[0], bx[2], nc + 1), np.linspace(bx[1], bx[3], 4)), -1).reshape(-1, 2); cc = np.array([(bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2]); inn = 1 if s == "L" else -1; hw = (bx[2] - bx[0]) / 2; own = m.brows[c] = Brow(b, box, inn)
+            def fn(p, V=V, inn=inn, cc=cc, hw=hw, own=own):
+                t = (V[:, 0] - cc[0]) / hw * inn; an = np.radians(own.turn(p[f"ParamBrow{c}Angle"])) * -inn; d = V - cc; W = cc + np.c_[d[:, 0] * np.cos(an) - d[:, 1] * np.sin(an), d[:, 0] * np.sin(an) + d[:, 1] * np.cos(an)]
                 return W + np.c_[0 * t, -p[f"ParamBrow{c}Y"] * .10 * R - p[f"ParamBrow{c}Form"] * .05 * R * (1 - t * t)]
-            m.mesh(nm, parent, nm, V, uv(V), strip(nc, 3), {f"ParamBrow{c}Y": (-1, 0, 1), f"ParamBrow{c}Angle": (-1, 0, 1), f"ParamBrow{c}Form": (-1, 0, 1)}, fn)
+            m.mesh(nm, parent, nm, V, uv(V), strip(nc, 3), {f"ParamBrow{c}Y": (-1, 0, 1), f"ParamBrow{c}Angle": (-1, 0, .5, 1), f"ParamBrow{c}Form": (-1, 0, 1)}, fn)
         else:
             step = max(4.0, (bx[2] - bx[0]) / 60); nc, nr = int((bx[2] - bx[0]) / step), max(3, int((bx[3] - bx[1]) / step)); V = np.stack(np.meshgrid(np.linspace(bx[0], bx[2], nc + 1), np.linspace(bx[1], bx[3], nr + 1)), -1).reshape(-1, 2); x, y = V[:, 0], V[:, 1]
             if k == "lash_up":
