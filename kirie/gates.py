@@ -158,6 +158,7 @@ def interleave(cast, order):
     cel looks like the master and the one on top of it does not, the lower one belongs in front: those pieces of it are lifted
     into a cel of their own (<part>_over) that lies on top and moves with the part it came from."""
     for k in [k for k in order if k.endswith("_over")]: order.remove(k); (cast.cels / f"{k}.png").unlink(missing_ok=True); cast.parts.pop(k, None)
+    if "brow" in order: order.remove("brow"); order.insert(max([order.index(q) + 1 for q in FEATURES if q in order] or [len(order)]), "brow")      # back among the eyes, until it is found over the hair again
     cast.order = order; C = Cels(cast); out = list(order); d = {k: np.abs(C.a[k][..., :3].astype(int) - C.M).max(-1) for k in C.order}
     for q in [q for q in C.order if q in ("hair_back", "hair_front", "body", "hair_long", "arm_r", "arm_l")]:
         lift = np.zeros((C.H, C.W), bool); top = None; tops = []
@@ -182,7 +183,10 @@ def interleave(cast, order):
         for q in [q for q in ("lash_up", "brow") if q in C.a and b]:
             on = [C.a[k][..., 3] > 60 for k in C.order[C.order.index("hair_front") + 1:] if k not in FEATURES and not k.endswith("_over") and not cast.parts[k].get("tile")]; both = (C.a[q][..., 3] > 110) & hf & ~np.any(on or [np.zeros_like(hf)], 0); z = both & (d[q] + 25 < d["hair_front"]); lab, n = nd.label(nd.binary_dilation(z))
             if n: z &= np.isin(lab, 1 + np.flatnonzero(nd.sum(z, lab, range(1, n + 1)) > 14))
-            if 1e4 * z.sum() / z.size < .15: continue
+            whole = q == "brow" and cast.parts[q].get("over") == "hair_front"             # (said in the character file: pale brows on a pale fringe differ too little to be found)
+            if 1e4 * z.sum() / z.size < .15 and not whole: continue
+            if q == "brow":                                                               # over the fringe anywhere is over it everywhere. The pieces that match at rest come apart as soon as brow and hair move their own ways
+                out.remove(q); out.insert(max(out.index(x) for x in ("hair_front", "hair_front_over", "lash_up_over") if x in out) + 1, q); print("  brow lies over the hair"); continue
             w_ = np.ptp(np.flatnonzero((C.a["head"][..., 3] > 128).any(0))) / 2 if "head" in C.a else 160; g = (nd.distance_transform_edt(~z) < .17 * w_) & ~(both & ~z & (d["hair_front"] + 25 < d[q])); a = rgba(cast.cels / f"{q}.png").copy(); n_ = a.shape[0]; x0, y0, x1, y1 = [v // C.f for v in b]; m = cv2.resize(nd.gaussian_filter(np.pad(g, 400)[y0 + 400:y1 + 400, x0 + 400:x1 + 400].astype(np.float32), .7), (n_, n_), interpolation=cv2.INTER_CUBIC); a[..., 3] = (a[..., 3] * np.clip((m - .5) * 4 + .5, 0, 1)).astype(np.uint8); a[a[..., 3] == 0] = 0; id = f"{q}_over"
             Image.fromarray(a, "RGBA").save(cast.cels / f"{id}.png"); cast.parts[id] = dict(derived=q, tile="face", part=f"{q} drawn over the hair", hidden="", without=""); last = max(out.index(x) for x in ("hair_front", "hair_front_over") if x in out); out.insert(last + 1, id); print(f"  {q} is drawn over the hair in places: {id}")
     return out

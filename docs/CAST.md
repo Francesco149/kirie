@@ -151,7 +151,7 @@ The `fang` mouth style keeps the drawn line at closure with extra stroke weight.
 
 On an arm with explicit joints, `drape = true` lets a wide panel below the cuff hang from the wrist independently of the hand. It follows the delayed arm weight.
 
-On `[parts.brow]`, `over = "hair_front"` draws the whole moving brow above the bangs even if its ink is too pale to trigger automatic overlap detection.
+A brow that the artist drew over the fringe anywhere lies over it whole; that is found. On `[parts.brow]`, `over = "hair_front"` says it by hand, where brow and bangs are both too pale to tell apart.
 
 `hood = 0.4` on `[parts.lash_up]` (optional, 0–0.5) gives a slanted, half-lidded look under low brows. It draws the lid edges closer together, most towards the nose. Follows the lower of `ParamBrowRY` and `ParamBrowLY` with a small independent contribution per side. Full effect at −1, back to the drawing with both brows at 0 or above. Set both heights in the game's `[rest]` for a habitual look. A smile already raises the lower lid so applies less; a closed eye is unchanged.
 

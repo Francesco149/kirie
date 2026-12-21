@@ -421,14 +421,7 @@ def build(cast, f, out, atlas=4096):
     order = [k for k in cast.order if k not in behind]
     if behind: order[order.index("head"):order.index("head")] = behind
     pendants = []
-    mouth_after = next((k for k in reversed(order) if k in FEATURES), None)
-    if cast.parts.get("brow", {}).get("over") == "hair_front" and "hair_front" in order:
-        # Pale brows on pale bangs can fall below the colour contrast
-        # required to infer an overlap. The artist can specify it outright.
-        order = [k for k in order if k != "brow" and cast.parts[k].get("derived") != "brow"]
-        last = max(order.index(k) for k in ("hair_front", "hair_front_over") if k in order)
-        order.insert(last + 1, "brow")
-        if mouth_after == "brow": mouth_after = next((k for k in reversed(order) if k in FEATURES and k != "brow"), "brow")
+    mouth_after = next((k for k in reversed(order) if k in FEATURES and k != "brow"), "brow")      # (brows may lie over the fringe, the mouth never does)
     for k in order:
         pt = cast.parts[k]
         if pt.get("derived"):                                                         # a piece of another cel that lies further forward: the same mesh function, the same warp
