@@ -111,7 +111,10 @@ class Layer:
             if a < z: k = (u >= a) & (u <= z); P, u = P[k], u[k]
             else: P, u = np.vstack([P[u >= a], P[u <= z]]), np.r_[u[u >= a], u[u <= z] + n]
         W = np.interp(np.linspace(0, 1, len(P)), np.linspace(0, 1, len(given)), given) if len(given) > 1 else np.full(len(P), given[0])
-        if b.rimw is not None and len(P): m = np.interp(u % n, np.arange(n + 1), np.r_[b.rimw, b.rimw[0]]); W = np.where(m > 0, m, W); W = nd.gaussian_filter1d(W, 6 / step, mode="nearest")
+        if b.rimw is not None and len(P): m = np.interp(u % n, np.arange(n + 1), np.r_[b.rimw, b.rimw[0]]); W = np.where(m > 0, m, W); W = nd.gaussian_filter1d(W, 14 / step, mode="nearest")
+        for c in np.flatnonzero(b.corner):                                                 # at a sharp tip two lines run into one: each gives half
+            i = int(np.argmin(np.abs(u % n - c))) if len(P) else 0
+            if 6 < i < len(P) - 7: v, w = P[i - 6] - P[i], P[i + 6] - P[i]; a = np.degrees(np.arccos(np.clip(v @ w / max(np.hypot(*v) * np.hypot(*w), 1e-6), -1, 1))); t = np.hypot(*(P - P[i]).T) / max(1.6 * W[i], 1e-6) if a < 70 else None; W = W if t is None else W * (1 - (.62 - .62 * a / 70) * np.exp(-t * t))
         return P, W
 
     # -- on disk: the same language, in master pixels
@@ -225,19 +228,19 @@ class Snap:
         if s.closed: z = np.flatnonzero(ok); d = np.interp(x, np.r_[z - len(S), z, z + len(S)], np.tile(d[z], 3)); near = nd.distance_transform_edt(~np.tile(ok, 3))[len(S):2 * len(S)] if not ok.all() else np.zeros(len(S))
         else: z = np.flatnonzero(ok); d = np.interp(x, z, d[z]); near = nd.distance_transform_edt(~ok) if not ok.all() else np.zeros(len(S))
         d = d * np.exp(-np.maximum(near * step - 5 * r, 0) / (6 * r));     # over a gap it goes on as its neighbours do; far from anything found the model's own place holds
-        d = nd.gaussian_filter1d(d, 3.0, mode="wrap" if s.closed else "nearest"); Q = S + N * d[:, None]
+        d = nd.gaussian_filter1d(d, 6.0, mode="wrap" if s.closed else "nearest"); Q = S + N * d[:, None]
         if s.kind == "ink" and s.width is not None:                                        # its width, where the master shows it
             th = np.maximum(.5 * np.minimum(out[k], 60), 9); c0 = o + i0; w = np.zeros(len(S)); alive = np.ones((2, len(S)), bool)
             for t in range(1, int(20 / q)):
                 for a, sg in enumerate((1, -1)): j = np.clip(c0 + sg * t, 0, L.shape[1] - 1); alive[a] &= D[np.arange(len(S)), j] < th; w += alive[a] * q
-            w = np.where(ok, w + q, s.widths(u)); w = nd.gaussian_filter1d(nd.median_filter(w, 7, mode="nearest"), 2, mode="nearest")
+            w = np.where(ok, w + q, s.widths(u)); w = nd.gaussian_filter1d(nd.median_filter(w, 15, mode="nearest"), 5, mode="nearest")
         # its own points on the new way, and more where it bends between them
         at = np.arange(len(s.P), dtype=float) if not s.closed else np.arange(len(s.P), dtype=float); U = np.r_[u, len(s.P)] if s.closed else u; QQ = np.vstack([Q, Q[:1]]) if s.closed else Q; f = lambda v: np.c_[np.interp(v, U, QQ[:, 0]), np.interp(v, U, QQ[:, 1])]; keep, cn = list(at), list(s.corner)
         for _ in range(4):
             P = f(np.array(keep)); C, cu = sample(pieces(P, cn, s.closed), step); kk = np.array(keep + [len(s.P)]) if s.closed else np.array(keep); w_ = f(np.interp(cu, np.arange(len(kk)), kk)); e = np.hypot(*(C - w_).T); new = []
             for a in range(len(kk) - 1):
                 z = (cu >= a) & (cu < a + 1)
-                if z.sum() > 9 and e[z].max() > 1.3: new.append(float(np.interp(a + .5, np.arange(len(kk)), kk)))
+                if z.sum() > 9 and e[z].max() > 1.6: new.append(float(np.interp(a + .5, np.arange(len(kk)), kk)))
             if not new or len(keep) > 4 * len(s.P) + 8: break
             a = sorted([(v, c) for v, c in zip(keep, cn)] + [(v, False) for v in new]); keep, cn = [v for v, _ in a], [c for _, c in a]
         s.P, s.corner = f(np.array(keep)), np.array(cn, bool)
@@ -245,6 +248,6 @@ class Snap:
             dark = D < 26; c0 = o + i0; w = np.zeros((2, len(S))); alive = np.ones((2, len(S)), bool)
             for t in range(1, int(18 / q)):
                 for a, sg in enumerate((1, -1)): j = np.clip(c0 + sg * t, 0, L.shape[1] - 1); alive[a] &= dark[np.arange(len(S)), j]; w[a] += alive[a] * q
-            two = (rimw[k] > 0) & ok; w = w.sum(0) + q; md = float(np.percentile(w[two], 40)) if two.sum() > 5 else 0.0; w = np.where(two, np.clip(w, .5 * md, 1.3 * md), np.where(ok & dark[np.arange(len(S)), c0], md, 0)); near_ = lambda v: (lambda i: float(np.median(i)) if len(i) else 0.0)(w[(np.abs(u - v) < .35) & (w > 0)]); s.rimw = np.array([near_(v) for v in keep])
+            two = (rimw[k] > 0) & ok; w = w.sum(0) + q; md = float(np.percentile(w[two], 40)) if two.sum() > 5 else 0.0; w = np.where(two, np.clip(w, .5 * md, 1.3 * md), np.where(ok & dark[np.arange(len(S)), c0], md, 0)); near_ = lambda v: (lambda i: float(np.median(i)) if len(i) else 0.0)(w[(np.abs(u - v) < .35) & (w > 0)]); s.rimw = np.array([near_(v) for v in keep]); z = s.rimw > 0; s.rimw = np.where(z, np.where(z, nd.median_filter(np.where(z, s.rimw, md), 3, mode="wrap"), 0), 0)      # one point beside a junction does not make the line fat
         if s.kind == "ink": s.width = [max(1.0, float(v)) for v in np.interp(keep, u, w)]
         return float(ok.mean()), float(np.abs(d[ok]).mean())
