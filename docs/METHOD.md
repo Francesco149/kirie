@@ -56,7 +56,7 @@ an amount**, not a complaint.
 
 **What is still cut goes on in code.** Whatever the prompt says, a part behind others now and then stops where they begin: at an edge with no ink, or at a bite in the shape of an ear. At rest
 nobody sees it, in the first movement everybody does. `finish._under` lets such an edge grow on underneath its cover by a third of the head's half width, in its own shade, and closes it with its own
-ink. It never changes a pixel that shows at rest. This one function cured more failures of the gate `bare` than all repaints together. The inner side of a bob gets the same (`finish._nape`): painters let it end in an arch where neck or headphones lay over it, also when a ticket tells them not to, and in a tilt the wall looks through.
+ink. It never changes a pixel that shows at rest. This one function cured more failures of the gate `bare` than all repaints together. The inner side of a bob gets the same (`finish._nape`): painters let it end in an arch where neck or headphones lay over it, also when a ticket tells them not to, and in a tilt the wall looks through. And where the inner hair meets a tail or a mane under an ear, it goes on behind that hair (`finish._spread`): each goes its own way in a tilt, and two edges that meet exactly behind an ear part there.
 
 ## 4. The whole figure
 
