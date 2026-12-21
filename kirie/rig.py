@@ -1,7 +1,7 @@
 """The rig: cels + landmarks -> a model. No part of it is drawn for one character; what differs per character comes from the
 landmarks (face.json) and the few switches in cast.toml.
 
-    BodyTurn (warp: body angles) > Breath (warp) > [Bust (warp)] > body
+    BodyTurn (warp: body angles) > Breath (warp) > [BustR > BustL (warps)] > body
                                                  > Skull (rotation: roll) > head, and one turn warp per kind of depth > features, hair, extras"""
 import json
 import cv2
@@ -13,7 +13,7 @@ from .cels import rgba
 from .finish import _neck_on, cel, tips
 from .face import load
 from .model import Model, grid, strip
-from .pose import EAR, Arm, Body, Figure, Head, ROLL, ss
+from .pose import EAR, Arm, Body, Chest, Figure, Head, ROLL, ss
 from . import whole
 from .worn import Hat, Solid, reach, seated
 
@@ -242,9 +242,10 @@ class Mouth:
 def build(cast, f, out, atlas=4096):
     H = Head(f); o = cast.t; R, cx = H.R, H.cx; W_, H_ = f["size"]; far = whole.parts(cast)      # far: the parts that come from the sheets of a whole figure
     if far:
-        torso = _neck_on(cel(*_at(far, "body")), far["body"][1], H); w = json.loads((cast.run / "whole.json").read_text()); line, crotch = whole.outline(cast, far); b_ = o.get("bust"); B = Figure(f, torso[..., 3], o, far["body"][1], line, crotch or w["tips"], w["soles"], [(x * W_, y * H_, b_["r"][0] * W_, b_["r"][1] * H_) for x, y in b_["at"]] if b_ else None)
+        torso = _neck_on(cel(*_at(far, "body")), far["body"][1], H); w = json.loads((cast.run / "whole.json").read_text()); line, crotch = whole.outline(cast, far); B = Figure(f, torso[..., 3], o, far["body"][1], line, crotch or w["tips"], w["soles"])
         at = [min([0.0] + [b[0] for _, b in far.values()]) - .05 * W_, 0.0]; m = Model(out, (round(max([W_] + [b[0] + c.sheet_size()[0] * b[2] for c, b in far.values()]) + .05 * W_ - at[0]), round(w["soles"] * 1.012)), at)
     else: m = Model(out, f["size"]); body, _ = load(cast, "body"); B = Body(f, body[..., 3], o)
+    B.chest_ = C_ = Chest(o["bust"], (W_, H_)) if o.get("bust") else None
     P = lambda *a, **k: m.param(*a, **k)
     for k in "XYZ": P(f"ParamAngle{k}", -30, 30)
     for s in "LR": P(f"ParamEye{s}Open", 0, 1, 1); P(f"ParamEye{s}Smile", 0, 1)
@@ -260,17 +261,13 @@ def build(cast, f, out, atlas=4096):
     m.warp("BodyTurn", None, all_, 38 if far else 10, 20 if far else 10, dict(ParamBodyAngleX=(-10, 0, 10), ParamBodyAngleY=(-10, 0, 10), ParamBodyAngleZ=(-10, 0, 10)), lambda p, g: B.sway(g, p["ParamBodyAngleX"], p["ParamBodyAngleY"], p["ParamBodyAngleZ"]))
     m.warp("Breath", "BodyTurn", all_, 24 if far else 10, 6, dict(ParamBreath=(0, 1)), lambda p, g: B.breath(g, p["ParamBreath"]))
     top = "Breath"; phys = []
-    if (bust := o.get("bust")):
-        P("ParamBustX", -1, 1); P("ParamBustY", -1, 1); rx, ry = bust["r"][0] * W_, bust["r"][1] * H_; give = bust.get("give", 1.0)
-        def wob(p, g):
-            d = np.zeros_like(g)
-            for x, y in bust["at"]:
-                u, v = (g[:, 0] - x * W_) / (1.35 * rx), (g[:, 1] - y * H_) / (1.45 * ry); k = (1 - ss(.25, 1, np.hypot(u, v))) * (.45 + .55 * ss(-.9, .25, v)); s = p["ParamBustY"]
-                d[:, 0] += k * (p["ParamBustX"] * .13 * rx * give - (g[:, 0] - x * W_) * s * .05 * give); d[:, 1] += k * (s * .17 * ry * give + (g[:, 1] - y * H_) * s * .07 * give)
-            return g + d
-        m.warp("Bust", "Breath", all_ if not far else _rect(torso, far["body"][1], .1), 34, 28, dict(ParamBustX=(-1, 0, 1), ParamBustY=(-1, 0, 1)), wob); top = "Bust"
-        phys.append(("Bust", [("ParamAngleX", 25, "X"), ("ParamBodyAngleX", 70, "X"), ("ParamBodyAngleZ", 40, "Angle")], [("ParamBustX", 1, 1.0)], [(0, 0, 1, 1, 1, 0), (0, 8, .92, .9, 1.3, 8)]))
-        phys.append(("BustY", [("ParamAngleY", 30, "X"), ("ParamBodyAngleY", 80, "X"), ("ParamBreath", 25, "X")], [("ParamBustY", 1, 1.0)], [(0, 0, 1, 1, 1, 0), (0, 8, .92, .9, 1.3, 8)]))
+    if C_:                                                                     # each side a weight of its own, with a tip that comes after it (pose.Chest)
+        for i, s in enumerate("RL"):                                                      # HER right is on the picture's left
+            n = [f"ParamBust{s}{q}" for q in ("X", "Y", "Tip")]; [P(q, -1, 1) for q in n]
+            m.warp(f"Bust{s}", top, all_ if not far else _rect(torso, far["body"][1], .1), 34, 28, {q: (-1, 0, 1) for q in n}, lambda p, g, i=i, n=n: C_.move(g, i, *(p[q] for q in n))); top = f"Bust{s}"
+            L = 8.6 if i else 7.6                                                          # no two are alike: two of one length swing as one for ever
+            phys.append((f"Bust{s}X", [("ParamBodyAngleX", 60, "X"), ("ParamAngleX", 20, "X"), ("ParamBodyAngleZ", 40, "Angle")], [(n[0], 1, .9)], [(0, 0, 1, 1, 1, 0), (0, L, .92, .9, 1.35, L)]))
+            phys.append((f"Bust{s}Y", [("ParamBodyAngleY", 60, "X"), ("ParamAngleY", 20, "X"), ("ParamBreath", 20, "X"), ("ParamBodyAngleX", 35, "X", i == 0)], [(n[1], 1, 1.0), (n[2], 2, .8)], [(0, 0, 1, 1, 1, 0), (0, L, .92, .9, 1.3, L), (0, 1.6 * L, .9, .8, 1.2, .6 * L)]))      # in a turn one side comes forward and up while the other goes back
     m.rotation("Skull", "Breath", H.pivot, dict(ParamAngleZ=(-30, 0, 30)), lambda p: ROLL * p["ParamAngleZ"] / 30)
 
     XY = dict(ParamAngleX=X5, ParamAngleY=Y5); turns = {}
@@ -442,9 +439,9 @@ def build(cast, f, out, atlas=4096):
             for q in far or ["body"]:
                 if q == "body_over": add("BodyOver", *scaled(cel(far[q][0], q), far[q][1], S), top, 56, {}, lambda p, V: V); continue
                 if q != "body": _limb(q, far, B, m, add, P, phys, S, (W_, H_)); continue
-                a, box = tex(k, S); x0, y0 = m.texture("Body", a); V, Q, T = grid(a, 56 / box[2], box)
+                a, box = tex(k, S); x0, y0 = m.texture("Body", a); st = 40 if B.chest_ else 56; V, Q, T = grid(a, st / box[2], box)      # round things want points
                 up = V[T][:, :, 1].min(1) < B.nape                                         # two meshes over one picture: only the neck needs the head's angles, and where they meet nothing moves
-                made[k] = ("Body", top, 56, dict(ParamAngleX=(-30, 0, 30), ParamAngleY=(-30, 0, 30), ParamAngleZ=(-30, 0, 30)), lambda p, V: B.neck_follow(V, H, p["ParamAngleX"], p["ParamAngleY"], p["ParamAngleZ"]))
+                made[k] = ("Body", top, st, dict(ParamAngleX=(-30, 0, 30), ParamAngleY=(-30, 0, 30), ParamAngleZ=(-30, 0, 30)), lambda p, V: B.neck_follow(V, H, p["ParamAngleX"], p["ParamAngleY"], p["ParamAngleZ"]))
                 for id, tri, ax in (("Body", T[~up], {}), ("Neck", T[up], dict(ParamAngleX=(-30, 0, 30), ParamAngleY=(-30, 0, 30), ParamAngleZ=(-30, 0, 30)))):
                     u, inv = np.unique(tri, return_inverse=True); m.mesh(id, top, "Body", V[u], Q[u] - [x0, y0], inv.reshape(-1, 3), ax, lambda p, V=V[u]: B.neck_follow(V, H, p.get("ParamAngleX", 0), p.get("ParamAngleY", 0), p.get("ParamAngleZ", 0)))
         elif k == "hair_back":
@@ -551,7 +548,7 @@ HAIR = [("ParamAngleX", 60, "X"), ("ParamAngleZ", 60, "Angle"), ("ParamBodyAngle
 
 
 def _physics(name, inputs, outputs, particles):
-    return dict(name="physics.addSetting", args=dict(name=name, inputs=[dict(parameter=f"@param:{p}", weight=w, type=t) for p, w, t in inputs], outputs=[dict(parameter=f"@param:{p}", weight=100, type="Angle", particle=i, scale=s) for p, i, s in outputs],
+    return dict(name="physics.addSetting", args=dict(name=name, inputs=[dict(parameter=f"@param:{p}", weight=w, type=t, **({"reflect": True} if back and back[0] else {})) for p, w, t, *back in inputs], outputs=[dict(parameter=f"@param:{p}", weight=100, type="Angle", particle=i, scale=s) for p, i, s in outputs],
                 particles=[dict(x=x, y=y, mobility=a, delay=b, acceleration=c, radius=r) for x, y, a, b, c, r in particles], normalization=dict(position=dict(min=-10, default=0, max=10), angle=dict(min=-10, default=0, max=10))))
 
 

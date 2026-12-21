@@ -143,7 +143,33 @@ class Head:
         w = 1 - (1 - keep) * ss(self.chin - .1 * self.R, self.chin + 2.4 * self.R, P[:, 1]); return P + w[:, None] * (Q - P)
 
 
+class Chest:
+    """two soft bodies on the ribs, over whatever she wears there. What sits on the ribs stays, what stands out travels: that parallax is what makes them round.
+    A patch of the drawing that is pushed about as one takes the breastbone along (ours did, by 85 %) and looks like a sticker, however good its springs are"""
+    def __init__(self, bust, size):
+        W, H = size; self.at = np.array(bust["at"], float) * [W, H]; self.at = self.at[np.argsort(self.at[:, 0])]; self.rx, self.ry = bust["r"][0] * W, bust["r"][1] * H; self.give = float(bust.get("give", 1.0))
+
+    def height(self, P, solid=False):
+        """-> (n, 2): how far a point stands out on each breast, 0 on the ribs, 1 at the tip; (n,): how far down it lies. A long slope down from the collarbone, round underneath. Between two that touch the skin lies lower than either tip, and both share it.
+        solid: (n,) of both together, as it stands out before her: the crease between two that touch lies well before the breastbone, though it hardly swings"""
+        P = np.asarray(P, float); h = np.zeros((len(P), 2)); low = np.zeros(len(P))
+        for i, (x, y) in enumerate(self.at):
+            v = (P[:, 1] - y) / self.ry; q = ((P[:, 0] - x) / (1.25 * self.rx)) ** 2 + (v / np.where(v < 0, 1.75, 1.22)) ** 2; h[:, i] = np.clip(1 - q, 0, 1) ** 1.35; low = np.maximum(low, ss(-.55, .65, v))
+        if solid: return np.minimum(h.sum(1), 1)
+        return h * (h.max(1) / np.maximum(h.sum(1), 1e-9))[:, None], low
+
+    def move(self, P, i, x, y, tip):
+        """the swing of breast i (0 is on the picture's left): x and y from -1 to 1 (+: right, down), and how far its tip is ahead of it or behind. Drawn out it narrows, lifted it spreads: it keeps its volume"""
+        P = np.asarray(P, float); h, low = self.height(P); h = h[:, i]; t = h * (.55 + .45 * low); A = .30 * self.ry * self.give; dx = A * .8 * x; dy = A * y - .4 * dx * dx / self.ry; e = (A * y + .5 * A * tip) / self.ry
+        return P + h[:, None] * np.c_[dx + t * .25 * A * tip * x - (P[:, 0] - self.at[i, 0]) * .28 * e, dy + t * .5 * A * tip + (P[:, 1] - self.at[i, 1]) * .46 * e]
+
+
 class Body:
+    chest_ = None                                                                         # a Chest, if the character file has a bust
+    def out(self, P):
+        """how far her chest stands out before her ribs: in a turn it leads, one side closes and the other opens"""
+        return .90 * self.chest_.rx * self.chest_.height(P, solid=True) if self.chest_ else 0.0
+
     def __init__(self, f, body_alpha, opts, box=(0, 0, 1.0)):
         self.W, self.H = f["size"]; h = f["head"]; self.cx = opts.get("body_cx", h["cx"]); self.chin = h["chin"]; self.R = h["R"]; q = box[2]; y = lambda i: i * q + box[1]
         al = body_alpha > 128; w = al.sum(1).astype(float) * q; top = int(np.flatnonzero(w)[0]); self.top = y(top)
@@ -159,7 +185,7 @@ class Body:
         """ParamBodyAngleX / Y / Z (+-10)"""
         P = np.asarray(P, float); x, y = P[:, 0], P[:, 1]; k = self.up(y); bx, by, bz = bx / 10, by / 10, bz / 10
         half = .40 * self.W; u = (x - self.cx) / half; c = np.clip(u, -1.25, 1.25); below = ss(self.chin, self.base + .05 * self.H, y); an = np.radians(15) * bx
-        z = (.17 + .20 * (1 - np.minimum(np.abs(c), 1) ** 2) * below) * self.W                # the chest stands before the spine and travels most, the shoulders' ends least
+        z = (.17 + .20 * (1 - np.minimum(np.abs(c), 1) ** 2) * below) * self.W + self.out(P)                # the chest stands before the spine and travels most, the shoulders' ends least
         dx = np.sin(an) * z * .62 * k; dx = dx - (x - self.cx) * (1 - np.cos(an)) * 1.2 * k - np.sign(an) * np.abs(np.sin(an)) * .16 * (x - self.cx) * c * np.sign(c) * below * k * np.sign(c) * 1.0      # the far shoulder comes in, the near one goes out
         dy1 = -np.sin(an) * .10 * (x - self.cx) * below * k * .5
         t = np.radians(5.0) * bz * ss(self.foot, self.base, y); dy0 = self.foot - y; X = x - self.cx
@@ -181,9 +207,9 @@ class Body:
 
 class Figure(Body):
     """the whole figure. It stands on its soles, leans from the hips, and turns as one solid, the chest all the way, the hips half, the feet not at all: torso, skirt and legs are one function of the place, so nothing slips at a waist or a hem"""
-    def __init__(self, f, body_alpha, opts, box, outline, crotch, floor, bust=None):
+    def __init__(self, f, body_alpha, opts, box, outline, crotch, floor):
         """outline: (heights, half widths) of torso and legs without the arms, in master pixels"""
-        super().__init__(f, body_alpha, opts, box); self.floor = float(floor); self.hip = float(crotch - .10 * (floor - crotch)); self.foot = self.floor; self.ys, self.ws = outline; self.bust = bust or []; self.chest = self.base + .22 * (self.hip - self.base)
+        super().__init__(f, body_alpha, opts, box); self.floor = float(floor); self.hip = float(crotch - .10 * (floor - crotch)); self.foot = self.floor; self.ys, self.ws = outline; self.chest = self.base + .22 * (self.hip - self.base)
 
     def half(self, y): return np.interp(np.asarray(y, float), self.ys, self.ws)
 
@@ -193,8 +219,7 @@ class Figure(Body):
 
     def turn(self, P, bx):
         P = np.asarray(P, float); x, y = P[:, 0], P[:, 1]; a = np.sin(np.radians(21) * bx / 10); c = 1 - np.cos(np.radians(21) * bx / 10); k = self.twist(y); X = x - self.cx; w = self.half(y); u = np.clip(X / w, -1.15, 1.15); on = ss(self.chin - .1 * self.R, self.chest + .2 * self.R, y)
-        z = .40 * np.minimum(w, 2.0 * self.R) * np.clip(1 - np.abs(u) ** 2.3, 0, 1) * on + .10 * self.R * (1 - on)
-        for bx_, by_, rx, ry in self.bust: z = z + .26 * rx * np.exp(-((x - bx_) / (.85 * rx)) ** 2 - ((y - by_) / (.95 * ry)) ** 2)
+        z = .40 * np.minimum(w, 2.0 * self.R) * np.clip(1 - np.abs(u) ** 2.3, 0, 1) * on + .10 * self.R * (1 - on) + self.out(P)
         dx = z * a - np.clip(X, -w, w) * c * on - .10 * a * np.abs(u) * np.minimum(np.abs(X), w) * on      # the near side opens a little, the far one closes
         return np.stack([x + dx * k, y - .03 * a * X * k * on * ss(self.hip, self.chest, y)], 1)
 
