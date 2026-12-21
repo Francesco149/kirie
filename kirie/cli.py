@@ -24,6 +24,7 @@ def main():
     s.add_parser("setup", help="fetch and build the rig backend (once)")
     p = s.add_parser("psd", help="the cels as a layered Photoshop file"); p.add_argument("name")
     p = s.add_parser("best", help="try every picture of a part that was already painted, keep the best"); p.add_argument("name"); p.add_argument("parts", nargs="+")
+    p = s.add_parser("rigdiff", help="what differs between two built models: which points, in which pose, how far"); p.add_argument("a", help="a run, a model's folder or a .model3.json"); p.add_argument("b"); p.add_argument("--px", type=float, default=.2, help="what counts as the same, in master pixels"); p.add_argument("--json", help="write it to this file as well")
     for n in ("paint", "fix", "check", "best"): s.choices[n].add_argument("--sheet", choices=("body", "legs", "back"), help="the parts of one sheet of the whole figure")
     a = ap.parse_args()
     if a.cmd == "new":
@@ -74,6 +75,9 @@ def main():
     elif a.cmd == "grid":
         from . import start
         start.grid(Cast(a.name), a.picture)
+    elif a.cmd == "rigdiff":
+        from . import rigdiff
+        sys.exit(0 if rigdiff.run(a.a, a.b, a.px, a.json) else 1)
     elif a.cmd == "review":
         from . import review
         review.run(Cast(a.name))

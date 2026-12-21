@@ -74,6 +74,7 @@ Everything is cached by what was asked: running a step again costs nothing unles
   the request (`note`, `part`, `without`) or the view it is painted from.
 - A ticket names a place (percent of the picture) and an amount. "Make it better" buys another random picture.
 - Never loosen a limit in `kirie/gates.json` to get a pass. If a gate is wrong, fix the gate and run `kirie sabotage` on a good character.
+- Changed the code? Keep a copy of `runs/NAME/model`, build again, and `kirie rigdiff COPY NAME` says which points moved, in which pose and how far. "The two are one model" is the answer you want for everything you did not mean to change.
 - `runs/` and `private/` never go into git. A character belongs to whoever made it: use art you made, commissioned or may use.
 
 ## Making it yours
@@ -81,4 +82,4 @@ Everything is cached by what was asked: running a step again costs nothing unles
 **The user has a graphics card and no wish to pay?** [docs/LOCAL.md](docs/LOCAL.md): two open models through ComfyUI paint every part, a third makes the first drawing (from tags: you write them, the guide says how). If one picture is bought, it is the first drawing. One Suzu was made without any: `examples/suzu/home.toml`.
 
 Another image model, another agent, another reviewer, another rig format: [docs/ADAPT.md](docs/ADAPT.md). The code is small and meant to be changed: `painter.py` calls the models, `cels.py` asks for the parts (`peel.py` and `comfy.py` do that with local models),
-`gates.py` and `gates_model.py` judge, `finish.py` mends hidden edges, `pose.py` says where every point goes, `worn.py` does the same for hats, horns and masks, `rig.py` builds the model. The prompts are in `prompts/`.
+`gates.py` and `gates_model.py` judge, `finish.py` mends hidden edges, `pose.py` says where every point goes, `worn.py` does the same for hats, horns and masks, `rig.py` builds the model, `rigdiff.py` compares two, `kept.py` keeps the slow measurements until a cel, the character file or the code changes. The prompts are in `prompts/`.
