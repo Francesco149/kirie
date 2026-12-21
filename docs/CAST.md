@@ -146,9 +146,14 @@ picture that has to be right.
   there are two crowns when she looks up.
 - **A hat in one cel.** The underside of the brim lies behind the head, the rest before it: two parts, `hat` and `brim`. Measure the `band` on the master; a band that is off by a tenth of the hat's width makes the crown lean in a turn.
 The `fang` mouth style keeps the drawn line at closure with extra stroke weight. Positive form lifts the canine side and reveals a single upper tooth as the smile opens; round vowels cover it. Set `ParamMouthOpenY = 0.0` in the game’s `[rest]` for a closed smile.
+
+`smirk = 0.25` at top level (only for `mouth = "fang"`; default 0, range 0–0.35) lifts the canine corner of a closed smile by this much of the drawn half-width at full positive form. The other corner lifts a quarter as much. Eases away on opening; at `ParamMouthOpenY` 0.5 or greater, or non-positive form, there is no extra curl. This does not open the mouth or reveal the fang. With `smirk` enabled, the lower lip strip uses mirrored diagonals to avoid folding its margin on a deep nod with the jaw open.
+
 On an arm with explicit joints, `drape = true` lets a wide panel below the cuff hang from the wrist independently of the hand. It follows the delayed arm weight.
 
 On `[parts.brow]`, `over = "hair_front"` draws the whole moving brow above the bangs even if its ink is too pale to trigger automatic overlap detection.
+
+`hood = 0.4` on `[parts.lash_up]` (optional, 0–0.5) gives a slanted, half-lidded look under low brows. It draws the lid edges closer together, most towards the nose. Follows the lower of `ParamBrowRY` and `ParamBrowLY` with a small independent contribution per side. Full effect at −1, back to the drawing with both brows at 0 or above. Set both heights in the game's `[rest]` for a habitual look. A smile already raises the lower lid so applies less; a closed eye is unchanged.
 
 On `[parts.iris]`, `travel` is the maximum horizontal excursion as a fraction of each eye opening’s width (default 0.20). Reduce for narrow, strongly angled eyes.
 
@@ -165,6 +170,6 @@ On `parts.hair_long`, `fall = [start, end, extra]` lets the inner locks of a por
 
 `free_sides = true` on `[parts.hair_front]` uses the longer, gentler release from head rotation of tucked hair without changing layer order. For long side locks on the chest that should still fall downward when she looks around.
 
-`span = 1.25` on `[parts.lash_shut]` makes the total closed lash 1.25 times the width of the white. The inner corner and the thickness stay put. Default 1.10.
+`span = 1.25` on `[parts.lash_shut]` makes the total closed lash 1.25 times the width of the white. The inner corner and the thickness stay put. Default 1.10. On the same part, `soft_blink = true` flattens a long upper lash without turning the wing inside out and thins it into the painted shut lash with a shorter overlap. Both `soft_blink` and `hood` keep a quarter master pixel of spacing in the eye mask at pinched corners of a partly open eye to stop its rows rounding past one another.
 
 `temple_inset` on `[parts.hair_long]` keeps the back layers beneath the near temple lock when turning. Maximum inward travel at full yaw, as a fraction of head radius; fades away by the chin. Default zero.

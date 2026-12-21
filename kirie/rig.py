@@ -158,6 +158,18 @@ class Eye:
     def S(self, x): x = np.asarray(x, float); u = (x - self.x0) / self.w; a, b = self._c(self.x0), self._c(self.x1); v = np.clip(2 * u - 1, -1.35, 1.35); return a + (b - a) * np.clip(u, -.2, 1.2) + .10 * self.h - .52 * self.h * (1 - v ** 2)
     def shut(self, x, s): return self.C(x) + (self.S(x) - self.C(x)) * s
     def top(self, x, o, s): return self.shut(x, s) + (self.lid(x) + .05 * self.h * s - self.shut(x, s)) * o
+
+    def hood(self, x, amount, lower=False):
+        """Narrow the aperture most towards the nose, keeping the outer
+        corner high. Both lash lines share the tilt; the pinch follows the
+        local height so it runs out where the two edges meet."""
+        u = self.u(x)
+        t = ss(0, .90, u if self.side == "L" else 1 - u)
+        dy = self.h * (.78 * t - .11)
+        if lower:
+            dy -= (.58 + .85 * t) * (self.B(x) - self.T(x))
+        return amount * dy
+
     def rise(self, x, o, s):
         """how far the lower lid comes up: one smooth lift for the white's edge and the lower lashes alike"""
         k = (round(float(o), 4), round(float(s), 4))
@@ -182,7 +194,9 @@ class Mouth:
     """Drawn in code, in the character's own ink: a lip line above, one below, the dark inside between them, tongue and teeth
     clipped by it. Two numbers shape it (open, form), so no shape is ever cross-faded into another."""
     STYLES = dict(plain={}, small=dict(wide=.8, deep=.85), wide=dict(wide=1.12), cat=dict(cat=1.0), fang=dict(fang=1, wide=1.09, deep=1.16))
-    def __init__(self, f, style="plain"):
+    def __init__(self, f, style="plain", smirk=0):
+        if not 0 <= smirk <= .35: raise ValueError("smirk must be between 0 and 0.35")
+        self.smirk = smirk
         m = f["mouth"]; L = np.array(m["line"]); self.L = L; self.mx, self.a = float(L[:, 0].mean()), float(np.ptp(L[:, 0]) / 2); self.my = float(L[:, 1].mean()); self.lw = max(m["width"], .012 * f["head"]["R"])
         self.ink, self.skin, self.strips = np.array(m["color"]), np.array(m["skin"]), m["strips"]; self.st = self.STYLES.get(style, {}); self.room = f["head"]["chin"] - self.my
     def rest(self, t): return np.interp(t, np.linspace(-1, 1, len(self.L)), self.L[:, 1])
@@ -208,6 +222,12 @@ class Mouth:
         x = self.mx + half * t
         shut = (self.rest(t) - self.my) * (1 - .9 * pout)
         shut += self.a * ((.10 * q - .07 * t*t - .04 * t) * smile + (.17 * t*t - .07 * q) * pout)
+        if self.smirk and smile:
+            # Keep the little break between the two strokes. Curl up the
+            # fang side more, releasing into the usual parted smile. All
+            # lip bands and the opening share this same line.
+            curl = .25 * t*t + .75 * np.maximum(t, 0) ** 1.5
+            shut -= self.a * self.smirk * smile * (curl - .15 * q)
         # Lift the fang side a little more. As she opens, the corners
         # release and the top lip bows over the teeth.
         corners = .04 - .12 * smile + .13 * pout - .06 * smile * t + .10 * o
@@ -519,7 +539,7 @@ def build(cast, f, out, atlas=4096):
             args = (id, a, box, T_, 18 if t else 40, ax, fn)
             if k in behind: pendants.append(args)
             else: add(*args)
-        if k == mouth_after and f.get("mouth"): _mouth(f, H, m, Mouth(f, o.get("mouth", "plain")), turn("face", face_rect, (18, 18), "TurnFace"), cast.run)
+        if k == mouth_after and f.get("mouth"): _mouth(f, H, m, Mouth(f, o.get("mouth", "plain"), o.get("smirk", 0)), turn("face", face_rect, (18, 18), "TurnFace"), cast.run)
     extra = [_physics(*x) for x in phys] + [dict(name="meta.setStandardGroups", args=dict(eyeBlink=["@param:ParamEyeLOpen", "@param:ParamEyeROpen"], lipSync=["@param:ParamMouthOpenY"]))] + EXPRESSIONS
     owner = {"HairBack": "hair_back", "Body": "body", "Neck": "body", "Head": "head", "EarR": "head", "EarL": "head", "FarCheekR": "head", "FarCheekL": "head", "HairFront": "hair_front", "HairTucked": "hair_front", **{"".join(w.title() for w in k.split("_")): k for k in cast.order}}; owner |= {n + c: k for k, n in NAMES.items() for c in "LR"}
     if far: owner = {i: q for i, q in owner.items() if i not in ("Body", "Neck")}
@@ -680,11 +700,35 @@ def _feature(cast, f, H, m, k, parent, over=None):
             if (o_[..., 3] > 60).sum() < 20: continue
             nm += "Over"; x0, y0 = m.texture(nm, o_)
         uv = lambda V: (V - [box[0], box[1]]) / q - [x0, y0]
+        # A low brow can hood a relaxed eye. Sample the same motion on
+        # both outlines and their mask. Release with raised brows, a blink
+        # or smiling eyes (the lower lid already comes up then).
+        hood = cast.parts.get("lash_up", {}).get("hood", 0)
+        soft = cast.parts.get("lash_shut", {}).get("soft_blink", False)
+        if not 0 <= hood <= .5: raise ValueError("lash_up.hood must be between 0 and 0.5")
+        brow = f"ParamBrow{c}Y"
+        lift = {f"ParamBrow{i}Y": (-1, 0, 1) for i in "RL"} if hood else {}
+        part = (.3,) if hood else ()
+        lid_axes = {O: (0, .06, .09, *part, 1), Sm: (0, 1), **lift}
+        def drop(x, p, lower=False):
+            if not hood: return 0
+            # A single cocked brow should not open just that eye wide.
+            low = max(0, -min(p[i] for i in lift))
+            mix = .85 * low + .15 * max(0, -p[brow])
+            amount = hood * mix * ss(.3, 1, p[O]) * (1 - .70 * p[Sm])
+            return E.hood(x, amount, lower)
+
         if k == "eye_white":
             nc, r = 30, np.array([-.22, 0, .2, .4, .6, .8, 1, 1.08]); x = np.linspace(bx[0], bx[2], nc + 1); X = np.tile(x, len(r)); r_ = np.repeat(r, nc + 1); t, w = E.T(X), E.B(X) - E.T(X); w = np.maximum(w, 1.0); V = np.c_[X, t + r_ * w]
             def fn(p, X=X, r_=r_, w=w):
-                T_, B_ = E.top(X, p[O], p[Sm]), E.low(X, p[O], p[Sm]); over = np.where(r_ < 0, r_, np.where(r_ > 1, r_ - 1, 0)) * w * p[O]; return np.c_[X, T_ + np.clip(r_, 0, 1) * np.maximum(B_ - T_, 0) + over], float(p[O] > .07)
-            m.mesh(nm, parent, nm, V, uv(V), strip(nc, len(r) - 1), {O: (0, .06, .09, 1), Sm: (0, 1)}, fn)
+                T_ = E.top(X, p[O], p[Sm]) + drop(X, p)
+                B_ = E.low(X, p[O], p[Sm]) + drop(X, p, lower=True)
+                over = np.where(r_ < 0, r_, np.where(r_ > 1, r_ - 1, 0)) * w * p[O]
+                # Avoid coincident mask rows at the corners rounding past
+                # one another when the lid keyforms are interpolated.
+                gap = np.maximum(B_ - T_, .25 if (hood or soft) and p[O] else 0)
+                return np.c_[X, T_ + np.clip(r_, 0, 1) * gap + over], float(p[O] > .07)
+            m.mesh(nm, parent, nm, V, uv(V), strip(nc, len(r) - 1), lid_axes, fn)
         elif k == "iris":
             n = 8; V = np.stack(np.meshgrid(np.linspace(bx[0], bx[2], n + 1), np.linspace(bx[1], bx[3], n + 1)), -1).reshape(-1, 2); cc = np.array(E.iris["c"]); tx, ty = cast.parts[k].get("travel", .20) * E.w, .20 * E.h
             mid = lambda x_: float(E.T(x_) + E.B(x_)) / 2; rr = float(np.mean(E.iris["r"])); nose = 1 if s == "L" else -1; up_ = float(np.clip(cc[1] - E.T(cc[0]) - .42 * rr, .03 * E.h, ty)); dn_ = float(np.clip(E.B(cc[0]) - cc[1] - .42 * rr, .05 * E.h, ty))
@@ -704,9 +748,18 @@ def _feature(cast, f, H, m, k, parent, over=None):
                 for u in cols:
                     j, i = int((E.T(u) - box[1]) / q), int((u - box[0]) / q); col = al[:, min(max(i, 0), al.shape[1] - 1)]; w = np.flatnonzero(col[max(j - 200, 0):j + 12][::-1]); run.append(0 if not len(w) else (np.argmax(np.diff(np.r_[w, w[-1] + 99]) > 1) + 1) * q)
                 band = float(np.clip(np.percentile(run, 35), .06 * E.h, .45 * E.h))
+                shut = "lash_shut" in cast.parts
                 def fn(p, d=d, x=x, band=band):
-                    o_ = p[O]; z = np.interp(o_, [0, .3, 1], [-.75, .70, 1]); th = .80 + .20 * o_; e = np.where(d >= 0, d * (.20 + .80 * o_), np.where(d > -band, d * th, -band * th + (d + band) * z)); return np.c_[x, E.top(x, o_, p[Sm]) + e], 1.0 if not shut else float(np.interp(o_, [0, .06, .09], [0, 0, 1]))
-                shut = "lash_shut" in cast.parts; m.mesh(nm, parent, nm, V, uv(V), strip(nc, nr), {O: (0, .06, .09, .3, 1) if shut else (0, .3, 1), Sm: (0, 1)}, fn)
+                    # For a long wing, fold it flat, not through the lid.
+                    # Thin the edge as the painted shut lash takes its place.
+                    o_ = p[O]
+                    z = np.interp(o_, [0, .3, 1], [.12 if soft else -.75, .70, 1])
+                    th = .80 + .20 * o_
+                    if soft: th *= np.interp(o_, [0, .09, .3], [.24, .67, 1])
+                    e = np.where(d >= 0, d * (.20 + .80 * o_), np.where(d > -band, d * th, -band * th + (d + band) * z))
+                    opacity = 1.0 if not shut else float(np.interp(o_, [0, .06, .09], [0, 0, 1]))
+                    return np.c_[x, E.top(x, o_, p[Sm]) + e + drop(x, p)], opacity
+                m.mesh(nm, parent, nm, V, uv(V), strip(nc, nr), {O: (0, .06, .09, .3, 1) if shut else (0, .3, 1), Sm: (0, 1), **lift}, fn)
             elif k == "lash_shut":                                                    # painted closed lash: straightened along its own middle line, then laid on the rig's closed line, bowl or arch
                 al = b[..., 3] > 100; cs = np.flatnonzero(al.any(0)); X = cs * q + box[0]; low = np.array([np.flatnonzero(al[:, i])[0] for i in cs]) * q + box[1]; mid = polyfit(X, nd.median_filter(low, 15), 3); w0, w1 = X[0], X[-1]
                 # Anchor the closed lash at the inner corner and carry the
@@ -714,16 +767,27 @@ def _feature(cast, f, H, m, k, parent, over=None):
                 span = cast.parts[k].get("span", 1.10)
                 sc = (span * E.w) / (w1 - w0)
                 ctr = E.x1 - .5 * span * E.w if s == "L" else E.x0 + .5 * span * E.w; nx = ctr + (x - (w0 + w1) / 2) * sc; d = (y - mid(np.clip(x, w0, w1))) * min(sc * 1.10 / span, 1.15)
-                m.mesh(nm, parent, nm, np.c_[nx, E.C(nx) + d], uv(V), strip(nc, nr), {O: (0, .09, .12, 1), Sm: (0, 1)}, lambda p, nx=nx, d=d, E=E: (np.c_[nx, E.shut(nx, p[Sm]) + (E.T(nx) - E.shut(nx, p[Sm])) * min(p[O], .12) * .8 + d], float(np.interp(p[O], [0, .09, .12], [1, 1, 0]))))
+                fade = (.06, .10) if soft else (.09, .12)
+                def closed(p):
+                    line = E.shut(nx, p[Sm])
+                    y = line + (E.T(nx) - line) * min(p[O], .12) * .8 + d
+                    return np.c_[nx, y], float(np.interp(p[O], [0, *fade], [1, 1, 0]))
+                m.mesh(nm, parent, nm, np.c_[nx, E.C(nx) + d], uv(V), strip(nc, nr), {O: (0, *fade, 1), Sm: (0, 1)}, closed)
             elif k == "lash_low":
+                def lower_lash(fade):
+                    def fn(p):
+                        Y = y + E.rise(x, p[O], p[Sm]) + drop(x, p, lower=True)
+                        return np.c_[x, Y], float(np.interp(p[O], [0, .06, .09], fade))
+                    return fn
                 # shade under the eye (eye bags, a rosy rim) is skin: it stays when the line goes
                 lum = b[..., :3].astype(np.float32) @ [.3, .59, .11]; op = b[..., 3] > 200; ink, sk = (np.percentile(lum[op], 4), float(np.dot(f["mouth"]["skin"] if f.get("mouth") else [240, 205, 185], [.3, .59, .11]))) if op.any() else (0, 1); soft = ss(.22, .42, (nd.minimum_filter(lum, 3) - ink) / max(sk - ink, 1)) * (b[..., 3] > 0)
                 yy, xx = np.mgrid[:b.shape[0], :b.shape[1]]; below = yy * q + box[1] > E.B(xx[0] * q + box[0])[None]; r_ = max(2, int(.035 * E.h / q)); ball = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r_ + 1, 2 * r_ + 1)); core = cv2.morphologyEx(((soft > .5) & (b[..., 3] > 60) & below & (np.abs(xx * q + box[0] - (E.x0 + E.x1) / 2) < .42 * E.w)).astype(np.uint8), cv2.MORPH_OPEN, ball); lb_, n_ = nd.label(core); sz_ = nd.sum(core, lb_, range(1, n_ + 1)) if n_ else [0]; core = np.isin(lb_, 1 + np.flatnonzero(np.asarray(sz_) > .25 * max(sz_))).astype(np.uint8) * (n_ > 0)      # an area, not the soft rim of a line
                 if core.sum() * q * q > .10 * E.w * E.h:
-                    d_ = (yy * q + box[1] - E.B(xx[0] * q + box[0])[None]) / E.h; bag = b.copy(); bag[..., 3] = (bag[..., 3] * ss(.03, .12, d_) * ss(.46, .36, np.abs(xx * q + box[0] - (E.x0 + E.x1) / 2) / E.w)).astype(np.uint8); bag[bag[..., 3] < 4] = 0; x1, y1 = m.texture("Under" + c, bag); m.mesh("Under" + c, parent, "Under" + c, V, (V - [box[0], box[1]]) / q - [x1, y1], strip(nc, nr), {O: (0, .06, .09, 1), Sm: (0, 1)}, lambda p, x=x, y=y, E=E: (np.c_[x, y + E.rise(x, p[O], p[Sm])], float(np.interp(p[O], [0, .06, .09], [1, 1, 0]))))
-                m.mesh(nm, parent, nm, V, uv(V), strip(nc, nr), {O: (0, .06, .09, 1), Sm: (0, 1)}, lambda p, x=x, y=y, E=E: (np.c_[x, y + E.rise(x, p[O], p[Sm])], float(np.interp(p[O], [0, .06, .09], [0, 0, 1]))))
+                    d_ = (yy * q + box[1] - E.B(xx[0] * q + box[0])[None]) / E.h; bag = b.copy(); bag[..., 3] = (bag[..., 3] * ss(.03, .12, d_) * ss(.46, .36, np.abs(xx * q + box[0] - (E.x0 + E.x1) / 2) / E.w)).astype(np.uint8); bag[bag[..., 3] < 4] = 0; x1, y1 = m.texture("Under" + c, bag)
+                    m.mesh("Under" + c, parent, "Under" + c, V, (V - [box[0], box[1]]) / q - [x1, y1], strip(nc, nr), lid_axes, lower_lash([1, 1, 0]))
+                m.mesh(nm, parent, nm, V, uv(V), strip(nc, nr), lid_axes, lower_lash([0, 0, 1]))
             else:
-                m.mesh(nm, parent, nm, V, uv(V), strip(nc, nr), {O: (0, 1), Sm: (0, 1)}, lambda p, x=x, y=y: (np.c_[x, y + .5 * (E.shut(x, .5 * p[Sm]) - E.T(x)) * (1 - p[O])], .45 + .55 * p[O]))
+                m.mesh(nm, parent, nm, V, uv(V), strip(nc, nr), {O: (0, *part, 1), Sm: (0, 1), **lift}, lambda p, x=x, y=y: (np.c_[x, y + .5 * (E.shut(x, .5 * p[Sm]) - E.T(x)) * (1 - p[O]) + .5 * drop(x, p)], .45 + .55 * p[O]))
 
 
 def _canine(ivory):
@@ -783,7 +847,19 @@ def _mouth(f, H, m, M, parent, run):
         a = a.copy(); a[a[..., 3] < 5] = 0; x0, y0 = m.texture(nm, a); r = np.linspace(0, 1, rows + 1); Tn, Rn = np.tile(ts, rows + 1), np.repeat(r, n + 1); g = off[0] + (off[1] - off[0]) * Rn
         def fn(p):
             x, u_, d_ = M.curves(np.clip(Tn, -1, 1), p[O], p[F]); x = x + (Tn - np.clip(Tn, -1, 1)) * M.a; y = d_ if low else u_; k = (1 - .22 * p[O]) if low else 1.0; return np.c_[x, y + g * k], float(opa(p[O]))
-        m.mesh(nm, parent, nm, fn({O: 0, F: 0})[0], np.c_[(Tn / um + 1) / 2 * (a.shape[1] - 1), Rn * (a.shape[0] - 1)] - [x0, y0], strip(n, rows), lip_axes, fn)
+        tri = strip(n, rows)
+        if low and fang and M.smirk:
+            # Across the steep ends of the smile use the shorter diagonal:
+            # on the left the lip descends towards the centre, on the
+            # right it ascends. A long diagonal folds under the jaw warp
+            # when looking down with the mouth wide open.
+            for j in range(rows):
+                for i in range(n // 2):
+                    tl = j * (n + 1) + i
+                    tr, bl = tl + 1, tl + n + 1
+                    k = 2 * (j * n + i)
+                    tri[k:k + 2] = [[tl, tr, bl], [tr, bl + 1, bl]]
+        m.mesh(nm, parent, nm, fn({O: 0, F: 0})[0], np.c_[(Tn / um + 1) / 2 * (a.shape[1] - 1), Rn * (a.shape[0] - 1)] - [x0, y0], tri, lip_axes, fn)
     band("LipUp", "up", (-q["up"], 0), False, 3, lambda o: 1 - .3 * o); band("LipLow", "low", (0, q["low"]), True, 5, lambda o: 1 - .25 * o)
     for nm, up in (("LineLow", False), ("LineUp", True)):
         k = 1.0 if up else .72; st = flat(paint_stroke(gap=0), M.ink if up else np.clip(M.ink * .75 + warm * .25, 0, 255)); x0, y0 = m.texture(nm, st); v = np.repeat([-1, 1], n + 1)
