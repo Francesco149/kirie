@@ -1,0 +1,42 @@
+# Parts drawn by a language model
+
+The image model paints a part; a language model can **draw** it: it writes the shapes down, point by point, and code renders them. No image model, no picture credits, every line stays editable, and the
+same words give the same drawing. It suits drawings with flat colours and ink lines. What is painted softly (gradients everywhere, brushwork) stays with the image model.
+
+```sh
+python -m kirie.easel_all NAME --by codex:gpt-6.3-astra:low --by2 claude:opus:medium      # every part of the upper body, front to back, then cels and SVGs
+python -m kirie.easel_run NAME hair_front --by claude:opus:medium --seed draw             # one part, on top of what is in runs/NAME/draw
+python -m kirie.easel NAME --check                                                        # the easel's gates, by hand
+python -m kirie.easel_sheet NAME hair_front out.jpg DIR...                                # several drawings of a part side by side, with their cost
+```
+
+`--by` is `claude:MODEL:EFFORT` (the claude command or the editor's extension) or `codex:MODEL:EFFORT`: your subscription's, no key. Then `kirie check`, `kirie fix` and `kirie rig` go on as ever: a drawn cel is a cel.
+
+## Why it works
+
+- **A pixel is a unit.** The model sees a square window of the master as exactly 1000 x 1000 pixels and writes places in the same numbers. It does no arithmetic and reads no grid. Its places are then 3 to 6 units off, not 50.
+- **It says what a line is and roughly where; code puts it there exactly** (`draw.Snap`). Each line and outline is moved, at most 9 units, onto the master's own line, and takes its width from it. One rough pass of 330 tokens found 79 % of the
+  lines as written and 94 % after the move. Where another part covers it, nothing is moved: there the model's own hand counts.
+- **One call draws, renders and judges.** The answer is words first (what is wrong, with places in the same units), then one picture: its own drawing in colour, what is not drawn yet pale, missing lines magenta.
+- **Many shapes in one call.** A whole window at a time; two mends; done.
+- **From the front to the back.** What covers a part is there when its turn comes, so the easel knows exactly what of it must show and what is hidden.
+- **Only the easel.** No shell, no files, no other tool: the drawing cannot be traced by a script, and every model has the same hands.
+
+## The language
+
+`prompts/easel.txt` is the whole of it, a page. A part is a list of shapes: `fill` (closed), `shade` (closed, seen only on a fill), `ink` (an open line with its widths), `edge` (the ink round a fill). Colours are read off the master under the shape.
+Kept in `runs/NAME/draw/PART.txt` in master pixels, and as `PART.svg` for any vector program.
+
+## The gates
+
+`done` judges a part in windows, so nothing small is lost in a large one. Only what must show is compared.
+
+| | Limit | Catches |
+|---|---|---|
+| lines found | 90 % | a missing strand, fold, crease; an outline in the wrong place |
+| false lines | 8 % | lines the master does not have; an outline beside its place |
+| colour | 96 % | a wrong tone, a shadow or a light that is not there |
+| largest wrong patch | 350 square units | one missing shadow in a part that is right otherwise |
+| faulty edge | 60 units | an outline with no ink (also where it is hidden: it comes out when she moves), a line that hangs in the air, an edge that stops where something covers it |
+
+`python -m kirie.easel NAME --sabotage PART` breaks a finished part in eight ways and shows which gate notices.
