@@ -1,0 +1,298 @@
+"""The easel: what a language model draws a cel on. An MCP server with three tools, and nothing else is given to the model: it sees the master only
+as pictures, so it cannot trace it with a script.
+
+    look(frame)                  a window of the master as 1000 x 1000 pixels: a pixel in it is a unit of the drawing language
+    draw(part, frame, lines)     shapes added, replaced or deleted (draw.py), moved onto the master's own lines, rendered, checked: words first, then one picture
+    done(part)                   every gate over the whole part; not done until they pass, or until the model says what it leaves and why
+
+    python -m kirie.easel RUN [--raw] [--order front,..,back] [--log FILE]           serve on stdin and stdout
+    python -m kirie.easel RUN --check [PART]                                         the same gates, by hand
+
+Parts are drawn from the front to the back. So all that covers a part is there when its turn comes, and what of it must show is known exactly."""
+import argparse, base64, io, json, sys, time
+import cv2
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy import ndimage as nd
+from .cast import FEATURES, Cast
+from .draw import INK, Layer, Shape, Snap, hexa, lab, parse
+from .ground import ground
+
+cv2.setNumThreads(3)
+LIM = dict(found=90.0, false=8.0, colour=96.0, blob=350, miss=30, bare=60)      # shares in percent, lengths and areas in units of the frame
+
+
+_far = lambda m: cv2.distanceTransform((~m).astype(np.uint8), cv2.DIST_L2, 5)               # how far every pixel is from the marked ones
+
+
+class Board:
+    def __init__(self, run, order=None, raw=False, dir="draw"):
+        self.cast = Cast(run); self.M = np.asarray(Image.open(self.cast.master).convert("RGB")); self.H, self.W = self.M.shape[:2]; self.L = lab(self.M); self.bg = ground(self.M); self.raw = raw; self.dir = self.cast.run / dir; self.dir.mkdir(exist_ok=True)
+        self.new = [k for k in self.cast.order if self.cast.parts.get(k, {}).get("new")]; self.order = order or self._order(); self.layers = {}; self.undo = {}; self.refs = {}; self.tops = {}; self.count = dict(draw=0, look=0, done=0)
+        g = cv2.cvtColor(self.M, cv2.COLOR_RGB2GRAY); self.empty = self._empty(); self.line, self.ink = self._line(g); self.snap = Snap(self.L, self.ink, self.line)
+        for k in self.order:
+            if (f := self.dir / f"{k}.txt").exists(): self.layers[k] = Layer(k); self.layers[k].shapes = [parse(l) for l in f.read_text().splitlines() if l.strip()]
+
+    def _order(self):
+        """back to front. Brows and lashes that the artist drew over the fringe (kirie found it, or the character file says `over`) are in front of it here"""
+        o = [k for k in self.cast.order if not k.endswith("_over")]; up = [k for k in ("lash_up", "lash_shut", "brow") if k in o and "hair_front" in o and (f"{k.replace('shut', 'up')}_over" in self.cast.order or self.cast.parts[k].get("over") == "hair_front")]; o = [k for k in o if k not in up]; i = o.index("hair_front") + 1 if up else 0; return o[:i] + up + o[i:]
+
+    def _empty(self):
+        f = 4; m = cv2.resize(self.M, (self.W // f, self.H // f), interpolation=cv2.INTER_AREA); e = np.abs(m.astype(int) - self.bg).max(-1) < 10; l, _ = nd.label(e); t = np.unique(np.r_[l[0], l[:, 0], l[:, -1]]); return cv2.resize(np.isin(l, t[t > 0]).astype(np.uint8), (self.W, self.H), interpolation=cv2.INTER_NEAREST) > 0
+
+    def _line(self, g):
+        """how wide the artist's line is, in master pixels, and its colour: what a small closing fills"""
+        f = cv2.morphologyEx(g, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (31, 31))).astype(int) - g > 60; d = cv2.distanceTransform(f.astype(np.uint8), cv2.DIST_L2, 5); r = d[(d > 1) & (d == cv2.dilate(d, np.ones((3, 3))))]; return (float(np.clip(2 * np.median(r), 3, 24)) if len(r) else 9.0), (tuple(np.median(self.M[d > max(1.5, .7 * np.median(r))], 0).astype(float)) if len(r) else INK)
+
+    # -- pictures
+    def window(self, frame): x, y, s = frame; return (x, y), s / 1000.0
+
+    def ref(self, frame, n=1000):
+        k = (*frame, n)
+        if k not in self.refs:
+            if len(self.refs) > 40: self.refs.clear()
+            self.refs[k] = self._ref(frame, n)
+        return self.refs[k]
+
+    def _ref(self, frame, n):
+        (x, y), k = self.window(frame); f = n / 1000; T = np.array([[k / f, 0, x + .5 * k / f - .5], [0, k / f, y + .5 * k / f - .5]], np.float32); src = self.M if k <= 1.2 * f else cv2.GaussianBlur(self.M, (0, 0), .42 * k / f); return cv2.warpAffine(src, T, (n, n), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP, borderValue=tuple(float(v) for v in self.bg))
+
+    def mine(self, frame, parts=None, n=1000, back=None, ss=1):
+        """what is drawn, laid on each other -> (picture, how much of each pixel is drawn)"""
+        at, k = self.window(frame); f = n / 1000; C = np.empty((n, n, 3), np.float32); C[:] = self.bg if back is None else back; A = np.zeros((n, n), np.float32)
+        for p in self.order:
+            if p in self.layers and (p not in self.new if parts is None else p in parts): c, a = self.layers[p].render(at, k / f, (n, n), ss); C = C * (1 - a[..., None]) + c; A = A + a * (1 - A)
+        return C, A
+
+    def alpha(self, part, frame, n=1000):
+        if part not in self.layers: return np.zeros((n, n), np.float32)
+        key = (part, *frame, n, hash(self.layers[part].text()))
+        if key not in self.tops:
+            if len(self.tops) > 60: self.tops.clear()
+            at, k = self.window(frame); self.tops[key] = self.layers[part].render(at, k * 1000 / n, (n, n), 1)[1]
+        return self.tops[key]
+
+    def above(self, part): i = self.order.index(part); return [p for p in self.order[i + 1:] if p in self.layers and p not in self.new]
+
+    def hidden(self, part):
+        """-> fn(points of the master) -> bool: under something that is drawn already"""
+        up = self.above(part)
+        if not up: return None
+        f = 4; w, h = self.W // f, self.H // f; A = np.zeros((h, w), np.float32)
+        for p in up: a = self.layers[p].render((0, 0), f, (w, h), 1)[1]; A = np.maximum(A, a)
+        A = nd.binary_erosion(A > .5, iterations=2); return lambda S: A[np.clip((S[:, 1] / f).astype(int), 0, h - 1), np.clip((S[:, 0] / f).astype(int), 0, w - 1)]
+
+    # -- judging, in a frame, in its own units
+    @staticmethod
+    def thin(a, w):
+        """drawn lines: what is darker or lighter than both its sides"""
+        g = np.clip(a.astype(np.float32) @ np.array([.3, .59, .11], np.float32), 0, 255).astype(np.uint8); n = int(2 * round(1.6 * w) + 3); e = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (n, n)); return (cv2.subtract(cv2.morphologyEx(g, cv2.MORPH_CLOSE, e), g) > 16) | (cv2.subtract(g, cv2.morphologyEx(g, cv2.MORPH_OPEN, e)) > 16)
+
+    def judge(self, frame, part=None):
+        """-> numbers, and what is wrong with its places. Only where something is drawn (part: only where that part shows)"""
+        R = self.ref(frame).astype(np.float32); C, A = self.mine(frame); k = frame[2] / 1000; w = max(self.line / k, 1.5); z = A > .5
+        if part:
+            z = self.alpha(part, frame) > .5
+            for p in self.above(part): z &= self.alpha(p, frame) < .5
+        near = nd.binary_dilation(z, iterations=5); bad = []
+        if z.sum() < 50: return dict(found=0.0, false=0.0, colour=0.0, area=0), []
+        t = 3.0; r_, m_ = self.thin(R, w), self.thin(C, w); dr, dm = _far(r_), _far(m_); zi = nd.binary_erosion(z, iterations=2) if part else near; miss, extra = r_ & zi & (dm > t), m_ & near & (dr > t)
+        LR, LC = lab(R), lab(C); d = np.full(z.shape, 1e9, np.float32); sR = cv2.blur(LR, (3, 3)); sC = cv2.blur(LC, (3, 3))
+        for dy in (-3, 0, 3):
+            for dx in (-3, 0, 3): q = np.roll(sR, (dy, dx), (0, 1)); d = np.minimum(d, np.sqrt(((q - sC) ** 2).sum(-1)))
+        off = (d > 9) & z; blob = nd.binary_opening(off & (_far(r_ | m_) > 1.0), iterations=2)
+        S = dict(found=round(100 * (1 - miss.sum() / max((r_ & zi).sum(), 1)), 1), false=round(100 * extra.sum() / max((m_ & near).sum(), 1), 1), colour=round(100 * (1 - off.sum() / z.sum()), 1), area=int(z.sum()))
+        for name, m in (("a line is missing", miss), ("your line has none there in the drawing", extra)):
+            l, n = nd.label(nd.binary_dilation(m, iterations=2))
+            for i, s in enumerate(nd.find_objects(l)):
+                q = np.argwhere(m[s] & (l[s] == i + 1))[:, ::-1] + [s[1].start, s[0].start]
+                if len(q) < 25: continue
+                c = q - q.mean(0); u = np.linalg.svd(c[:: max(1, len(c) // 800)], full_matrices=False)[2][0]; v = c @ u; L = float(np.ptp(v))
+                if L < LIM["miss"] * .6: continue
+                pts = [q[np.abs(v - np.percentile(v, p)) < max(2, L * .04)].mean(0) for p in ((2, 50, 98) if L < 160 else (2, 26, 50, 74, 98))]; bad.append((L * 6, f"{name}: " + " ".join(f"{x:.0f},{y:.0f}" for x, y in pts) + f" (about {max(1, len(q) / max(L, 1)):.0f} wide)"))
+        l, n = nd.label(blob)
+        for i, s in enumerate(nd.find_objects(l)):
+            q = l[s] == i + 1; a = int(q.sum())
+            if a < 60: continue
+            yy, xx = np.nonzero(q); w_ = nd.distance_transform_edt(np.pad(q, 1)).max()
+            if w_ < 2.2: continue
+            cr, cm = np.median(R[s][q], 0), np.median(C[s][q], 0); j = np.argmax(nd.distance_transform_edt(np.pad(q, 1))[1:-1, 1:-1]); y, x = np.unravel_index(j, q.shape); bad.append((a, f"colour: at {x + s[1].start},{y + s[0].start} (x {s[1].start}-{s[1].stop}, y {s[0].start}-{s[0].stop}) the drawing has {hexa(cr)}, yours {hexa(cm)}"))
+        S["blob"] = max([a for a, t_ in bad if t_.startswith("colour")], default=0); return S, sorted(bad, reverse=True)
+
+    def frame_of(self, part, margin=.04):
+        """the square that holds what is drawn of a part"""
+        P = np.vstack([s.P for s in self.layers[part].shapes if len(s.P)]); a, b = P.min(0), P.max(0); a, b = np.maximum(a, 0), np.minimum(b, [self.W, self.H]); s = float((b - a).max()) * (1 + 2 * margin); c = (a + b) / 2; return (float(c[0] - s / 2), float(c[1] - s / 2), s)
+
+    def edges(self, part, frame):
+        """gate: where the part's outline shows, and where it stops exactly at the edge of what lies on it"""
+        a = self.alpha(part, frame) > .5; e = a & ~nd.binary_erosion(a); up = np.zeros_like(a)
+        for p in self.above(part): up |= self.alpha(p, frame) > .5
+        rim = nd.binary_dilation(up, iterations=3) & ~nd.binary_erosion(up, iterations=4); m = e & rim; l, n = nd.label(nd.binary_dilation(m, iterations=2)); out = []
+        for i, s in enumerate(nd.find_objects(l)):
+            q = np.argwhere(m[s] & (l[s] == i + 1))[:, ::-1] + [s[1].start, s[0].start]
+            if len(q) > LIM["bare"]: v = np.ptp(q, 0); j = 0 if v[0] > v[1] else 1; q = q[q[:, j].argsort()]; out.append((len(q), f"its edge stops where something else covers it, {q[0][0]},{q[0][1]} to {q[-1][0]},{q[-1][1]}: let it go on underneath by 30 to 80 units, or it opens a gap when she moves"))
+        return sorted(out, reverse=True) + self.ink_gate(part, frame)
+
+    def ink_gate(self, part, frame):
+        """gate: a cel is closed by its own ink all round, also where it is hidden, for hidden edges come out when she moves; and no line hangs in the air beside the paint"""
+        L = self.layers[part]; F = [q for q in L.shapes if q.kind in ("fill", "edge", "ink")]
+        if not any(q.kind == "edge" or q.kind == "ink" for q in F) or self.cast.parts.get(part, {}).get("tile"): return []      # (the parts of an eye have no outline)
+        at, k = self.window(frame); w = max(self.line / k, 1.5); ink, paint = Layer("i"), Layer("p"); paint.shapes = [q for q in L.shapes if q.kind == "fill" and not q.blur]; ink.shapes = [*[Shape(q.id, q.kind, q.P, q.corner, q.color, alpha=0.0) for q in paint.shapes], *[q for q in L.shapes if q.kind in ("edge", "ink")]]
+        for a, b in zip(ink.shapes, paint.shapes): a.rimw = b.rimw
+        P, I = paint.render(at, k, (1000, 1000), 1)[1] > .5, ink.render(at, k, (1000, 1000), 1)[1] > .5; dark = np.zeros_like(P)
+        for q in L.shapes:                                                                 # black paint is its own ink
+            if q.closed and q.color is not None and np.dot(q.color, (.3, .59, .11)) < 45: one = Layer("d"); one.shapes = [Shape(q.id, "fill", q.P, q.corner, q.color)]; dark |= one.render(at, k, (1000, 1000), 1)[1] > .5
+        x, y = np.mgrid[:1000, :1000][::-1] * k; inside = (x + at[0] > 3 * k) & (x + at[0] < self.W - 3 * k) & (y + at[1] > 3 * k) & (y + at[1] < self.H - 3 * k)      # the picture's own edge needs no line
+        rim = P & ~nd.binary_erosion(P) & inside; bare = rim & (_far(I | dark) > .5 * w + 3); air = I & (_far(P) > 1.2 * w + 3); out = []
+        for name, m, n0 in (("the outline has no ink", bare, 26), ("a line hangs in the air, with no paint under it or beside it", air, 40)):
+            l, n = nd.label(nd.binary_dilation(m, iterations=3))
+            for i, s in enumerate(nd.find_objects(l)):
+                q = np.argwhere(m[s] & (l[s] == i + 1))[:, ::-1] + [s[1].start, s[0].start]
+                if len(q) < n0: continue
+                j = int(np.ptp(q[:, 1]) > np.ptp(q[:, 0])); q = q[q[:, j].argsort()]; h = q[len(q) // 2]; out.append((len(q), f"{name}: {q[0][0]},{q[0][1]} {h[0]},{h[1]} {q[-1][0]},{q[-1][1]}"))
+        return sorted(out, reverse=True)
+
+    def left(self, n=900):
+        """what of her nobody has drawn yet: places in master pixels"""
+        f = max(self.W, self.H) / n; w, h = int(self.W / f), int(self.H / f); A = np.zeros((h, w), np.float32)
+        for p in self.layers: A = np.maximum(A, self.layers[p].render((0, 0), f, (w, h), 1)[1])
+        her = cv2.resize((~self.empty).astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST) > 0; m = nd.binary_opening(her & (A < .5), iterations=1); l, k = nd.label(m); o = []
+        for i, s in enumerate(nd.find_objects(l)): a = int((l[s] == i + 1).sum()); a > 12 and o.append((a, [int(v * f) for v in (s[1].start, s[0].start, s[1].stop, s[0].stop)]))
+        return round(100 * (1 - m.sum() / max(her.sum(), 1)), 1), sorted(o, reverse=True)[:6]
+
+    # -- the tools
+    def look(self, frame, mine=False):
+        self.count["look"] += 1; im = Image.fromarray(self.ref(frame)); txt = f"The drawing, frame {self._f(frame)}. Its line is about {self.line / (frame[2] / 1000):.1f} units wide here."
+        q = np.asarray(im.resize((250, 250), Image.BOX)).reshape(-1, 3).astype(np.float32); keep = np.abs(q - self.bg).max(-1) > 10; pal = self._palette(q[keep]) if keep.sum() > 50 else []; txt += " Its flat colours: " + ", ".join(f"{hexa(c)} {100 * s:.0f}%" for c, s in pal); return txt, im
+
+    @staticmethod
+    def _palette(q, n=10):
+        k = (q // 12).astype(int) @ [4096, 64, 1]; v, i, c = np.unique(k, return_inverse=True, return_counts=True); o, out = np.argsort(-c), []
+        for j in o[:80]:
+            m = np.median(q[i == j], 0)
+            if all(np.abs(m - p).max() > 14 for p, _ in out): out.append((m, c[j] / len(q)))
+            if len(out) >= n: break
+        return out
+
+    _f = staticmethod(lambda f: ",".join(f"{v:.0f}" for v in f))
+
+    def draw(self, part, frame, lines, look=True):
+        self.count["draw"] += 1; k = frame[2] / 1000; L = self.layers.setdefault(part, Layer(part)); self.undo.setdefault(part, []).append(L.text()); said, moved, new = [], [], []; hid = None if self.raw else self.hidden(part)
+        for n, line in enumerate(l.strip() for l in lines.splitlines()):
+            if not line or line.startswith(("//", "```")): continue
+            try: s = parse(line, (frame[0], frame[1], k))
+            except (ValueError, IndexError) as e: said.append(f"line {n + 1} not drawn: {e}"); continue
+            if isinstance(s, tuple):
+                o = L[s[1]]; L.shapes = [q for q in L.shapes if q.id != s[1]]; o is None and said.append(f"there is no `{s[1]}`"); continue
+            lost = [i for i in s.on if L[i] is None and i not in [q.id for q in new]]
+            if lost: said.append(f"`{s.id}` lies on `{lost[0]}`, which is not drawn: left out"); continue
+            if s.color is None: s.color = self._under(s, hid) if s.closed else self.ink
+            if not self.raw and part not in self.new and s.kind != "edge" and not s.blur and s.alpha == 1:
+                ok, d = self.snap(s, 9 * k, hid); moved.append((s.id, ok, d / k))
+            old = L[s.id]; L.shapes = [s if q is old else q for q in L.shapes] if old is not None else [*L.shapes, s]; new.append(s)
+        (self.dir / f"{part}.txt").write_text(L.text())
+        if part in self.new: return "\n".join([f"{len(new)} drawn, {len(L.shapes)} shapes in `{part}`. The drawing does not show this part: look for yourself.", *said[:8]]), self.picture(frame, part)
+        S, bad = self.judge(frame, part); lost = [f"{i} ({100 * o:.0f}%)" for i, o, _ in moved if o < .5]; out = [f"{len(new)} drawn, {len(L.shapes)} shapes in `{part}`."]
+        if moved: out.append(f"Moved onto the drawing's own lines: {len(moved) - len(lost)} of {len(moved)}, by {np.mean([d for *_, d in moved]):.1f} units on average." + (f" Found little of these there, so they stay as you put them (right if they are hidden, else look again): {', '.join(lost[:12])}." if lost else ""))
+        out += said[:8]; out.append(f"In this frame: {S['found']}% of the drawing's lines found, {S['false']}% of yours are not in it, colour right on {S['colour']}%."); out += [f"- {t}" for _, t in bad[:14]]; len(bad) > 14 and out.append(f"- and {len(bad) - 14} smaller ones"); return "\n".join(out), self.picture(frame, part) if look else None
+
+    def _under(self, s, hid):
+        P = s.curve()[0]; a, b = P.min(0), P.max(0); f = max(1.0, float((b - a).max()) / 300); w, h = max(2, int((b[0] - a[0]) / f)), max(2, int((b[1] - a[1]) / f)); m = np.zeros((h, w), np.uint8); cv2.fillPoly(m, [np.round((P - a) / f).astype(np.int32)], 1); yy, xx = np.nonzero(cv2.erode(m, np.ones((3, 3))) if m.sum() > 60 else m); X = np.c_[xx, yy] * f + a; X = X[(X[:, 0] >= 0) & (X[:, 1] >= 0) & (X[:, 0] < self.W - 1) & (X[:, 1] < self.H - 1)]
+        if hid is not None and len(X) and (~hid(X)).sum() > 20: X = X[~hid(X)]
+        if not len(X): return (200, 200, 200)
+        q = self.M[X[:, 1].astype(int), X[:, 0].astype(int)].astype(np.float32); return tuple(self._palette(q, 1)[0][0])
+
+    def picture(self, frame, part=None):
+        """what is drawn, the rest of her pale; the drawing's lines that are still missing in magenta"""
+        C, A = self.mine(frame, None if part not in self.new else [p for p in self.order if p not in FEATURES or p in ("eye_white", part)], ss=2); R = self.ref(frame).astype(np.float32); o = C * A[..., None] + (255 - (255 - R) * .22) * (1 - A[..., None]); w = max(self.line / (frame[2] / 1000), 1.5); r_, m_ = self.thin(R, w), self.thin(C, w); z = nd.binary_dilation(A > .5, iterations=5); miss = r_ & z & (_far(m_) > 3.0); l, n = nd.label(nd.binary_dilation(miss, iterations=1)); sz = np.bincount(l.ravel()); sz[0] = 0; miss &= sz[l] > 40; o[miss] = (255, 0, 200); return Image.fromarray(o.clip(0, 255).astype(np.uint8))
+
+    def gate(self, part):
+        """the part as a whole: tiles, so nothing small is lost in a large one -> (numbers, faults with the frame they are in)"""
+        f = self.frame_of(part); n = max(1, round(f[2] / 1100)); s = f[2] / n; T, B = [], []
+        for j in range(n):
+            for i in range(n):
+                t = (f[0] + i * s, f[1] + j * s, s); S, bad = self.judge(t, part)
+                if S["area"] > 200: T.append(S); B += [(a, t, w) for a, w in bad]
+        a = sum(t["area"] for t in T) or 1; S = {k: round(sum(t[k] * t["area"] for t in T) / a, 1) for k in ("found", "false", "colour")}; S["blob"] = max([t["blob"] for t in T], default=0); E = self.raw_edges = self.edges(part, f); S["bare"] = int(sum(n for n, _ in E)); return S, sorted(B, key=lambda b: -b[0]), [(f, w) for _, w in E]
+
+    def done(self, part, leave=""):
+        self.count["done"] += 1
+        if part not in self.layers or not self.layers[part].shapes: return f"nothing is drawn of `{part}`", None
+        i = self.order.index(part)
+        if part in self.new: return f"`{part}`: PASSED." + (f" Next: `{self.order[i - 1]}`." if i else ""), None
+        S, B, E = self.gate(part); ok = S["found"] >= LIM["found"] and S["false"] <= LIM["false"] and S["colour"] >= LIM["colour"] and S["blob"] <= LIM["blob"] and sum(n for n, *_ in self.raw_edges) <= LIM["bare"]
+        out = [f"`{part}`: lines found {S['found']}% (at least {LIM['found']:.0f}), lines that are not in the drawing {S['false']}% (at most {LIM['false']:.0f}), colour right {S['colour']}% (at least {LIM['colour']:.0f}), largest wrong patch {S['blob']} (at most {LIM['blob']}), faulty edge {S['bare']} units (at most {LIM['bare']})."]; out += [f"- frame {self._f(f)}: {w}" for f, w in E[:8]] + [f"- frame {self._f(t)}: {w}" for _, t, w in B[:12 if not ok else 4]]
+        nx = self.order[i - 1] if i else None; out.append(("PASSED. " if ok else f"LEFT AS IT IS: {leave} " if leave else "NOT DONE. Mend these, the largest first, then call done again; or call it with `leave` and say why it stays. ") + ((f"Next: `{nx}`." if nx else "That was the last part.") if ok or leave else ""))
+        if (ok or leave) and not nx: c, o = self.left(); out.append(f"Drawn by now: {c}% of her." + (" Nobody has drawn: " + "; ".join(f"x {b[0]}-{b[2]} y {b[1]}-{b[3]}" for _, b in o) if o else ""))
+        (self.dir / "scores.json").write_text(json.dumps({**(json.loads((self.dir / "scores.json").read_text()) if (self.dir / "scores.json").exists() else {}), part: dict({k: float(v) for k, v in S.items()}, ok=bool(ok), leave=leave)}, indent=1)); return "\n".join(out), self.picture(self.frame_of(part), part)
+
+    def export(self, cels):
+        """the parts as cels where kirie looks for them, and each as an SVG"""
+        from .cels import face_box
+        cels.mkdir(parents=True, exist_ok=True)
+        for p, L in sorted(self.layers.items(), key=lambda q: bool(self.cast.parts.get(q[0], {}).get("tile"))):      # the face tile is found from the head
+            if self.cast.parts.get(p, {}).get("tile"): b = face_box(self.cast); at, k, size = b[:2], (b[2] - b[0]) / 2048, (2048, 2048)
+            else: at, k, size = (0, 0), 1.0, (self.W, self.H)
+            c, a = L.render(at, k, size, 2); o = np.dstack([np.where(a[..., None] > 1e-3, c / np.maximum(a[..., None], 1e-3), 0), a * 255]).round().clip(0, 255).astype(np.uint8); Image.fromarray(o, "RGBA").save(cels / f"{p}.png"); (self.dir / f"{p}.svg").write_text(L.svg((self.W, self.H)))
+
+
+FRAME = dict(type="array", items=dict(type="number"), minItems=3, maxItems=3, description="x, y, size: a square window, its corner and side in pixels of the drawing")
+TOOLS = [dict(name="look", description="See a square window of the drawing as 1000 x 1000 pixels. A pixel in that picture is one unit in `draw` with the same frame. Several looks can be asked for at once.", inputSchema=dict(type="object", properties=dict(frame=FRAME), required=["frame"])),
+         dict(name="draw", description="Write shapes of one part, many at a time, in units of the frame (0 to 1000; beyond is allowed). An id used before is replaced. Answers with what is wrong and where, and a picture of the frame: yours in full colour, what is not drawn yet pale, missing lines magenta.",
+              inputSchema=dict(type="object", properties=dict(part=dict(type="string"), frame=FRAME, lines=dict(type="string", description="one shape a line"), picture=dict(type="boolean", description="false: words only, for small mends")), required=["part", "frame", "lines"])),
+         dict(name="done", description="Judge a part as a whole. It is finished when this says PASSED, or when you call it with `leave`.", inputSchema=dict(type="object", properties=dict(part=dict(type="string"), leave=dict(type="string", description="why the faults that are left should stay")), required=["part"]))]
+
+
+def sabotage(B, part):
+    """break a finished part in the ways a drawer does, one at a time, and see that `done` no longer passes. A gate that was never seen to fail proves nothing"""
+    import copy
+    keep = B.layers[part]; u = B.frame_of(part)[2] / 1000; big = max((s for s in keep.shapes if s.kind == "fill"), key=lambda s: np.prod(np.ptp(s.P, 0))); at = {s.id: i for i, s in enumerate(keep.shapes)}; mid = [s for s in keep.shapes if s.kind == "shade"] or [big]; dark = max(mid, key=lambda s: np.prod(np.ptp(s.P, 0)))
+    def moved(L): L[big.id].P = L[big.id].P + [9 * u, 0]
+    def grown(L): q = L[big.id]; c = q.P.mean(0); q.P = c + (q.P - c) * 1.05
+    def gone(L): L.shapes.remove(L[dark.id])
+    def tinted(L): L[big.id].color = tuple(np.clip(np.array(big.color) + [26, 26, -6], 0, 255))
+    def bare(L): L.shapes = [s for s in L.shapes if not (s.kind == "edge" and s.on[0] == big.id)]
+    def thick(L): [setattr(s, "width", [v * 2.2 for v in s.width]) or setattr(L[s.on[0]], "rimw", None) for s in L.shapes if s.kind == "edge"]
+    def stray(L): a, b = big.P.min(0), big.P.max(0); L.shapes.append(Shape("x", "ink", [a + (b - a) * .3, a + (b - a) * .7], [False, False], B.ink, (), [B.line]))
+    def rough(L): r = np.random.default_rng(3); q = L[big.id]; q.P = q.P + r.normal(0, 7 * u, q.P.shape)
+    S0, _, E0 = B.gate(part); good = lambda S, E: S["found"] >= LIM["found"] and S["false"] <= LIM["false"] and S["colour"] >= LIM["colour"] and S["blob"] <= LIM["blob"] and S["bare"] <= LIM["bare"]; print(f"{part} as it is: {S0} {'passes' if good(S0, E0) else 'fails'}"); n = 0; F = (moved, grown, gone, tinted, bare, thick, stray, rough)
+    for f in F:
+        B.layers[part] = copy.deepcopy(keep); f(B.layers[part]); S, _, E = B.gate(part); worse = [k for k in S if (S[k] - S0[k]) * (-1 if k in ("found", "colour") else 1) > (1.0 if k != "blob" else 60)]; ok = not good(S, E); n += ok; print(f"  {f.__name__:8} {'caught' if ok else 'MISSED'}  {S}  worse: {', '.join(worse)}")
+    B.layers[part] = keep; print(f"{n} of {len(F)} caught"); return n == len(F)
+
+
+def serve(B, log=None):
+    """MCP over stdin and stdout, by hand: three methods are all it takes"""
+    def pic(im): b = io.BytesIO(); im.save(b, "PNG", optimize=False); return dict(type="image", data=base64.b64encode(b.getvalue()).decode(), mimeType="image/png")
+    def call(n, a):
+        fr = a.get("frame")
+        if fr is not None and (len(fr) != 3 or fr[2] < 40): raise ValueError("frame is [x, y, size], size at least 40")
+        if n in ("draw", "done") and a["part"] not in B.order: raise ValueError(f"there is no part `{a['part']}`. The parts, front to back: {', '.join(B.order[::-1])}")
+        return B.look(fr) if n == "look" else B.draw(a["part"], fr, a["lines"], a.get("picture", True)) if n == "draw" else B.done(a["part"], a.get("leave", ""))
+    for line in sys.stdin:
+        try: m = json.loads(line)
+        except ValueError: continue
+        i, q = m.get("id"), m.get("method")
+        if q == "initialize": r = dict(protocolVersion=m["params"].get("protocolVersion", "2025-06-18"), capabilities=dict(tools={}), serverInfo=dict(name="easel", version="1"))
+        elif q == "tools/list": r = dict(tools=TOOLS)
+        elif q == "tools/call":
+            t = time.time(); p = m["params"]
+            try: x, im = call(p["name"], p.get("arguments") or {}); r = dict(content=[dict(type="text", text=x), *([pic(im)] if im is not None else [])])
+            except Exception as e: x, im = f"{type(e).__name__}: {e}", None; r = dict(content=[dict(type="text", text=x)], isError=True)      # noqa: BLE001
+            if log: open(log, "a").write(json.dumps(dict(t=round(t, 1), s=round(time.time() - t, 2), tool=p["name"], args=p.get("arguments"), says=x)) + "\n"); im is not None and im.save(f"{log}.{sum(B.count.values()):03d}.jpg", quality=88)
+        elif i is None: continue
+        else: r = {}
+        print(json.dumps(dict(jsonrpc="2.0", id=i, result=r)), flush=True)
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="kirie.easel", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("--raw", action="store_true", help="shapes stay where the model puts them"); ap.add_argument("--order"); ap.add_argument("--log"); ap.add_argument("--dir", default="draw"); ap.add_argument("--check", nargs="?", const="*"); ap.add_argument("--export", action="store_true"); ap.add_argument("--sabotage", metavar="PART")
+    a = ap.parse_args(); B = Board(a.run, a.order.split(",")[::-1] if a.order else None, a.raw, a.dir)
+    if a.sabotage: sys.exit(0 if sabotage(B, a.sabotage) else 1)
+    if a.export: B.export(B.cast.cels)
+    elif a.check:
+        for p in [p for p in B.order[::-1] if p in B.layers] if a.check == "*" else [a.check]: print(B.done(p, "looked at by hand")[0])
+    else: serve(B, a.log)
+
+
+if __name__ == "__main__": main()
