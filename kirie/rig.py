@@ -679,11 +679,18 @@ def _cheeks(f, H, m, parent):
 LASH = [.089, .09, .091]                                                                 # how far open an eye changes over from its painted shut lash to the open one: up to the first it is shut, from the second on open, at the third the shut lash is gone. All at one place: two lashes that fade into each other lie at two heights, both grey, in every slow blink and for as long as a lid rests there
 
 
-def _to_lower(cast, z, r):
-    """what lies between the eye white and the lower lash, and under that lash: white. A lash that came back a little lower than the white ends would leave a slit of skin along it"""
-    if "lash_low" not in cast.parts: return z & False
-    la = load(cast, "lash_low")[0][..., 3] > 170; end = z.shape[0] - 1 - z[::-1].argmax(0); y = np.arange(z.shape[0])[:, None]; near = (y > end) & (y <= end + r) & z.any(0)
-    hit = la & near; first = np.where(hit.any(0), hit.argmax(0), -1); return near & (y <= first) | nd.binary_propagation(hit & (y == first), mask=hit)
+def _to_lower(cast, z, h, skin):
+    """what lies between the eye white and the line of the lower lash, and under that line: white, unless the master has skin there. A lash that came back a little lower than the white ends would leave a slit of skin along it. Only the line counts, not the small lashes under it, and the edge of what is added never jumps from column to column. h: the eye's height in pixels"""
+    if "lash_low" not in cast.parts or not (cast.run / "tile_face.png").exists(): return z & False
+    la = load(cast, "lash_low")[0][..., 3] > 170; H, W = z.shape; x = np.flatnonzero(z.any(0)); zone = np.zeros_like(la); zone[:, x[0]:x[-1] + 1] = True; lab, n = nd.label(la & zone)
+    if not n: return z & False
+    line = lab == 1 + int(np.argmax(nd.sum(la, lab, range(1, n + 1)))); end = H - 1 - z[::-1].argmax(0); top = np.where(line.any(0), line.argmax(0), 0); M = np.asarray(Image.open(cast.run / "tile_face.png").convert("RGB").resize((W, H), Image.LANCZOS)).astype(int); deep = np.zeros(W)
+    for c in x:
+        g = top[c] - end[c]
+        if not line[:, c].any() or g > .5 * h: continue
+        if g > 2 and np.median(np.abs(M[end[c] + 1:top[c], c] - skin).max(-1)) < 45: continue      # skin in the master too: she is drawn that way
+        deep[c] = max(g, 0) + max(1, int(.4 * np.argmin(np.r_[line[top[c]:, c], False])))
+    i = np.arange(W); deep = np.minimum(np.minimum.accumulate(deep - i) + i, np.minimum.accumulate((deep + i)[::-1])[::-1] - i); y = np.arange(H)[:, None]; return (y > end) & (y <= end + deep) & z.any(0)
 
 
 def _feature(cast, f, H, m, k, parent, over=None):
@@ -694,7 +701,7 @@ def _feature(cast, f, H, m, k, parent, over=None):
         E = Eye(f["eyes"][s], s); c = SIDE[s]; b = a.copy(); b[~nd.binary_dilation(mask, iterations=3)] = 0; nm = NAMES[k] + c
         deep = 0.0
         if k == "eye_white" and "lash_up" in cast.parts:                                  # no skin between the white and the lash: the white runs on under the lash wherever the lash lies over it
-            la = load(cast, "lash_up")[0][..., 3] > 170; z = b[..., 3] > 128; r_ = int(.16 * E.h / box[2]); g = cv2.dilate(z.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r_ + 1, 2 * r_ + 1))) > 0; low = _to_lower(cast, z, r_); g = g & la | low | z; i_ = nd.distance_transform_edt(~nd.binary_erosion(z, iterations=3), return_distances=False, return_indices=True); w_ = g & ~nd.binary_erosion(z, iterations=2); b[w_, :3] = b[i_[0][w_], i_[1][w_], :3]; b[g, 3] = 255; deep = float(low.sum(0).max()) * box[2]
+            la = load(cast, "lash_up")[0][..., 3] > 170; z = b[..., 3] > 128; r_ = int(.16 * E.h / box[2]); g = cv2.dilate(z.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r_ + 1, 2 * r_ + 1))) > 0; low = _to_lower(cast, z, E.h / box[2], f["mouth"]["skin"] if f.get("mouth") else [240, 205, 185]); g = g & la | low | z; i_ = nd.distance_transform_edt(~nd.binary_erosion(z, iterations=3), return_distances=False, return_indices=True); w_ = g & ~nd.binary_erosion(z, iterations=2); b[w_, :3] = b[i_[0][w_], i_[1][w_], :3]; b[g, 3] = 255; deep = float(low.sum(0).max()) * box[2]
         x0, y0 = m.texture(nm, b) if not over else (0, 0); q = box[2]; ys, xs = np.nonzero(b[..., 3]); bx = (xs.min() * q + box[0] - 2, ys.min() * q + box[1] - 2, xs.max() * q + box[0] + 3, ys.max() * q + box[1] + 3); O, Sm = f"ParamEye{c}Open", f"ParamEye{c}Smile"
         if over:                                                                          # the same mesh, showing only the pieces that lie over the hair
             o_ = load(cast, over)[0].copy(); o_[~nd.binary_dilation(mask, iterations=3)] = 0
