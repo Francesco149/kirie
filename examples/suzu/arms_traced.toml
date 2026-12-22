@@ -1,11 +1,11 @@
 # Suzu's arms in other poses, cut out of design pictures (arms_cut.py) or drawn after them (`kirie draw --arms`). In [body.arm_r] of the figure: hands = ["wave"], and in both arms the joints of the wide sleeve (shares of the master):
-#   arm_r: joints = {shoulder = [0.17226, 0.72254], elbow = [0.11998, 0.84637], wrist = [0.09033, 1.16635], wide = [0.17, 0.0]}
-#   arm_l: joints = {shoulder = [0.83014, 0.71186], elbow = [0.87985, 0.84637], wrist = [0.91909, 1.16635], wide = [0.17, 0.0]}
+#   arm_r: joints = {shoulder = [0.17226, 0.72254], elbow = [0.11998, 0.84637], wrist = [0.1095, 1.1538], wide = [0.17, 0.0]}
+#   arm_l: joints = {shoulder = [0.83014, 0.71186], elbow = [0.87985, 0.84637], wrist = [0.8850, 1.1538], wide = [0.17, 0.0]}
 
 [arms.tea]
 side = "r"
 elbow = [0.1138, 0.8658]
-wrist = [0.1941, 0.6550]
+wrist = [0.1891, 0.6587]
 part = "her right arm raised in front of her, a cup of bubble tea in the hand"
 hand = "tea"
 hands = []
@@ -17,7 +17,7 @@ way = "in"
 [arms.sip]
 side = "r"
 elbow = [0.1447, 0.8381]
-wrist = [0.3053, 0.6624]
+wrist = [0.2991, 0.6587]
 part = "her right arm raised, the cup at her mouth, the straw between her lips"
 hand = "sip"
 hands = []
@@ -40,8 +40,8 @@ way = "in"
 
 [arms.wave]
 side = "r"
-elbow = [0.0829, 0.8011]
-wrist = [0.1015, 0.5209]
+elbow = [0.1224, 0.8334]
+wrist = [0.1817, 0.5588]
 part = "her right arm raised beside her, a small wave, the palm to us"
 hand = "wave"
 hands = ["peace"]
@@ -59,7 +59,7 @@ hand = "mug"
 hand_l = "mug_l"
 over = "hair"
 depth = [0.0, 0.3, 0.7]
-reach = [0.3, 0.3, 1.5, 0.2]
+reach = [0.12, 0.12, 1.75, 0.2]
 
 [hands.tea]
 side = "r"
