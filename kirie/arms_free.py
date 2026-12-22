@@ -57,7 +57,7 @@ def onto(A, B, X, R, cap=.8):
     soft = lambda P, Q, D, s: (lambda K: K @ D / K.sum(1, keepdims=True))(np.exp(-(lambda d: (d - d.min(1, keepdims=True)) / (2 * s * s))(((P[:, None] - Q[None]) ** 2).sum(-1))))
     for s in np.linspace(.55, .10, 16) * R:
         t = B[tb.query(a)[1]] - a; n = np.ones(len(a)); i = cKDTree(a).query(B)[1]; np.add.at(t, i, B - a[i]); np.add.at(n, i, 1); a += .7 * soft(a, a, t / n[:, None], s)
-    d = soft(X, A, a - A, .15 * R); return d * np.minimum(1, cap * R / np.maximum(np.hypot(*d.T), 1))[:, None]
+    d = soft(X, A, a - A, .21 * R); return d * np.minimum(1, cap * R / np.maximum(np.hypot(*d.T), 1))[:, None]
 
 
 def rim(m, B, q):
@@ -186,7 +186,7 @@ class Free(arms.Rig):
             for o in P[:i]: j = self._turn(f"Go{n}_{o.name}", j, S, {self.param(o): ON}, lambda q, k=self.param(o): dict(angle=0.0, opacity=float(q[k] < .5)))
             for o in P[i + 1:]: j = self._turn(f"Go{n}_{o.name}", j, S, {self.param(o): (0, WAKE - .001, WAKE, 1)}, lambda q, k=self.param(o): dict(angle=0.0, opacity=float(q[k] < WAKE)))
             u = self._turn(f"Go{n}_A", j, S, *shoulder); N = self.joint(f"Go{n}_E", u, E, [("S", ax, lambda q, to=to: to(q, 1)), ("B", *elbow)], [("long", ax, lambda q, half=half, g1=g1: S + g1 ** half(q) * (E - S))]); w = lambda V: share(V, S, E, W, r0)
-            def to_(V, i, q, half=half, G=G, p=p): c = half(q) ** 2; return c * (1 - .5 * p.both * ss(.62, .84, (V - E) @ f / long[1]))[:, None] * rot(G["morph"](V), -(G["hub"][0] + G["hub"][1] * i / 2)) if c > 0 else 0.0      # (on each chain the same shift on the picture; the cuffs of two hands that turn far in their wrists go along by half, or they tear off them)
+            def to_(V, i, q, half=half, G=G, p=p): c = half(q) ** 2; return c * (1 - .5 * p.both * ss(.62, .84, (V - E) @ f / long[1]))[:, None] * rot(G["morph"](V), -(G["hub"][0] + G["hub"][1] * i / 2)) if c > 0 else 0.0      # (on each chain the same shift on the picture; the cuffs of two hands go along by half: such hands turn far in them, and a cuff that is pulled about as well tears off its hand)
             on = (ax, lambda q, V, half=half, g1=g1, to_=to_: pull(V, S, E, g1 ** half(q)) + to_(V, 0, q)); mid = (ax, lambda q, V, to_=to_: V + to_(V, 1, q)); far = (ax, lambda q, V, to_=to_: V + to_(V, 2, q)); near = (ax, lambda q, V, to_=to_: V + to_(V, 0, q)); beyond = (ax, lambda q, V, half=half, g2=g2, to_=to_: pull(V, E, W, g2 ** half(q), *GIVE) + to_(V, 2, q)); at = self._turn(f"Wrist_go{n}_at", N[2], W, ax, lambda q, half=half, g2=g2: dict(angle=0.0, at=E + g2 ** half(q) * (W - E))); H = self._turn(f"Wrist_go{n}", at, W, ax, lambda q, half=half, hw=G["wrist"][0], z=G["wrist"][2]: dict(angle=hw * half(q), scale=z ** half(q))); H = self._turn(f"Wrist_go{n}_hand", H, W, {f"ParamHand{C}": (-10, 0, 10)}, lambda q: 16.0 * (1 if s == "r" else -1) * q[f"ParamHand{C}"] / 10)
             self.skin(f"Go{n}_upper", a, box, (u, N[1], N[2]), w, f"Go{C}", 0, (on, mid, far), tris=lambda c: (c - E) @ n_ <= 0, step=84)
             self.late.append((p.over, 0, lambda n=n, u=u, N=N, w=w, near=near, mid=mid, beyond=beyond, H=H: self.skin(f"Go{n}_fore", a, box, N, w, f"Go{C}", 2, (near, mid, beyond), hand=(H, hand), tris=lambda c: (c - E) @ n_ > 0, step=84)))
@@ -201,6 +201,11 @@ class Free(arms.Rig):
     def same(self, p, o):
         """do two poses hold the same thing? Then it goes from the one to the other and is never gone"""
         a, b = self.hands[p.hand].holds, self.hands[o.hand].holds; name = lambda x: self.things[x].same or x; return bool(a and b and name(a) == name(b))
+
+    def larger(self, p, o):
+        """how much larger o's hand is drawn than p's, by its length and by its area: two pictures of one hand are rarely of one size. (The thing they share is, and keeps its own)"""
+        def tip(h): z = np.concatenate([np.stack(np.nonzero(q.a[..., 3] > 128)[::-1], 1) * q.box[2] + q.box[:2] for q in (h.palm, h.fingers) if q]) - h.W; return float(np.percentile(np.hypot(*z[z @ h.dir > 0].T), 99.8))
+        a, b = self.hands[p.hand], self.hands[o.hand]; return float(np.clip((tip(b) / tip(a) * self.dirs[o.key][1] / self.dirs[p.key][1]) ** .5, *SIZE))
 
     def mid(self, p, o):
         """how far shoulder and elbow of p turn on the way to o until the drawing changes: half of what lies between them. What two hands hold does not leave its way for one of them: there p goes all of it"""
@@ -275,7 +280,7 @@ class Free(arms.Rig):
         C = p.side.upper(); n = f"{C}_{p.name}_{h.name}"; k = self.param(p); g, straw, up = self.cup(p, h); K = (0, .5, .62, .74, .86, 1); O_ = (0, .14, .26, .38, .5, 1); j = H["parent"]; T = H["own"]["thing"]; W = p.W; grip = H["grip"]; put = H["L"]["thing"][1]
         t = self.things[h.holds]
         for o in twin:
-            g2, s2, up2 = self.cup(o, self.hands[o.hand]); tip = wrap(up2 - up) / 2; ax = {k: K, self.param(o): O_}; psi = wrap(ang(g2) - ang(g)) / 2; off = (np.hypot(*g2) - np.hypot(*g)) / 2 * _unit(g); j = self._turn(f"Meet{n}_{o.name}", j, W, ax, lambda q, o=o, psi=psi: psi * near(q, o)); T = self._turn(f"Meet{n}_{o.name}_thing", T, W, ax, lambda q, o=o, psi=psi: psi * near(q, o)); T = self._turn(f"Meet{n}_{o.name}_level", T, grip, ax, lambda q, o=o, psi=psi, off=off, tip=tip: dict(angle=(tip - psi) * near(q, o), at=grip + off * near(q, o)))
+            g2, s2, up2 = self.cup(o, self.hands[o.hand]); tip = wrap(up2 - up) / 2; ax = {k: K, self.param(o): O_}; psi = wrap(ang(g2) - ang(g)) / 2; z = self.larger(p, o) ** .5; off = ((np.hypot(*g2) + np.hypot(*g)) / 2 / z - np.hypot(*g)) * _unit(g); turn = lambda q, o=o, psi=psi, z=z: dict(angle=psi * near(q, o), scale=z ** near(q, o)); j = self._turn(f"Meet{n}_{o.name}", j, W, ax, turn); T = self._turn(f"Meet{n}_{o.name}_thing", T, W, ax, turn); T = self._turn(f"Meet{n}_{o.name}_level", T, grip, ax, lambda q, o=o, psi=psi, off=off, tip=tip, z=z: dict(angle=(tip - psi) * near(q, o), at=grip + off * near(q, o), scale=z ** -near(q, o)))
             if straw is not None and s2 is not None: H["straw"] = (ax, lambda q, V, o=o, d=wrap(s2 - straw) / 2 - tip: lean(V, *(put(np.array([v], float))[0] for v in t.pic.j["straw"]), d * near(q, o)))
         # (no fade while the other one is on)
         H["parent"] = j; H["own"]["thing"] = T; return H

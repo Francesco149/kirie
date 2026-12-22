@@ -35,7 +35,7 @@ def files(cast, f, info, R):
     ink, skin = next(iter(own.values()))
     for n, h in hands.items():
         if not any(n in p.hands for p in poses): continue
-        size, line, tone = h.width / r, arms.ink_width(h.palm.a) * h.palm.box[2] / ink, float(np.abs(arms.skin(h.palm.a) - skin).max()) if skin.any() and arms.skin(h.palm.a).any() else 0.0; (a, b), (c, d) = LIM["hand_size"], LIM["hand_line"]; c = LIM["free_line"] if any(p.free for p in poses) else c; why = [w for w, bad in (("another size than her hands", not a <= size <= b and not any(p.free for p in poses)), (f"its line is {line:.2f} times hers", not c <= line <= d), ("another skin", tone > LIM["hand_skin"])) if bad]
+        size, line, tone = h.width / r, max(arms.ink_width(z.a) * z.box[2] for z in ((h.palm, h.fingers) if h.fingers and any(p.free for p in poses) else (h.palm,))) / ink, float(np.abs(arms.skin(h.palm.a) - skin).max()) if skin.any() and arms.skin(h.palm.a).any() else 0.0; (a, b), (c, d) = LIM["hand_size"], LIM["hand_line"]; c = LIM["free_line"] if any(p.free for p in poses) else c; why = [w for w, bad in (("another size than her hands", not a <= size <= b and not any(p.free for p in poses)), (f"its line is {line:.2f} times hers", not c <= line <= d), ("another skin", tone > LIM["hand_skin"])) if bad]
         R.add("hand", n, [round(size, 2), round(line, 2), round(tone)], [LIM["hand_size"], LIM["hand_line"], LIM["hand_skin"]], not why, note="; ".join(why))
 
 
