@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import numpy as np
 from PIL import Image
+from . import arms
 from .cast import ROOT, Cast
 from .look import Shot
 
@@ -18,7 +19,9 @@ MAP = [("Face Left/Right Rotation", "FaceAngleX", -30, 30, -30, 30, "ParamAngleX
        ("Eye Open Left", "EyeOpenLeft", 0, 1, 0, 1.9, "ParamEyeLOpen", 10), ("Eye Open Right", "EyeOpenRight", 0, 1, 0, 1.9, "ParamEyeROpen", 10), ("Eye Smile Left", "MouthSmile", .6, 1, 0, 1, "ParamEyeLSmile", 10), ("Eye Smile Right", "MouthSmile", .6, 1, 0, 1, "ParamEyeRSmile", 10),
        ("Eye X", "EyeRightX", -1, 1, 1, -1, "ParamEyeBallX", 8), ("Eye Y", "EyeRightY", -1, 1, -1, 1, "ParamEyeBallY", 8),
        ("Brow Height Left", "Brows", 0, 1, -1, 1, "ParamBrowLY", 10), ("Brow Height Right", "Brows", 0, 1, -1, 1, "ParamBrowRY", 10), ("Brow Form Left", "Brows", 0, 1, -1, 1, "ParamBrowLForm", 15), ("Brow Form Right", "Brows", 0, 1, -1, 1, "ParamBrowRForm", 15),
-       ("Mouth Smile", "MouthSmile", 0, 1, -1, 1, "ParamMouthForm", 0), ("Mouth Open", "MouthOpen", 0, 1, 0, 2.1, "ParamMouthOpenY", 0), ("Auto Breath", "", 0, 1, 0, 1, "ParamBreath", 0)]
+       ("Mouth Smile", "MouthSmile", 0, 1, -1, 1, "ParamMouthForm", 0), ("Mouth Open", "MouthOpen", 0, 1, 0, 2.1, "ParamMouthOpenY", 0), ("Auto Breath", "", 0, 1, 0, 1, "ParamBreath", 0),
+       ("Hand Right X", "HandRightPositionX", -10, 10, 1, -1, "ParamArmRX", 25), ("Hand Right Y", "HandRightPositionY", -10, 10, -1, 1, "ParamArmRY", 25), ("Hand Left X", "HandLeftPositionX", -10, 10, -1, 1, "ParamArmLX", 25), ("Hand Left Y", "HandLeftPositionY", -10, 10, -1, 1, "ParamArmLY", 25)]      # (outwards is + for either hand; without hand tracking the inputs stay at 0. They do something only while a pose is up)
+KEYS = [*(f"N{i}" for i in range(1, 10)), "N0", *"QWERTYUIOP"]                              # with Alt: first the faces, then her poses and hands
 SAY = dict(happy="eyes shut, laughing", smile="soft smile", angry="angry", sad="sad", smug="smug", blush="red cheeks", wink="wink", rest="her own resting face (leave it on)")
 ZERO, ONE = dict(r=0.0, g=0.0, b=0.0, a=1.0), dict(r=1.0, g=1.0, b=1.0, a=1.0)
 
@@ -38,7 +41,7 @@ def config(name, stem, params, expressions):
                 SavedModelPosition=dict(Position=dict(x=0.0, y=0.0, z=0.0), Rotation=dict(x=0.0, y=0.0, z=0.0, w=1.0), Scale=dict(x=1.0, y=1.0, z=1.0)), ModelPositionMovement=dict(Use=False, X=6, Y=8, Z=11, SmoothingX=10, SmoothingY=10, SmoothingZ=10),
                 ItemSettings=dict(OnlyMoveWhenPinned=False, AllowNormalHotkeyTriggers=True, Multiplier_HeadAngleX=1.0, Multiplier_HeadAngleY=1.0, Multiplier_HeadAngleZ=1.0, Shift_HeadAngleX=0.0, Shift_HeadAngleY=0.0, Smoothing_HeadAngleX=15.0, Smoothing_HeadAngleY=15.0, Smoothing_HeadAngleZ=15.0),
                 PhysicsSettings=dict(Use=True, UseLegacyPhysics=False, Live2DPhysicsFPS=3, PhysicsStrength=50, WindStrength=0, DraggingPhysicsStrength=0), GeneralSettings=dict(TimeUntilTrackingLostIdleAnimation=0.0, WorkshopSharingForbidden=True, EnableExpressionSaving=False), ParameterSettings=P,
-                Hotkeys=[hotkey(stem, e, f"N{i + 1}") for i, e in enumerate(expressions[:9])], HotkeySettings=dict(UseOnScreenHotkeys=False, UseKeyboardHotkeys=True, SendOnScreenHotkeysToPC=True, OnScreenHotkeyAlpha=75),
+                Hotkeys=[hotkey(stem, e, k) for k, e in zip(KEYS, expressions)], HotkeySettings=dict(UseOnScreenHotkeys=False, UseKeyboardHotkeys=True, SendOnScreenHotkeysToPC=True, OnScreenHotkeyAlpha=75),
                 ArtMeshDetails=dict(ArtMeshesExcludedFromPinning=[], ArtMeshesThatDeleteItemsOnDrop=[], ArtMeshSceneLightingMultipliers=[], ArtMeshMultiplyAndScreenColors=[]), ParameterCustomization=dict(ParametersExcludedFromVNetSmoothing=[]),
                 PhysicsCustomizationSettings=dict(PhysicsMultipliersPerPhysicsGroup=[], WindMultipliersPerPhysicsGroup=[], DraggingPhysicsMultipliersPerPhysicsGroup=[]), FolderInfo=dict(HotkeyFolders=[], ConfigItemFolders=[]), SavedActiveExpressions=[])
 
@@ -49,13 +52,14 @@ def folder(c, out):
     for f in [m3.name, R["Moc"], R["Physics"], R["DisplayInfo"], *R["Textures"], *[e["File"] for e in R.get("Expressions", [])]]: (d / f).parent.mkdir(parents=True, exist_ok=True); shutil.copy(ex / f, d / f)      # only what the model names; a file that is missing stops it here and not on the other machine
     rest = {p: c.t["rest"][p] - v for p, v in json.loads((c.run / "model/parts.json").read_text()).get("drawn", {}).items()}
     if rest: E.append("rest"); (d / "expressions/rest.exp3.json").write_text(json.dumps(dict(Type="Live2D Expression", FadeInTime=.25, FadeOutTime=.25, Parameters=[dict(Id=p, Value=round(v, 3), Blend="Add") for p, v in rest.items()])))      # the tracking writes over the model's defaults: here her resting face has to be an expression
+    E.sort(key=lambda e: e.startswith(("pose_", "hand_")))                                  # the faces keep their keys
     S = Shot(m3, [{}]); params = {p["id"] for p in S.j["params"]}; h = json.loads((c.run / "face.json").read_text())["head"]; r = h["R"]; y = (h["crown"] + h["chin"]) / 2 - .12 * r; w = 1.75 * r; im = Image.fromarray(S.draw(0, (h["cx"] - w, y - w, h["cx"] + w, y + w), 512, bg=(222, 213, 200), smooth=2)); im.save(d / f"ico_{stem}.png")
-    (d / f"{stem}.vtube.json").write_text(json.dumps(config(c.t.get("name", c.name), stem, params, E), indent=1)); return dict(name=c.t.get("name", c.name), dir=d.name, icon=im, expressions=E, whole=bool(c.sheets()), mb=sum(f.stat().st_size for f in d.rglob("*") if f.is_file()) / 1e6)
+    (d / f"{stem}.vtube.json").write_text(json.dumps(config(c.t.get("name", c.name), stem, params, E), indent=1)); return dict(name=c.t.get("name", c.name), dir=d.name, icon=im, expressions=E, say=arms.words(c), whole=bool(c.sheets()), mb=sum(f.stat().st_size for f in d.rglob("*") if f.is_file()) / 1e6)
 
 
 def page(models):
-    u = lambda im: (lambda o: (im.resize((220, 220), Image.LANCZOS).save(o, "JPEG", quality=86), "data:image/jpeg;base64," + base64.b64encode(o.getvalue()).decode())[1])(io.BytesIO()); E = models[0]["expressions"]
-    return (ROOT / "web/vts.html").read_text().replace("<!--MODELS-->", "".join(f'<figure><img alt="" src="{u(m["icon"])}"><figcaption><b>{html.escape(m["name"])}</b>{"head to shoes" if m["whole"] else "upper body"}<code>{m["dir"]}</code></figcaption></figure>' for m in models)).replace("<!--KEYS-->", "".join(f"<tr><td><kbd>Alt</kbd> + <kbd>{i + 1}</kbd></td><td>{SAY.get(e, e)}</td></tr>" for i, e in enumerate(E[:9])))
+    u = lambda im: (lambda o: (im.resize((220, 220), Image.LANCZOS).save(o, "JPEG", quality=86), "data:image/jpeg;base64," + base64.b64encode(o.getvalue()).decode())[1])(io.BytesIO()); M = {k: v for m in models for k, v in m["say"].items()}; E = max((m["expressions"] for m in models), key=len)
+    return (ROOT / "web/vts.html").read_text().replace("<!--MODELS-->", "".join(f'<figure><img alt="" src="{u(m["icon"])}"><figcaption><b>{html.escape(m["name"])}</b>{"head to shoes" if m["whole"] else "upper body"}<code>{m["dir"]}</code></figcaption></figure>' for m in models)).replace("<!--KEYS-->", "".join(f"<tr><td><kbd>Alt</kbd> + <kbd>{k.removeprefix("N")}</kbd></td><td>{html.escape(SAY.get(e) or M.get(e, e))}</td></tr>" for k, e in zip(KEYS, E)))
 
 
 def pack(names, out=None):

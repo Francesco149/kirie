@@ -165,7 +165,7 @@ class Rig:
         if not P: return parent
         for x in "XY": self.P(f"ParamArm{s.upper()}{x}", -1, 1, keys=(-1, -.5, 0, .5, 1))
         for p in P: self.P(self.param(p), 0, 1, keys=ON); parent = self._turn(f"Hangs{s.upper()}_{p.name}", parent, A.S, {self.param(p): (0, WAKE, WAKE + .001, 1)}, lambda q, k=self.param(p): dict(angle=0.0, opacity=float(q[k] <= WAKE)))
-        for h in dict.fromkeys(h for p in P for h in p.hands): self.P(f"ParamHand{s.upper()}_{h}", 0, 1, keys=ON)
+        for h in dict.fromkeys(h for p in P for h in p.hands[1:]): self.P(f"ParamHand{s.upper()}_{h}", 0, 1, keys=ON)
         up, fo, E, r = cut(a, box, A.S, A.E, A.Wr); a1, a2 = ang(E - A.S), ang(A.Wr - E); self.arm = {**getattr(self, "arm", {}), s: (A, E, r, up, fo, box, shoulder, elbow)}; W1, W2 = [], []
         for p in P:
             d1, d2 = wrap(ang(p.E - p.S) - a1), wrap(ang(p.W - p.E) - a2); inward = -1 if s == "r" else 1                             # her right forearm swings in before her against the clock
@@ -242,3 +242,16 @@ class Rig:
     def lowers(self, over):
         """forearms, hands and things that lie right on this: the copies first"""
         for o, _, fn in sorted((x for x in self.late if x[0] == over), key=lambda x: x[1]): fn()
+
+    def expressions(self):
+        """one for each pose and one for each hand that a pose can change to: what a hotkey switches. The fade is the movement"""
+        E = []
+        for p in self.poses: E.append(dict(name=f"pose_{p.name}", entries=[dict(parameter=f"@param:{self.param(p)}", value=1, blend="Add")]))
+        for s in "rl":
+            for h in dict.fromkeys(h for p in self.of(s) for h in p.hands if h != p.hand): E.append(dict(name=f"hand_{s}_{h}", entries=[dict(parameter=f"@param:ParamHand{s.upper()}_{h}", value=1, blend="Add")]))
+        return [dict(name="expression.create", args=dict(fadeIn=.45 if e["name"].startswith("pose") else .2, fadeOut=.45 if e["name"].startswith("pose") else .2, **e)) for e in E]
+
+
+def words(cast):
+    """what the expressions of a character's poses and hands are called on a page"""
+    side = dict(r="right", l="left"); W = {f"pose_{n}": f"arm: {n.replace('_', ' ')}" for n in cast.t.get("arms", {})}; return W | {f"hand_{s}_{h}": f"her {side[s]} hand: {h.replace('_', ' ')} (with an arm up)" for s in "rl" for h in cast.t.get("hands", {})}

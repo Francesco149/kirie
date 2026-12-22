@@ -10,7 +10,7 @@ def serve(cast, port=8641, show=True):
     ex = cast.run / "model/export"; m3 = next(ex.glob("*.model3.json")); j = json.loads(m3.read_text()); from .look import Shot
     S = Shot(m3, [{}]); h = json.loads((cast.run / "face.json").read_text())["head"]; R = h["R"]; x0, y0, x1, y1 = S.full; W, H = x1 - x0, y1 - y0; box = lambda top, low: [(h["cx"] - x0) / W, ((top + low) / 2 - y0) / H, (low - top) / H]      # middle and height of a frame, as shares of the model
     frames = dict(Half=box(h["crown"] - .95 * R, h["chin"] + 5.0 * R), Face=box(h["crown"] - .8 * R, h["chin"] + .9 * R)) if H > 1.2 * S.H else dict(Face=box(h["crown"] - .8 * R, h["chin"] + .9 * R))
-    info = json.dumps(dict(name=cast.t.get("name", cast.name), model=f"/model/{m3.name}", size=[W, H], head=[(h["cx"] - x0) / W, (h["chin"] - .55 * R - y0) / H], frames=frames, start="Half" if H > 1.2 * S.H else "All", expressions=[e["Name"] for e in j["FileReferences"].get("Expressions", [])], params=S.j["params"]))
+    info = json.dumps(dict(name=cast.t.get("name", cast.name), model=f"/model/{m3.name}", size=[W, H], head=[(h["cx"] - x0) / W, (h["chin"] - .55 * R - y0) / H], frames=frames, start="Half" if H > 1.2 * S.H else "All", expressions=[e["Name"] for e in j["FileReferences"].get("Expressions", []) if not e["Name"].startswith(("pose_", "hand_"))], arms=[dict(name=n, param=q["param"], side=q["side"], hand=q["hand"], hands={h: o["param"] for h, o in q["hands"].items() if h != q["hand"]}) for n, q in json.loads((cast.run / "model/parts.json").read_text()).get("arms", {}).items()], params=S.j["params"]))
 
     class H(http.server.SimpleHTTPRequestHandler):
         def translate_path(self, p):

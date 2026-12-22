@@ -539,7 +539,7 @@ def build(cast, f, out, atlas=4096):
         if k == mouth_after and f.get("mouth"): _mouth(f, H, m, Mouth(f, o.get("mouth", "plain"), o.get("smirk", 0)), turn("face", face_rect, (18, 18), "TurnFace"), cast.run)
     for q in ("hair", "head"): poses.lowers(q)                                             # (the locks on her chest are one mesh with the fringe: what lies over them lies over the face too)
     drawn = _resting(m, o.get("rest", {}))
-    extra = [dict(name="physics.setFps", args=dict(fps=FPS))] + [_physics(*x) for x in phys] + [dict(name="meta.setStandardGroups", args=dict(eyeBlink=["@param:ParamEyeLOpen", "@param:ParamEyeROpen"], lipSync=["@param:ParamMouthOpenY"]))] + expressions(m.brows, {p: m.params[p]["default"] - v for p, v in drawn.items()})
+    extra = [dict(name="physics.setFps", args=dict(fps=FPS))] + [_physics(*x) for x in phys] + [dict(name="meta.setStandardGroups", args=dict(eyeBlink=["@param:ParamEyeLOpen", "@param:ParamEyeROpen"], lipSync=["@param:ParamMouthOpenY"]))] + expressions(m.brows, {p: m.params[p]["default"] - v for p, v in drawn.items()}) + poses.expressions()
     owner = {"HairBack": "hair_back", "Body": "body", "Neck": "body", "Head": "head", "EarR": "head", "EarL": "head", "FarCheekR": "head", "FarCheekL": "head", "HairFront": "hair_front", "HairTucked": "hair_front", **{"".join(w.title() for w in k.split("_")): k for k in cast.order}}; owner |= {n + c: k for k, n in NAMES.items() for c in "LR"}
     if far: owner = {i: q for i, q in owner.items() if i not in ("Body", "Neck")}
     mine = {"Body": "body", "Neck": "body", **{"".join(w.title() for w in q.split("_")): q for q in far if q != "body"}} if far else {}
