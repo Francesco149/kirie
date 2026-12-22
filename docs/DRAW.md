@@ -32,7 +32,8 @@ kirie view NAME
 ```
 
 **What it still needs from you: a clean frontal drawing of the character**, with flat colours and ink lines. Head upright and seen from the front, both eyes open, mouth closed, arms hanging, nothing held or in front of the face, hair
-to waist and cut off by the bottom edge, one flat backdrop or a transparent one, the long side 2000 px or more. Turning a picture in another pose into this one is still an image model's job. Three ways:
+to waist and cut off by the bottom edge, one flat backdrop or a transparent one, the long side 2000 px or more. A smaller picture works, with softer lines: one of 1536 px, enlarged, still passed most of the gates of a drawing made at 3500 px, and the small things (a bell, an iris) lost a few points.
+Turning a picture in another pose into this one is still an image model's job. Three ways:
 
 - **One picture from an image model**: a key in `private/.env` ([ADAPT.md](ADAPT.md)); `kirie new` then redraws her, and `kirie draw` does the rest.
 - **A chat window, by hand**: `kirie new NAME picture.png --painter manual --takes 1` writes the request to the screen and waits for you to save the answer.
