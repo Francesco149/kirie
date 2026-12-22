@@ -133,9 +133,9 @@ def _grip(m3, n, q, h, o, r, R, T):
     """what she holds stays in her hand: at one place of the palm, the palm behind it, the fingers before it; upright if it should be"""
     own = {} if h == q["hand"] else {o["param"]: 1}; L = Look(m3, q, [{**p, **own} for p in T] + [{q["param"]: 1, f"ParamHand{q['side'].upper()}": v, **own} for v in (10, -10)]); S = L.S; S.P[0] = S.P[0] if not own else Shot(m3, [{q["param"]: 1, **own}]).P[0]; g = np.array(o["grip"]); ax = np.array(o["axis"]); w = max((float(np.hypot(*(track(S, k, o["thing"], g) - track(S, k, o["palm"], g))[0])) / r, k) for k in range(S.n)); R.add("grip", f"{n}:{h}", round(w[0], 3), LIM["grip"], w[0] <= LIM["grip"], note="" if w[0] <= LIM["grip"] else f"{o['thing_name']} slides in the hand at {say(L.P[w[1]])}, in half face widths")
     order = [o[k] for k in ("palm", "thing", "fingers") if k in o]; bad = next((k for k in range(S.n) if not all(S.rank[k, L.k[a]] < S.rank[k, L.k[b]] for a, b in zip(order, order[1:]))), None); z = S.points(0, o["thing"]); box = (*(z.min(0) - 5), *(z.max(0) + 5)); over, see, tot, hold = 1.0, 0.0, 1.0, 0.0
-    for id, a in reversed(S.layers(0, box, 260)):
-        if id == o.get("fingers"): fin = a[..., 3]
-        if id == o["thing"]: tot = float(a[..., 3].sum()); see = float((a[..., 3] * over).sum()) / tot; hold = float((a[..., 3] * fin).sum()) / tot if "fingers" in o else 0.0
+    A = S.layers(0, box, 260); fin = next((a[..., 3] for id, a in A if id == o.get("fingers")), None)
+    for id, a in reversed(A):
+        if id == o["thing"]: tot = float(a[..., 3].sum()); see = float((a[..., 3] * over).sum()) / tot; hold = float((a[..., 3] * fin).sum()) / tot if fin is not None else 0.0
         over = over * (1 - a[..., 3])
     ok = bad is None and see >= LIM["held_seen"] and hold >= LIM["held_by"]; R.add("grip", f"{n}:{o['thing_name']}", [round(see, 2), round(hold, 2)], [LIM["held_seen"], LIM["held_by"]], ok, note="" if ok else "palm, thing and fingers do not lie in this order" if bad is not None else "hardly anything of it can be seen" if see < LIM["held_seen"] else "no finger lies over it: it floats")
     if o["upright"] >= .99:

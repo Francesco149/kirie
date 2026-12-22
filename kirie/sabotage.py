@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
-from . import face, finish, gates, gates_model, pose, rig, worn
+from . import arms, face, finish, gates, gates_arms, gates_model, pose, rig, worn
 from .cast import Cast
 from .cels import rgba
 
@@ -113,10 +113,36 @@ def sliced(c):
     finish._neck_on = bad
 
 
+# faults of an arm in another pose, of a hand, of what it holds: of their files (c: the copy of the run) or of their rig
+def _json(c, f, **new): p = c.run / "arms" / f; j = json.loads(p.read_text()); p.write_text(json.dumps({**j, **{k: v(j) for k, v in new.items()}}))
+def _first(c, held=False): return next(p for p in arms.load(c)[0] if not held or arms.load(c)[1][p.hand].holds)
+def ape(c): p = _first(c); f = c.run / "arms" / p.name / "fore.png"; k = 1.4; im = Image.open(f); im.resize((im.width, int(im.height * k))).save(f); _json(c, f"{p.name}/fore.json", W=lambda j: [j["W"][0], j["at"][1] + k * (j["W"][1] - j["at"][1])], E=lambda j: [j["E"][0], j["at"][1] + k * (j["E"][1] - j["at"][1])]); _json(c, f"{p.name}/upper.json", E=lambda j: json.loads((c.run / "arms" / p.name / "fore.json").read_text())["E"])      # the forearm drawn half as long again
+def giant(c): h = _first(c).hand; _json(c, f"hands/{h}/palm.json", px=lambda j: 1.7 * j["px"], width=lambda j: 1.7 * j["width"], W=lambda j: [a + 1.7 * (w - a) for a, w in zip(j["at"], j["W"])])      # a hand from another drawing
+def pale(c): f = c.run / "arms/hands" / _first(c).hand / "palm.png"; a = rgba(f).copy(); z = a[..., :3].min(-1) > 100; a[z, :3] = (232, 236, 240); Image.fromarray(a, "RGBA").save(f)
+def stumps(c):
+    """upper arm and forearm end in a straight cut at the elbow, without the round joint"""
+    p = _first(c)
+    for q, way in (("upper", 1), ("fore", -1)): f = c.run / "arms" / p.name / f"{q}.png"; P = getattr(p, q); a = rgba(f).copy(); m = arms._unit(arms._unit(p.E - p.S) + arms._unit(p.W - p.E)); m = arms._unit(p.E - p.S) if q == "upper" else arms._unit(p.W - p.E); yy, xx = np.mgrid[:a.shape[0], :a.shape[1]]; t = ((xx * P.box[2] + P.box[0] - p.E[0]) * m[0] + (yy * P.box[2] + P.box[1] - p.E[1]) * m[1]) * way; a[t > 0] = 0; Image.fromarray(a, "RGBA").save(f)
+def two_arms(c): t = arms.Rig.hang; arms.Rig.hang = lambda s, side, A, parent, *a: (t(s, side, A, parent, *a), parent)[1]      # the hanging arm stays when the pose comes
+def fading(c): arms.ON = (0, .3, .5, .7, 1); t = arms.Rig._turn; arms.Rig._turn = lambda s, id, parent, at, ax, fn: t(s, id, parent, at, ax, (lambda q: (lambda v: {**v, "opacity": float(np.clip((next(q[k] for k in ax) - .3) / .4, 0, 1))} if isinstance(v, dict) and "opacity" in v else v)(fn(q))) if id.startswith("Arm") and id.endswith("_S") else fn)      # the drawn arm fades in slowly
+def jumping(c): t = arms.Rig._pose; arms.Rig._pose = lambda s, p, A, mid, sh, el, hub, *a: t(s, p, A, mid, sh, el, (0.0, 0.0), *a)      # the drawn arm is there at once, at its place
+def unled(c): arms.lead = lambda S, E, W, T, long: (0.0, 0.0, 1.0, 1.0)                    # the hand neither goes where it is led nor travels in a turn
+def taffy(c): t = arms.pull; arms.pull = lambda V, A, B, k: t(V, A, B, k ** 3)
+def buried(c): t = arms.Rig.lowers; arms.Rig.lowers = lambda s, over: [t(s, o) for o in arms.OVER] if over == "body" else None      # every raised arm goes behind her hair
+def sliding_cup(c): t = arms.Rig.mesh; arms.Rig.mesh = lambda s, id, a, box, parent, tex=None, put=None, move=None: t(s, id, a, box, parent, tex, put, ({"ParamBodyAngleX": (-10, 0, 10)}, lambda q, V: V + [6 * q["ParamBodyAngleX"], 0]) if "_thing" in id else move)
+def spilling(c): t = arms.Rig._turn; arms.Rig._turn = lambda s, id, parent, at, ax, fn: t(s, id, parent, at, ax, (lambda q: 0.0) if id.startswith("Level") else fn)      # the wrist does not give way: the cup tips with the arm
+def loose_cup(c): t = arms.Rig._lay; arms.Rig._lay = lambda s, h, q: None if q == "thing" else (t(s, h, q), t(s, h, "thing") if q == "fingers" else None)      # it lies on the fingers instead of in them
+def arm_shaped(c):
+    """what the arm hung over was never drawn under it: seen as soon as the arm goes up"""
+    q = next(s for s in c.sheets() if s.sheet == "body"); k = next(x for x in q.order if x in ("skirt", "body")); a = rgba(q.cels / f"{k}.png").copy(); a[nd.binary_erosion(rgba(q.cels / f"arm_{_first(c).side}.png")[..., 3] > 128, iterations=6)] = 0; Image.fromarray(a, "RGBA").save(q.cels / f"{k}.png"); shutil.rmtree(q.cels / ".final", ignore_errors=True)
+
+
 CELS = [(moved, ("place", "restack")), (grown, ("place", "restack")), (veiled, ("veil",)), (boxed, ("backdrop",)), (cut, ("cut",)), (hole, ("hole",)), (doubled, ("double",)), (spilled, ("spill",)), (one_eyed, ("pair",)), (ringed, ("ring",)), (framed, ("frame",)), (lost, ("restack",)), (long_nape, ("nape",)), (collar, ("chest",)), (neckline, ("chest",)), (sliced, ("finish",)), (long_brow, ("even",)), (turned_brow, ("even",)), (raised_eye, ("even",))]
 RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (loose_back, ("travel",)), (corner, ("bend",)), (sticker, ("seat",)), (sliding, ("stand",)), (rubber, ("stand",)), (short_neck, ("bare", "gap")), (giraffe, ("neck",)), (stone, ("chest",)), (wet_box, ("aslant",)), (floating_lid, ("lid",)), (stiff, ("physics",)), (torn, ("stretch", "fold")), (open_shut, ("shut",)), (two_lashes, ("ghost lash",)), (iris_stays, ("leak",)), (crossed, ("gaze",)), (parted, ("seam",)), (wide_inside, ("ghost",)), (shifted, ("rest",)), (heavy, ("size",)), (stops_short, ("window",)), (crooked, ("even",)), (longer, ("even",)), (lifted, ("even",))]
+ARMS = [(ape, ("joint",)), (giant, ("hand", "joint")), (pale, ("hand",)), (stumps, ("elbow",)), (two_arms, ("switch",)), (fading, ("switch",)), (jumping, ("switch",)), (unled, ("lead",)), (taffy, ("stretch",)), (buried, ("through",)), (sliding_cup, ("grip",)), (spilling, ("grip",)), (loose_cup, ("grip",)), (arm_shaped, ("bare",))]
 # what a fault needs to be one: a whole figure, something worn on the head, long hair, tails, an inside of the hair drawn in code
-NEED = {**dict.fromkeys((collar, neckline, stone), lambda c: bool(c.opt("bust"))), wet_box: lambda c: not c.sheets(), stops_short: lambda c: "hair_back" in c.parts and "hair_long" not in c.parts and any(p.get("rides") == "hair_back" for p in c.parts.values()), sliding: lambda c: bool(c.sheets()), rubber: lambda c: bool(c.sheets()), sticker: lambda c: any(_worn(p, k) for k, p in c.parts.items()), wide_inside: lambda c: {"hair_long", "hair_back"} <= c.parts.keys(), long_nape: lambda c: c.parts.get("hair_back", {}).get("code") and "hair_long" not in c.parts, shifted: lambda c: "hair_front" in c.parts}
+_holds = lambda c: any(arms.load(c)[1][p.hand].holds for p in arms.load(c)[0])
+NEED = {**{f: (lambda c: bool(c.t.get("arms"))) for f, _ in ARMS}, **dict.fromkeys((sliding_cup, spilling, loose_cup), _holds), **dict.fromkeys((collar, neckline, stone), lambda c: bool(c.opt("bust"))), wet_box: lambda c: not c.sheets(), stops_short: lambda c: "hair_back" in c.parts and "hair_long" not in c.parts and any(p.get("rides") == "hair_back" for p in c.parts.values()), sliding: lambda c: bool(c.sheets()), rubber: lambda c: bool(c.sheets()), sticker: lambda c: any(_worn(p, k) for k, p in c.parts.items()), wide_inside: lambda c: {"hair_long", "hair_back"} <= c.parts.keys(), long_nape: lambda c: c.parts.get("hair_back", {}).get("code") and "hair_long" not in c.parts, shifted: lambda c: "hair_front" in c.parts}
 
 
 def _copy(run, d):
@@ -125,6 +151,7 @@ def _copy(run, d):
         if (run / f).exists(): shutil.copy(run / f, d / f)
     for f in ("whole.json", "whole.png", "face.json"):
         if (run / f).exists(): shutil.copy(run / f, d / f)
+    if (run / "arms").exists(): shutil.copytree(run / "arms", d / "arms")
     for f in ("body", "legs", "back"):
         if (run / f / "cels").exists(): shutil.copytree(run / f, d / f, ignore=shutil.ignore_patterns("cache", "tries"))
     shutil.copytree(run / "cels", d / "cels", ignore=shutil.ignore_patterns(".final")); return Cast(d)      # the finished ones are made again, by the code under test
@@ -137,7 +164,7 @@ def _num(v): return float(max(v)) if isinstance(v, (list, tuple)) and v else flo
 
 
 def _one(job):
-    run, kind, i = job; fn, want = (CELS if kind == "cel" else RIGS)[i]
+    run, kind, i = job; fn, want = dict(cel=CELS, rig=RIGS, arm=ARMS)[kind][i]
     with tempfile.TemporaryDirectory() as t:
         c = _copy(Path(run), t); R = gates.Report(); f0 = json.loads((Path(run) / "face.json").read_text())
         if kind == "cel":
@@ -147,12 +174,16 @@ def _one(job):
             except BaseException: f = None                                              # noqa: BLE001
             gates.check_cels(c, R, f)
             gates.check_chest(Cast(c.run), R, f or f0)
+        elif kind == "arm":
+            fn(c); rig.build(c, f0, c.run / "model")
+            if "bare" in want: gates_model.check_model(c, f0, R)
+            else: gates_arms.check(c, next((c.run / "model/export").glob("*.model3.json")), json.loads((c.run / "model/parts.json").read_text()), f0, R)
         else: fn(); rig.build(c, f0, c.run / "model"); gates_model.check_model(c, f0, R)
         return fn.__name__, want, [(r["gate"], r["part"], _num(r["value"])) for r in R.bad()]
 
 
 def run(cast, workers=5, only=()):
-    base = gates.Report(); f = face.measure(cast); C = gates.check_cels(cast, base, f); gates.check_chest(cast, base, f); gates_model.check_model(cast, f, base, C); healthy = {(r["gate"], r["part"]): _num(r["value"]) for r in base.bad()}; jobs = [(str(cast.run), kind, i) for kind, L in (("cel", CELS), ("rig", RIGS)) for i, (fault, _) in enumerate(L) if NEED.get(fault, lambda c: True)(cast) and (not only or fault.__name__ in only)]; out = []
+    base = gates.Report(); f = face.measure(cast); C = gates.check_cels(cast, base, f); gates.check_chest(cast, base, f); gates_model.check_model(cast, f, base, C); healthy = {(r["gate"], r["part"]): _num(r["value"]) for r in base.bad()}; jobs = [(str(cast.run), kind, i) for kind, L in (("cel", CELS), ("rig", RIGS), ("arm", ARMS)) for i, (fault, _) in enumerate(L) if NEED.get(fault, lambda c: True)(cast) and (not only or fault.__name__ in only)]; out = []
     with ProcessPoolExecutor(workers, max_tasks_per_child=1) as ex:                        # a fresh process for each: a fault of the rig is a patch to the code, and it must not live on in the next one
         for name, want, bad in ex.map(_one, jobs):
             new = [(g, k) for g, k, v in bad if (g, k) not in healthy or v > 1.4 * healthy[g, k]]      # or fails far worse than it did
