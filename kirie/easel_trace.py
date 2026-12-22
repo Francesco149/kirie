@@ -316,6 +316,27 @@ def brief(c, scene, parts, d, mend, say, base):
     return base + (ROOT / "prompts/easel_trace.txt").read_text(), "\n".join(t), ["look", "draw", "done"]
 
 
+# -- a gate that was never seen to fail proves nothing ---------------------------------------------------------------------
+def sabotage(B, part):
+    """first what is wrong where the design shows something (easel.py), then what a drawer does wrong where it is hidden: the gate that is meant for it has to notice"""
+    from .easel import sabotage as shown
+    ok = shown(B, part); keep = B.layers[part]; s = B.names[part]; n = c = 0; each = lambda L, f: [setattr(q, "P", f(q.P)) for q in L.shapes if len(q.P)]; j = B.J.get(s, {}); fr = B.mate(part, "fingers") or (s and f"{B.hand[s]}_fingers"); back = lambda P, a, v, d: P - np.outer(np.clip((P - a) @ v - d, 0, None), v)      # what goes beyond d from a in direction v is pushed back
+    def stops(L): each(L, lambda P: back(P, j["E"], _unit(j["E"] - j["S"]), -160))
+    def low(L): each(L, lambda P: back(P, j["S"], _unit(j["S"] - j["E"]), -170))
+    def bare_wrist(L): each(L, lambda P: back(P, j["W"], _unit(j["E"] - j["W"]), 15))
+    def ends_short(L): m = B.layers[fr]; Q = np.vstack([q.P for q in m.shapes if len(q.P)]); x = Q[:, 0].min() if s == "r" else Q[:, 0].max(); each(L, lambda P: np.c_[np.minimum(P[:, 0], x + 30) if s == "r" else np.maximum(P[:, 0], x - 30), P[:, 1]])
+    def eaten(L): Q = np.vstack([q.P for q in L.shapes if len(q.P)]); a, b = Q[:, 0].min(), Q[:, 0].max(); each(L, lambda P: np.c_[b - (b - P[:, 0]) * .72, P[:, 1]])
+    def corner(L): q = max((q for q in L.shapes if q.kind == "fill"), key=lambda q: float(np.prod(np.ptp(q.P, 0)))); a, b = q.P.min(0), q.P.max(0); m = (a + b) / 2; k = lambda x0, x1, y0, y1: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; L.shapes = [Shape("x1", "fill", k(a[0], a[0] + 40, a[1], a[1] + 40), [True] * 4, q.color), Shape("x2", "fill", k(b[0] - 40, b[0], b[1] - 40, b[1]), [True] * 4, q.color)]
+    def stunted(L): a = j["W"]; each(L, lambda P: a + (P - a) * .7)
+    def gaudy(L): max((q for q in L.shapes if q.kind == "fill"), key=lambda q: float(np.prod(np.ptp(q.P, 0)))).color = (30, 200, 60)
+    def nameless(L): L.shapes = [q for q in L.shapes if not q.id.startswith("cuff_in") and not (q.on and q.on[0].startswith("cuff_in"))]
+    up, palm, cuff, th = "_upper" in part, part.endswith("_palm"), re.search("_cuff(_l)?$", part), part == B.held; norm = lambda w: re.sub(r"[-\d.]+", "", w); base = {norm(w) for _, _, w in B.extra(part)}
+    for f, gate, able in ((stops, "elbow", up), (low, "elbow", up), (bare_wrist, "wrist", palm), (ends_short, "seam", palm and B.held), (eaten, "behind", th), (corner, "inside", cuff), (stunted, "cover", palm and not B.held), (gaudy, "palette", True), (nameless, "names", B.hang)):
+        if not able: continue
+        B.layers[part] = copy.deepcopy(keep); f(B.layers[part]); got = [w for _, _, w in B.extra(part) if w.startswith(gate) and norm(w) not in base]; n += bool(got); c += 1; print(f"  {f.__name__:10} {'caught' if got else 'MISSED'} by {gate:8} {got[0][:110] if got else B.said}")
+    B.layers[part] = keep; print(f"{n} of {c} caught"); return ok and n == c
+
+
 # -- all of it ------------------------------------------------------------------------------------------------------------
 def score(S): return S["found"] + S["colour"] - S["false"] - .01 * min(S["blob"], 2000) - .02 * min(S["bare"], 2000) - 4 * S.get("new", 0)
 
@@ -356,8 +377,8 @@ def run(a, c, S):
             for p, w in todo.items(): print(f"            the whole: {p}: {'; '.join(w[:3])}", flush=True); z = session(scene, [p], a.by2 or a.by, say="\n".join(w[:6]), tag=f"_w{n + 1}"); z and keep(scene, [p], z)
     try:
         if a.ask: p = a.ask[0]; s = next(s for s in S if p in board(s).names); z = session(s, [p], a.by2, say=f"- {a.ask[1]}", tag="_3"); z and keep(s, [p], z, True); S = [s]
-        elif not a.export:
-            S = [s for s in S if only is None or set(only) & {s, *board(s).names}]
+        else: S = [s for s in S if only is None or set(only) & {s, *board(s).names}]
+        if not a.ask and not a.export:
             with ThreadPoolExecutor(3) as ex: list(ex.map(pose, S))
     finally:
         T = dict(minutes=round((time.time() - t0) / 60, 1), dollars=round(sum(r["dollars"] or 0 for r in total), 2), sessions=len(total)); f = D / "total.json"; L = json.loads(f.read_text()) if f.exists() else []; total and f.write_text(json.dumps([*L, dict(T, sessions_=total)], indent=1)); print(json.dumps(T), flush=True)
