@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 from scipy import ndimage as nd
 from scipy.interpolate import PchipInterpolator, RBFInterpolator
-from . import arms, arms_free, arms_steps as steps
+from . import arms, arms_braid, arms_free, arms_steps as steps
 from .arms import WAKE, _unit, ang, pull, rot, wrap
 from .arms_free import SIZE, Free, bent, cover, onto, rim, share
 from .pose import ss
@@ -119,6 +119,7 @@ class Via(Free):
         if self.one(p):                                                                     # (where the forearm's picture begins, the upper arm under it has to have done all its giving: or their outlines part there)
             y, x = np.nonzero(m.fore.a[::4, ::4, 3] > 128); V = np.c_[x, y] * 4 * m.fore.box[2] + m.fore.box[:2]; on = (V - m.E) @ (m.W - m.E) < .12 * ((m.W - m.E) @ (m.W - m.E)); m.wide = float(np.clip(((V[on] - m.S) @ (m.E - m.S) / ((m.E - m.S) @ (m.E - m.S))).min() - .14, .3, .66)) if on.any() else .66
         if not p.both: L = lambda v: float(np.hypot(*v)); l = L(p.E - p.S) / L(m.E - m.S), L(p.W - p.E) / L(m.W - m.E); u, f, _ = self.posed(p, (0.0, 0.0)); q = self.coarse(p); turned = [v - w for v, w in zip(P, M)]; G["fit"] = l, self.calmed(m, turned, l, self.give(m, turned, l, (u, f, q["TU"], q["TF"]), EVEN))
+        if self.one(p) and m.braid and p.line is not None: G["braid"] = p.line, self.shown(p, l, G["fit"][1], turned[1])
         P = tuple(v if abs(v) > .5 else .5 for v in P); c = [PchipInterpolator([k for k, _ in K], [v[j] if k > WAKE else 0.0 for k, v in [(k, v if k > WAKE else (0, 0)) for k, v in K]]) for j in (0, 1)]; G["d"] = P; G["f"] = [lambda v, j=j: float(c[j](np.clip(v, WAKE, 1))) / P[j] for j in (0, 1)]; G["mid"] = M; G["low"] = H2; G["curve"] = c
         if self.chained(p): G["low"] = tuple(float(f(b_)) for f in c)
         if self.twin(p): self.carried(p, A, G, c)
@@ -308,8 +309,8 @@ class Via(Free):
             """the same for a copy on another chain: it is as long, and what gives is the same shift on the picture. h: how much of the elbow's turn lies between the two chains"""
             def fn(q, V): l = sum(f(q, i) for _, _, f, _ in does); X = seen(V, i, 1 + l) - (l * (E - S) if i == 0 else 0); return X + rot(sum(f(q, i, V) for *_, f in does), h * bent_(q))
             return few, fn
-        mv = [({k: K}, lambda q, V, i=i: up(q, i, V)) for i in (0, 1)]; u_, f_ = warped(f"Arm{n}", u, m.upper, 0), warped(f"Fore{n}", N[2], m.fore, 1); tex = f"Via{C}_{m.hand}"
-        self.skin(f"Arm{n}_upper", m.upper.a, m.upper.box, (u_, N[1], N[2]), lambda V: share(V, S, E, W, r, "upper"), f"{tex}_upper", 0, (mv[0], twin(0, -.5), twin(0, -1)), put=m.lay, step=FINE)
+        mv = [({k: K}, lambda q, V, i=i: up(q, i, V)) for i in (0, 1)]; u_, f_ = warped(f"Arm{n}", u, m.upper, 0), warped(f"Fore{n}", N[2], m.fore, 1); tex = f"Via{C}_{m.hand}"; braid = self.braided(p, does, bent_, seen, {k: K, **{self.param(o): O_ for o in others}, **({x: (0, b1, .5, 1) for _, x, *_ in low})}, on, near, others) if m.braid and p.line is not None else None; cut = m.braid or m; tex = f"{tex}_plain" if m.braid else tex; made = lambda i: arms_braid.skin(self, f"Braid{n}_{'uf'[i]}", braid[0], *braid[1 + i], {0: ((f"Arm{n}_cloth_led", None), (N[1], .5), (N[2], 1)), 1: ((N[0], 0), (N[1], .5), (f"Fore{n}_cloth_led", 1))}[i], 2 * i, *braid[3:], f"Via{C}_{m.hand}_braid", [(f"Arm{n}_upper", f"Fore{n}")[i]])
+        self.skin(f"Arm{n}_upper", cut.upper.a, cut.upper.box, (u_, N[1], N[2]), lambda V: share(V, S, E, W, r, "upper"), f"{tex}_upper", 0, (mv[0], twin(0, -.5), twin(0, -1)), put=m.lay, step=FINE); braid and made(0)
         # the wrist, and one hand after the other on it
         j = N[2]
         for w, axes, l, _ in does: j = self._turn(f"Wrist{n}_off_{w}", j, W, axes, lambda q, l=l: dict(angle=0.0, at=W + l(q, 1) * (W - E)))
@@ -327,13 +328,30 @@ class Via(Free):
             if edge: h["ids"]["turn"] = edge["ids"]["palm"]
         def draw():
             """from the cuff's inside to the fingers, back to front"""
-            if cuff: self.mesh(cuff, m.cuff.a, m.cuff.box, f_, f"{tex}_cuff", move=mv[1] if a1 == a else self.lining(k, a, mv[1]))
+            if cuff: self.mesh(cuff, m.cuff.a, m.cuff.box, f_, f"Via{C}_{m.hand}_cuff", move=mv[1] if a1 == a else self.lining(k, a, mv[1]))
             for h in (*Z, *H.values()): self._lay(h, "palm"); self._lay(h, "turn")
-            self.skin(fore, m.fore.a, m.fore.box, (N[0], N[1], f_), lambda V: share(V, S, E, W, r, "fore"), f"{tex}_fore", 2, (twin(1, 1), twin(1, .5), mv[1]), step=FINE)
+            self.skin(fore, cut.fore.a, cut.fore.box, (N[0], N[1], f_), lambda V: share(V, S, E, W, r, "fore"), f"{tex}_fore", 2, (twin(1, 1), twin(1, .5), mv[1]), step=FINE); braid and made(1)
             for h in Z: self._lay(h, "fingers")
             for h in H.values(): self._held(h); self._lay(h, "fingers")
             self.between[p.key]["joints"] = {x: arms_free.hold(*self.rest[i], v) for x, i, v in (("S", f"Arm{n}_upper", S), ("E", fore, E), ("W", fore, W)) if i in self.rest}
-        self.late.append((p.over, 1, draw)); self.__dict__.setdefault("between", {})[p.key] = dict(name=p.via_name, at=[a, b], S=S.tolist(), E=E.tolist(), W=W.tolist(), upper=f"Arm{n}_upper", fore=fore, cuff=cuff, **Z[0]["ids"], **({"fade": [a1, a]} if a1 < a else {}), **({"steps": dict(hands=[z["ids"]["palm"] for z in Z], at=self.chain(p)[3], by={o.name: self.back(p, o) for o in others if not self.same(p, o)})} if self.chained(p) else {})); self._tell(p, A, A.E, self.r0[p.side], long, H, n, free=True, soft=r, **{**self.told(p, n, others), "cuff": cuff, "one": True})
+        self.late.append((p.over, 1, draw)); self.__dict__.setdefault("between", {})[p.key] = dict(name=p.via_name, at=[a, b], S=S.tolist(), E=E.tolist(), W=W.tolist(), upper=f"Arm{n}_upper", fore=fore, cuff=cuff, **Z[0]["ids"], **({"fade": [a1, a]} if a1 < a else {}), **({"steps": dict(hands=[z["ids"]["palm"] for z in Z], at=self.chain(p)[3], by={o.name: self.back(p, o) for o in others if not self.same(p, o)})} if self.chained(p) else {})); self._tell(p, A, A.E, self.r0[p.side], long, H, n, free=True, soft=r, **{**self.told(p, n, others), "cuff": cuff, "one": True, **({"braid": dict(upper=f"Braid{n}_u", fore=f"Braid{n}_f", across=arms_braid.COLS + 1, step=braid[0].step, loop=m.braid.pic.j.get("loop", 1.0), half=m.braid.half)} if braid else {})})
+
+    def shown(self, p, l, give, e):
+        """how much of the braid, from the cuff on, is seen on the forearm of a pose"""
+        m = p.via; S, E, W = m.S, m.E, m.W; r = self.r1(m); o, at, g = steps._over(m); over = lambda V: nd.map_coordinates(o, [(V[:, 1] - at[1]) / g, (V[:, 0] - at[0]) / g], order=1, mode="nearest"); E1 = E + l[0] * (E - S) - (E - S); bone = (S, E), (E, W); wide = m.wide, .66
+        cloth = lambda q, V, i: (bent(pull(V, *bone[i], l[i], wide=wide[i]) + i * (E1 - E), E1, share(V, S, E, W, r, ("upper", "fore")[i]), e) + rot(give[i](V), i * e), E1, e); B = self.go[p.key]["band"] = arms_braid.Band(m.braid, m, over, cloth); return arms_braid.seen(self, B, {}, p.line)
+
+    def braided(self, p, does, turned, seen, axes, on, near, others):
+        """the braid of the one sleeve (arms_braid.py): the band; its rows and shares for the upper arm and for the forearm; the axes it needs, and where it is"""
+        m = p.via; S, E, W = m.S, m.E, m.W; r = self.r1(m); B = self.go[p.key]["band"]; k = self.param(p); mine, far = self.go[p.key]["braid"]
+        def cloth(q, V, i): e = turned(q); l = [sum(f(q, j) for _, _, f, _ in does) for j in (0, 1)]; E1 = E + l[0] * (E - S); return bent(seen(V, i, 1 + l[i]) + i * (E1 - E), E1, share(V, S, E, W, r, ("upper", "fore")[i]), e) + rot(sum(f(q, i, V) for *_, f in does), i * e), E1, e
+        B.cloth = cloth
+        def where(q):
+            up = float(ss(0, 1, (q[k] - .5) / .5)); w = max([0.0, *[on(q, o) for o in others]]); L, D = mine, far
+            for o in others:
+                if on(q, o) and "braid" in self.go[o.key]: h = near(q, o) / 2; L, D = L + h * (self.go[o.key]["braid"][0] - L), D + h * (self.go[o.key]["braid"][1] - D)
+            return B.at(q, up + w * (1 - up), (L, D))
+        w = [share(m.lay(B.V) if i == 0 and m.lay else B.V, S, E, W, r, x) for i, x in enumerate(("upper", "fore"))]; w = (1 - B.k) * w[0] + B.k * w[1]; up, low = B.rows_of(far); return B, (up, w), (low, w), axes, where
 
     # -- the drawing between ------------------------------------------------------------------------------------------
     def _shows(self, p, n, j, others):

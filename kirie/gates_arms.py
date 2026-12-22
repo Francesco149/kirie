@@ -205,7 +205,7 @@ def seamless(m3, info, r, R, steps=30, w=420, each=None):
     for s in "rl":
         L = ways(info, s)
         if not L: continue
-        mine = [q for q in info.values() if q["side"] == s]; cloth = {x for q in mine for _, _, _, u, f, _ in stages(q) for x in (u, f)} | {x for q in mine for x in (q.get("cuff"), (q.get("via") or {}).get("cuff")) if x}; hands = {x for q in mine for o in (*q["hands"].values(), q.get("via") or {}) for x in (o.get("palm"), o.get("turn"), o.get("fingers")) if x} | {x for q in mine for x in on_the_way(q)}; things = {o[x] for q in info.values() for o in q["hands"].values() for x in ("thing", "straw", "front", "swing") if x in o}; S = Shot(m3, [at(float(v)) for _, at, _ in L for v in V]); n = len(V); D = [S.ids.index(x) for x in sorted(cloth | hands)]; C, G = copy.copy(S), copy.copy(S); C.P = np.concatenate([S.P[1:], S.P[-1:]]); G.P = np.concatenate([S.P[:1], S.P[:-1]])      # (the step before, its meshes where the next step has them; and the other way round: where drawings change one of the two may be on a way of its own)
+        mine = [q for q in info.values() if q["side"] == s]; cloth = {x for q in mine for _, _, _, u, f, _ in stages(q) for x in (u, f)} | {x for q in mine for x in (q.get("cuff"), (q.get("via") or {}).get("cuff"), *((q["braid"]["upper"], q["braid"]["fore"]) if "braid" in q else ())) if x}; hands = {x for q in mine for o in (*q["hands"].values(), q.get("via") or {}) for x in (o.get("palm"), o.get("turn"), o.get("fingers")) if x} | {x for q in mine for x in on_the_way(q)}; things = {o[x] for q in info.values() for o in q["hands"].values() for x in ("thing", "straw", "front", "swing") if x in o}; S = Shot(m3, [at(float(v)) for _, at, _ in L for v in V]); n = len(V); D = [S.ids.index(x) for x in sorted(cloth | hands)]; C, G = copy.copy(S), copy.copy(S); C.P = np.concatenate([S.P[1:], S.P[-1:]]); G.P = np.concatenate([S.P[:1], S.P[:-1]])      # (the step before, its meshes where the next step has them; and the other way round: where drawings change one of the two may be on a way of its own)
         def look(X, k, box):
             c = np.zeros((int(round((box[3] - box[1]) * w / (box[2] - box[0]))), w, 4), np.float32); on = np.zeros(c.shape[:2], np.uint8)      # 1 sleeve, 2 hand, 3 what she holds
             for id, a in X.layers(k, box, w, only=cloth | hands | things):
@@ -225,6 +225,24 @@ def seamless(m3, info, r, R, steps=30, w=420, each=None):
                 for z in worst: worst[z] = max(worst[z], (got[z], k))
                 if each is not None: each.append((name, round(float(V[k - i * n]), 3), round(got[1], 1), round(got[2], 1)))
             for z, part in ((1, "sleeve"), (2, "hand")): v, k = worst[z]; lim = LIM["seamless"][z - 1]; ok = v <= lim; R.add("seamless", f"{name} {part}", round(v, 1), lim, ok, note="" if ok else f"per cent of the {part} that is another drawing from one frame to the next at {say(L[i][1](round(float(V[k - i * n]), 3)))}")
+
+
+def fold(m3, info, r, R):
+    """a sleeve that turns away, not a hose bent round a corner: in the pose the braid runs straight along the forearm, its loops as large as on the hanging arm, and the upper arm has turned its own to the back.
+    Four numbers: degrees between braid and forearm; degrees by which any piece of it leaves its own line; how large its loops are, the smallest and the largest, against the hanging arm's; how much of the braid's ink that the upper arm shows in the drawing between is still there"""
+    for n, q in info.items():
+        if "braid" not in q: continue
+        b = q["braid"]; C = b["across"]; k = q["param"]; S = Shot(m3, [{k: 1}, {k: .5}]); J = [_hold(S.points(0, q["fore"]), S.T[S.ids.index(q["fore"])], np.array(q[x])) for x in "EW"]; e, c = (w @ S.points(0, q["fore"])[t] for t, w in J); u = arms._unit(e - c); w = 700; got = []
+        def look(i): P = np.concatenate([S.points(i, q[x]) for x in ("upper", "fore")]); box = (*(P.min(0) - 20), *(P.max(0) + 20)); return box, w / (box[2] - box[0]), {id: a[..., 3] for id, a in S.layers(i, box, w, only={q["upper"], q["fore"], b["upper"], b["fore"]})}
+        def ink(i, line=None):
+            """what of the braid is seen on the upper arm: beside the forearm and not on the line that the forearm's goes on along"""
+            box, f, L = look(i); m = L.get(b["upper"], np.zeros((1, 1))) * (1 - L[q["fore"]])
+            if line is not None: a, d = line; y, x = np.mgrid[:m.shape[0], :m.shape[1]]; X = np.stack([x, y], -1) / f + box[:2] - a; m = m * ((np.abs(X @ [-d[1], d[0]]) > 1.15 * b["half"]) | (X @ d < 0))
+            return float(m.sum()) / f ** 2
+        box, f, L = look(0); P = S.points(0, b["fore"]).reshape(-1, C, 2); M = P[:, C // 2]; on = np.max([L[q["fore"]], L[q["upper"]]], 0) > .5; g = ((M - box[:2]) * f).astype(int); ok = (g >= 0).all(1) & (g[:, 0] < on.shape[1]) & (g[:, 1] < on.shape[0]); ok[ok] = on[g[ok, 1], g[ok, 0]]; last = int(np.argmin(ok)) if not ok[1:].all() and ok[1] else len(ok) - 1; last = last if last else int(1 + np.argmin(ok[1:])); V = M[1:last]; z = max(2, round(200 / b["step"]))
+        if len(V) < z + 2: R.add("fold", n, None, LIM["fold"], False, note="no braid is seen on the forearm"); continue
+        d = arms._unit(V[-1] - V[0]); off = abs(arms.wrap(arms.ang(d) - arms.ang(u))); D = V[z:] - V[:-z]; bent = max(abs(arms.wrap(arms.ang(x) - arms.ang(d))) for x in D); size = np.hypot(*D.T) / (z * b["step"]) / b["loop"]; left = ink(0, (V[0], d)) / max(ink(1), 1.0); lim = LIM["fold"]; bad = [t for t, x in (("the braid does not run along the forearm, by so many degrees", off > lim[0]), ("the braid is bent like a hose, by so many degrees", bent > lim[1]), ("its loops are not as large as on the hanging arm", size.min() < lim[2][0] or size.max() > lim[2][1]), ("the upper arm still shows its braid", left > lim[3])) if x]
+        R.add("fold", n, [round(off, 1), round(bent, 1), round(float(size.min()), 2), round(float(size.max()), 2), round(left, 3)], lim, not bad, note="; ".join(bad))
 
 
 def behind(m3, info, down, r, R):
@@ -467,4 +485,4 @@ def check(cast, m3, info, f, R):
     if not q: return
     comes_and_goes(m3, q, arms.load(cast)[2], r, R); meet(m3, q, r, R); bend(m3, q, r, R); twins(cast, m3, q, r, R); cuffs(m3, q, r, R); S0 = dict(body=[i for i, k in info["cels"].items() if cast.parts.get(k, {}).get("on") == "body"]); files(cast, f, q, R); S = Shot(m3, [{}])
     for own in dict.fromkeys(p["own"] for p in q.values()): v, id = under(S, own, info["sheets"], r); ok = v <= LIM["under"]; R.add("through", f"under {info['sheets'][own][1]}", round(v, 2), LIM["under"], ok, note="" if ok else f"{id} ends where the arm hung on it, along this many half face widths: with the arm up there is a hole", ticket="" if ok else f"The {info['sheets'][id][1]} goes on complete underneath the arm, with its own outline, folds and shade.")
-    seamless(m3, q, r, R); behind(m3, q, info.get("hanging", {}), r, R); shape(cast, m3, q, r, R); turned(m3, q, R); switches(m3, q, r, R); moving(m3, q, r, R, S0); rest(cast, m3, q, r, R); bends(m3, q, r, R); passed_on(cast, m3, q, r, R)
+    seamless(m3, q, r, R); fold(m3, q, r, R); behind(m3, q, info.get("hanging", {}), r, R); shape(cast, m3, q, r, R); turned(m3, q, R); switches(m3, q, r, R); moving(m3, q, r, R, S0); rest(cast, m3, q, r, R); bends(m3, q, r, R); passed_on(cast, m3, q, r, R)

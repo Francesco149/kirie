@@ -18,7 +18,7 @@ What both hands hold hangs on none of them: it goes with her chest, the hands ar
 
 A hand that holds something and changes: the arm dips towards its hub and comes back (DIP), and what it held fades on the way down, so nothing disappears from one frame to the next."""
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 import cv2
 import numpy as np
@@ -57,7 +57,7 @@ class Thing:
 
 @dataclass
 class Pose:
-    name: str; side: str; upper: Pic; fore: Pic; S: np.ndarray; E: np.ndarray; W: np.ndarray; hand: str; over: str; depth: tuple; reach: tuple; way: str | None; hands: list = field(default_factory=list); both: bool = False; lay: object = None; cuff: Pic | None = None; free: bool = False; via: object = None; via_name: str | None = None; turn: str | None = None; sleeve: str | None = None; through: list = field(default_factory=list); twins: dict | None = None; lean: float | None = None; move: tuple | None = None; wide: float = .66      # (wide: over how much of the bone the upper arm gives when it is seen longer or shorter)
+    name: str; side: str; upper: Pic; fore: Pic; S: np.ndarray; E: np.ndarray; W: np.ndarray; hand: str; over: str; depth: tuple; reach: tuple; way: str | None; hands: list = field(default_factory=list); both: bool = False; lay: object = None; cuff: Pic | None = None; free: bool = False; via: object = None; via_name: str | None = None; turn: str | None = None; sleeve: str | None = None; through: list = field(default_factory=list); twins: dict | None = None; lean: float | None = None; move: tuple | None = None; braid: object = None; line: object = None; wide: float = .66      # (wide: over how much of the bone the upper arm gives when it is seen longer or shorter)
     key = property(lambda s: s.name + "_l" if s.both and s.side == "l" else s.name)
 
 
@@ -124,6 +124,9 @@ def load(cast):
         if v and not (p.free and mids[v].free): raise Bad(f"[arms.{p.name}] via = {v!r}: only for arms without a round joint")
         if v: p.via, p.via_name = _side(mids[v], p), v
         if p.turn and not p.free: raise Bad(f"[arms.{p.name}] turn: only for arms without a round joint")
+    from . import arms_braid
+    for p in poses:                                                                        # (its braid, where the drawing between has it apart)
+        if p.via and not p.both and p.via.side == mids[p.via_name].side and (B := arms_braid.load(d / p.via_name)): z = replace(p.via, upper=B.upper, fore=B.fore); _inked(z); _behind(z); B.upper, B.fore = z.upper, z.fore; p.via.braid, p.line = B, arms_braid.line(d / p.name / "fore.png")
     for p in [*poses, *(p.via for p in poses if p.via)]: p.free and (_inked(p), _behind(p))
     if any(p.free for p in poses): hands = {n: _tuck(h) for n, h in hands.items()}
     return sorted(poses, key=lambda p: p.both), hands, things                              # (of two poses that are on the later one is seen: one for both arms goes before all others)
@@ -145,7 +148,6 @@ def _two(T, hand): return any(t.get("side") == "both" and hand in (t.get("hand")
 
 def _side(m, p):
     """the drawing between hanging and posed, for the arm of p: of the other arm it is the mirror image"""
-    from dataclasses import replace
     if m.side == p.side: return replace(m, name=f"{p.name}_via", hands=[m.hand], over=p.over)
     x = float(m.S[0] + p.S[0]) / 2; u, f, c = (_mirror(q, x) if q else None for q in (m.upper, m.fore, m.cuff)); return replace(m, name=f"{p.name}_via", side=p.side, upper=u, fore=f, cuff=c, twins=None, S=np.array(u.j["S"], float), E=np.array(f.j["E"], float), W=np.array(f.j["W"], float), hands=[m.hand], over=p.over)
 
@@ -166,7 +168,6 @@ def _tuck(h):
     if near.sum() < 20: return h
     lo, hi = s[near].min(), s[near].max(); r = (hi - lo) / 2; out = (t < 0) & (np.hypot(t, s - (lo + hi) / 2) > r); a[yy[out], xx[out]] = 0
     k = np.hypot(t, s - (lo + hi) / 2) < 1.12 * r; near = np.zeros(a.shape[:2], bool); near[yy[k & (t < .35 * r)], xx[k & (t < .35 * r)]] = True; a = _edge_ink(a, ink_width(h.palm.a), near)      # (and has a line there: it may be seen against her own skin)
-    from dataclasses import replace
     return replace(h, palm=Pic(a, h.palm.box, h.palm.j))
 
 
