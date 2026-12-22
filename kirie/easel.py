@@ -295,13 +295,15 @@ class Board:
 
     def export(self, cels):
         """the parts as cels where kirie looks for them, and each as an SVG"""
-        from .cels import face_box
+        from .cels import drift, face_box, tile
         [self.ink_all(p) for p in self.order[::-1]]
         cels.mkdir(parents=True, exist_ok=True)
         for p, L in sorted(self.layers.items(), key=lambda q: bool(self.cast.parts.get(q[0], {}).get("tile"))):      # the face tile is found from the head
             if self.cast.parts.get(p, {}).get("tile"): b = face_box(self.cast); at, k, size = b[:2], (b[2] - b[0]) / 2048, (2048, 2048)
             else: at, k, size = (0, 0), 1.0, (self.W, self.H)
             c, a = L.render(at, k, size, 2); o = np.dstack([np.where(a[..., None] > 1e-3, c / np.maximum(a[..., None], 1e-3), 0), a * 255]).round().clip(0, 255).astype(np.uint8); Image.fromarray(o, "RGBA").save(cels / f"{p}.png"); (self.dir / f"{p}.svg").write_text(L.svg((self.W, self.H)))
+            d = np.array([]) if self.tile(p) else np.array(drift(o, self.M)).reshape(-1, 5); (cels / f"{p}.json").write_text(json.dumps(dict(source=f"{self.dir.name}/{p}.txt", drawn=True, place=dict(regions=len(d), drift=round(float(np.percentile(np.hypot(d[:, 2], d[:, 3]), 80)), 2) if len(d) else None, fitted=False))))      # where it lies on the master is measured, as with a painted cel
+        tile(self.cast)
 
 
 FRAME = dict(type="array", items=dict(type="number"), minItems=3, maxItems=3, description="x, y, size: a square window, its corner and side in pixels of the drawing")
