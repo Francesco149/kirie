@@ -317,6 +317,8 @@ class Rig:
         if t:                                                                              # what is held does not come and go from one frame to the next
             i = self._turn(f"Held{n}", j, W, {self.param(p): (0, .5, .5 + FADE / 2, 1)}, lambda q: dict(angle=0.0, opacity=float(np.clip((q[self.param(p)] - .5) / (FADE / 2), 0, 1))))
             for o in p.hands[1:]: x = k + o; i = self._turn(f"Held{n}_{o}", i, W, {x: (0, .5 - FADE, .5, .5 + FADE, 1)}, (lambda q, x=x: dict(angle=0.0, opacity=float(np.clip((.5 - q[x]) / FADE, 0, 1)))) if h.name == p.hand else (lambda q, x=x: dict(angle=0.0, opacity=float(np.clip((q[x] - .5) / FADE, 0, 1)))) if h.name == o else (lambda q: dict(angle=0.0, opacity=1.0)))
+            for o in () if p.both else [self.param(o) for o in self.of(p.side) if o.name != p.name]:      # straight to another pose the forearm turns further than a wrist can level: it is gone before a drink would pour out
+                K_ = self.param(p); far = lambda q, o=o: float(np.clip((1 - q[K_]) / .5, 0, 1)) * min(1, 2 * q[o]); i = self._turn(f"Held{n}_to_{o}", i, W, {K_: (0, .5, .6, .7, .8, .9, 1), o: (0, .1, .2, .3, .4, .5, 1)}, lambda q, far=far: dict(angle=0.0, opacity=float(np.clip((.5 - far(q)) / .35, 0, 1))))
             own["thing"] = i
             if t.swing:
                 x = f"ParamSwing_{t.name}"; at = T_(np.array([t.swing.j["root"]], float))[0]

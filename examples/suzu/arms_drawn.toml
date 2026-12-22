@@ -22,7 +22,7 @@ hands = ["open"]
 over = "hair"
 depth = [0.0, 0.1, 0.4]
 reach = [0.3, 0.3]
-way = "out"
+way = "in"
 
 [arms.mug]
 side = "both"
