@@ -56,7 +56,7 @@ class Thing:
 
 @dataclass
 class Pose:
-    name: str; side: str; upper: Pic; fore: Pic; S: np.ndarray; E: np.ndarray; W: np.ndarray; hand: str; over: str; depth: tuple; reach: tuple; way: str | None; hands: list = field(default_factory=list); both: bool = False; lay: object = None; cuff: Pic | None = None; free: bool = False; via: object = None
+    name: str; side: str; upper: Pic; fore: Pic; S: np.ndarray; E: np.ndarray; W: np.ndarray; hand: str; over: str; depth: tuple; reach: tuple; way: str | None; hands: list = field(default_factory=list); both: bool = False; lay: object = None; cuff: Pic | None = None; free: bool = False; via: object = None; via_name: str | None = None
     key = property(lambda s: s.name + "_l" if s.both and s.side == "l" else s.name)
 
 
@@ -111,7 +111,8 @@ def load(cast):
     for p in (poses := [p for p in poses if p.name not in mids]):
         if (v := names[p.name]) and v not in mids: raise Bad(f"[arms.{p.name}] via = {v!r}, and there is no [arms.{v}]")
         if v and not (p.free and mids[v].free): raise Bad(f"[arms.{p.name}] via = {v!r}: only for arms without a round joint")
-        if v: p.via = _side(mids[v], p)
+        if v: p.via, p.via_name = _side(mids[v], p), v
+    for p in [*poses, *(p.via for p in poses if p.via)]: p.free and _inked(p)
     if any(p.free for p in poses): hands = {n: _tuck(h) for n, h in hands.items()}
     return sorted(poses, key=lambda p: p.both), hands, things                              # (of two poses that are on the later one is seen: one for both arms goes before all others)
 
@@ -124,6 +125,11 @@ def _side(m, p):
     from dataclasses import replace
     if m.side == p.side: return replace(m, name=f"{p.name}_via", hands=[m.hand], over=p.over)
     x = float(m.S[0] + p.S[0]) / 2; u, f, c = (_mirror(q, x) if q else None for q in (m.upper, m.fore, m.cuff)); return replace(m, name=f"{p.name}_via", side=p.side, upper=u, fore=f, cuff=c, S=np.array(u.j["S"], float), E=np.array(f.j["E"], float), W=np.array(f.j["W"], float), hands=[m.hand], over=p.over)
+
+
+def _inked(p):
+    """the upper arm goes on under the forearm, where the drawing had no edge to show: when the arm opens that edge is seen, and wants its ink like every other"""
+    a = p.upper.a.copy(); al = a[..., 3] > 128; w = .8 * ink_width(p.fore.a) * p.fore.box[2] / p.upper.box[2]; d = nd.distance_transform_edt(np.pad(al, 1))[1:-1, 1:-1]; rgb = a[..., :3].astype(float); lum = rgb @ [.3, .59, .11]; ink = np.percentile(rgb[al], 1, 0); dark = nd.binary_dilation(al & (lum < 45) & (d < 1.6 * w), iterations=2); edge = al & ~dark; k = np.clip(w - d + .5, 0, 1)[..., None] * edge[..., None]; a[..., :3] = (rgb * (1 - k) + ink * k).round(); p.upper = Pic(a, p.upper.box, p.upper.j)
 
 
 def _tuck(h):

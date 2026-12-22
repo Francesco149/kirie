@@ -59,10 +59,12 @@ def _free(cast, f, p, q, hands, R):
 def rest(cast, m3, info, r, R):
     """the arm in its pose is the picture it was taken from: per cent of the pixels where the arm shows that have another colour there"""
     from PIL import Image
-    for n, q in info.items():
+    L = [(n, q, 1) for n, q in info.items()]; v = next((q for q in info.values() if q.get("via") and not q.get("both") and q["side"] == "r"), None)
+    if v: L.append((v["via"]["name"], dict(param=v["param"], free=True, hand="_", hands={"_": {k: v["via"][k] for k in ("palm", "fingers") if k in v["via"]}}, **{k: v["via"][k] for k in ("upper", "fore", "cuff")}), .5))      # (the drawing between, there where it is as it was drawn)
+    for n, q, at in L:
         f = cast.run / f"arms/design/{n.removesuffix('_l')}.png"
         if not q.get("free") or not f.exists() or n.endswith("_l") and info.get(n[:-2]): continue
-        j = json.loads(f.with_suffix(".json").read_text()); S = Shot(m3, [{q["param"]: 1}]); both = [q] + [z for z in info.values() if z is not q and z.get("both") and z.get("both") == q.get("both")]; mine = {i for z in both for i in _pieces(z)}; z = np.concatenate([S.points(0, i) for i in mine if S.op[0, S.ids.index(i)] > 0]); box = (*(z.min(0) - 5), *(z.max(0) + 5)); w = 700; seen = None
+        j = json.loads(f.with_suffix(".json").read_text()); S = Shot(m3, [{q["param"]: at}]); both = [q] + [z for z in info.values() if z is not q and z.get("both") and z.get("both") == q.get("both")]; mine = {i for z in both for i in _pieces(z)}; z = np.concatenate([S.points(0, i) for i in mine if S.op[0, S.ids.index(i)] > 0]); box = (*(z.min(0) - 5), *(z.max(0) + 5)); w = 700; seen = None
         odd = {z["hands"][z["hand"]].get("thing") for z in both if (cast.t.get("things", {}).get(z["hands"][z["hand"]].get("thing_name")) or {}).get("same")}      # (the same cup as in another picture has that one's colours, not this one's)
         for i, a in S.layers(0, box, w): k = a[..., 3]; seen = np.zeros_like(k) if seen is None else seen; seen = np.maximum(seen * (1 - k), k * (i in mine - odd))
         im = np.asarray(Image.open(f).convert("RGB").crop([int(round((box[i] - j["at"][i % 2]) / j["px"])) for i in range(4)]).resize(seen.shape[::-1], Image.BOX)).astype(float); mine_ = np.asarray(Image.fromarray(S.draw(0, box, w, smooth=2)).resize(seen.shape[::-1])); d = np.abs(ndi(mine_) - ndi(im)).max(-1); m = nd.binary_erosion(seen > .5, iterations=2); v = 100 * float((d[m] > 60).mean()); ok = v <= LIM["arm_rest"]; R.add("rest", f"arm {n}", round(v, 2), LIM["arm_rest"], ok, note="" if ok else "per cent of the arm that are not what the design shows there")

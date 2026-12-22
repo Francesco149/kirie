@@ -126,5 +126,5 @@ class Via(Free):
             if m.cuff: self.mesh(cuff, m.cuff.a, m.cuff.box, N[2], f"Via{tex}_cuff", move=mf)
             self._lay(H, "palm"); self.skin(fore, m.fore.a, m.fore.box, N, lambda V: share(V, S, E, W, r, "fore"), f"Via{tex}_fore", 2, (None, None, mf)); self._lay(H, "fingers")
             self.between[p.key]["joints"] = {x: arms_free.hold(*self.rest[i], v) for x, i, v in (("S", f"Arm{n}_upper", S), ("E", fore, E), ("W", fore, W)) if i in self.rest}
-        self.late.append((p.over, 0, draw)); self.__dict__.setdefault("between", {})[p.key] = dict(at=[a, b], S=S.tolist(), E=E.tolist(), W=W.tolist(), upper=f"Arm{n}_upper", fore=fore, cuff=cuff, **{q: v for q, v in H["ids"].items()})
+        self.late.append((p.over, 0, draw)); self.__dict__.setdefault("between", {})[p.key] = dict(name=p.via_name, at=[a, b], S=S.tolist(), E=E.tolist(), W=W.tolist(), upper=f"Arm{n}_upper", fore=fore, cuff=cuff, **{q: v for q, v in H["ids"].items()})
 
