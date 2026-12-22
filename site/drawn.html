@@ -1,0 +1,104 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>kirie: drawn by a language model</title>
+<meta name="description" content="No image model: a language model writes every part of a character down as shapes, and kirie rigs them. See the result, move her, and see which models draw best.">
+<meta property="og:title" content="kirie: drawn by a language model"><meta property="og:description" content="No image model: the language model in your coding agent draws every part as shapes, and code rigs them."><meta property="og:image" content="https://francesco149.github.io/kirie/og-drawn.jpg"><meta property="og:type" content="website"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.png"><link rel="preload" href="fonts/SofiaSansCondensed-BlackItalic.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="site.css">
+<body data-who="suzu" data-page="drawn">
+<div class="versus first" id="first" style="--v:.665">
+  <div class="side cloud"><!--CUT--><img alt="Suzu's drawing from the front" src="<!--HERO_master-->"></div>
+  <div class="side home"><!--CUT--><img alt="Suzu, built from shapes that a language model wrote" src="<!--HERO_drawn-->"></div>
+  <div class="line"><!--GRIP--></div><input type="range" min="0" max="1000" value="665" aria-label="How much of her is shown as the drawing">
+  <div class="names"><b>Drawing</b><b>Model</b></div>
+  <nav><a class="mark" href="./">kirie</a><a href="#moves">Moving</a><a href="#how">How</a><a href="#models">Who draws</a><a href="local.html">Cloud or home?</a><a href="https://github.com/Francesco149/kirie/blob/main/docs/DRAW.md">Set it up</a></nav>
+  <div class="say">
+    <h1>Drawn by a language model</h1>
+    <p>kirie can do without an image model: the language model in your coding agent writes every part down as shapes, point by point, and code renders and rigs them.</p>
+    <p>Left of the line, Suzu's drawing from the front. Right of it, the model built from those shapes. Drag the line.</p>
+  </div>
+</div>
+<main>
+<section id="moves"><h2>And she moves</h2><p>The shapes are cels like any other: the same code turns them into a Live2D-compatible model. These parts were drawn by GPT-6.3 Astra at low effort, and mended by Astra and Claude Opus at medium: 14 parts in about 75 minutes, about 7 dollars at list price, unattended. On a subscription that is usage, not money. She passes <!--PASS_suzu--> checks.</p>
+<div class="duo">
+  <figure><video loop muted playsinline preload="none" poster="<!--POSTER_suzu-->" src="<!--FILM_suzu-->"></video><figcaption>The exported model, as a film</figcaption></figure>
+  <figure><div class="stagebox" id="stage"><!--CUT--><div class="figure" id="figure"></div>
+    <div class="panel"><div class="who" role="tablist" aria-label="Character"><!--TABS--></div><div class="faces" id="faces" aria-label="Expressions"></div><button id="cam">Move her with your camera</button><p id="note" role="status"></p></div></div><figcaption>The same model, live. Move the pointer, pick a face.</figcaption></figure>
+</div></section>
+
+<!--IF how-->
+<section id="how"><h2>How it works</h2><p>The drawer sees the drawing only as pictures, through one tool, the easel. It cannot open a file or run a script, so it cannot trace. It looks at a window of the drawing, writes shapes in that window's own pixels, and reads what the easel says.</p>
+<div class="three steps">
+  <figure><img loading="lazy" alt="Points and lines that the model wrote, over the drawing" src="<!--STEP_rough-->"><figcaption><b>1. It says what, and roughly where</b>A fill, a shade or an ink line, as a row of points. The places are a few pixels off. A few of its lines:</figcaption><pre><!--STEP_words--></pre></figure>
+  <figure><img loading="lazy" alt="The same line as written and after the move" src="<!--STEP_moved-->"><figcaption><b>2. Code puts the line where it is</b>Each line is moved, a little at most, onto the drawing's own line and takes its width from it. Red: as written. Black: after the move.</figcaption></figure>
+  <figure><img loading="lazy" alt="The easel's answer, with the lines still missing in magenta" src="<!--STEP_gates-->"><figcaption><b>3. Gates say what is missing</b>The easel answers with a picture and words (&ldquo;<!--STEP_says-->&rdquo;). Lines still missing are magenta. A part is done when enough of its lines are found, few are made up and the colours are right.</figcaption></figure>
+</div><p class="fine">Pictures from the first call on <!--STEP_who-->.</p></section>
+<!--END how-->
+<!--IF appear-->
+<section><h2>Shape by shape</h2><p>Front to back, as the parts are drawn: what covers a part is there when its turn comes, so the easel knows what of it must show and what is hidden. The hidden rest is drawn too, because it comes out when she moves.</p>
+<video class="appear" loop muted playsinline preload="none" poster="<!--POSTER_appear-->" src="<!--FILM_appear-->"></video></section>
+<!--END appear-->
+
+<section><h2>A change, said in words</h2><p>A drawn part stays editable. You say what is wrong, and where, and the drawer changes it. Below: the drawing, the part as it was, and after one sentence to Claude Opus, <em>&ldquo;the thin lock ends in a box; it should grow out of the tail&rdquo;</em>. About a minute, about twenty cents.</p>
+<figure><img loading="lazy" class="wide" alt="Three close views of one lock of hair: the drawing, the part with a box at the end of the lock, and the same part after the change" src="<!--WORDS-->"></figure></section>
+
+<!--IF kiriko-->
+<section id="kiriko"><h2>A second character</h2><p>Kiriko, another hair and another kind of ornament, drawn by Claude Opus at medium effort. <!--KIRIKO_numbers--></p>
+<div class="duo kirikoset">
+  <div class="versus pair" style="--v:.5"><div class="side cloud"><img loading="lazy" alt="Kiriko's drawing from the front" src="<!--KIRIKO_master-->"></div><div class="side home"><img loading="lazy" alt="Kiriko, built from drawn shapes" src="<!--KIRIKO_drawn-->"></div><div class="line"><!--GRIP--></div><input type="range" min="0" max="1000" value="500" aria-label="How much of her is shown as the drawing"><div class="names"><b>Drawing</b><b>Model</b></div></div>
+  <figure><video loop muted playsinline preload="none" poster="<!--KIRIKO_poster-->" src="<!--KIRIKO_film-->"></video><figcaption>The exported model, as a film</figcaption></figure>
+</div></section>
+<!--END kiriko-->
+<!--IF whole-->
+<!-- the whole figure: shown when runs/suzu_drawn_whole has its film. Check these words against what was built. -->
+<section id="whole"><h2>Down to the shoes</h2><p>Below the edge of her drawing there is nothing to look at, so this part the drawer designs.</p>
+<figure class="solo"><video loop muted playsinline preload="none" poster="<!--POSTER_whole-->" src="<!--FILM_whole-->"></video></figure></section>
+<!--END whole-->
+<!--IF cup-->
+<!-- an arm pose with a held cup: shown when runs/suzu_arms has its film. Check these words against what was built. -->
+<section id="arms"><h2>Arms and something to hold</h2><p>A new pose is a new drawing of the arm, turned about its own joints.</p>
+<figure class="solo"><video loop muted playsinline preload="none" poster="<!--POSTER_cup-->" src="<!--FILM_cup-->"></video></figure></section>
+<!--END cup-->
+</main>
+
+<div class="yours" id="models"><div class="in">
+<h2>Who draws</h2>
+<p class="big">Claude Opus at medium effort, mended at high, is what we recommend, and what <code>kirie draw</code> picks inside Claude Code. In Codex it picks GPT-6.3 Astra.</p>
+<div class="cols">
+  <div><h3>Claude Opus</h3><p>Medium or high. The cleanest drawings we got.</p></div>
+  <div><h3>GPT-6.3 Astra</h3><p>Usable. At high about as good as Opus at high, for twice the time and a third more money. At medium it leaves pale paint outside the outline where another part covers it. At low it is the messiest.</p></div>
+  <div><h3>Sonnet and Haiku</h3><p>Sonnet draws simple parts and falls apart on hair. Haiku fails.</p></div>
+</div>
+<figure class="proof"><a href="<!--MODELS_hair-->"><img loading="lazy" alt="Suzu's front hair by the image model and by seven language model settings" src="<!--MODELS_hair-->"></a><figcaption>The front hair, the hardest part: the drawing, the image model's cel, then each language model with its score, time and price.</figcaption></figure>
+<figure class="proof"><a href="<!--MODELS_close-->"><img loading="lazy" alt="Four places of the front hair, close up, for five settings" src="<!--MODELS_close-->"></a><figcaption>Close up: the drawing, Opus medium, Opus high, Astra low, medium, high.</figcaption></figure>
+<div class="scroll"><table class="numbers"><thead><tr><th>Who</th><th>Bows: lines found / false</th><th>min</th><th>dollars</th><th>Front hair: lines found / false</th><th>min</th><th>dollars</th></tr></thead><tbody>
+<tr><td><b>Claude Opus, low</b></td><td data-l="Bows">90 / 6</td><td data-u=" min">4.1</td><td data-p="$">0.85</td><td data-l="Front hair">93 / 3</td><td data-u=" min">7.5</td><td data-p="$">1.44</td></tr>
+<tr><td><b>Claude Opus, medium</b></td><td data-l="Bows">91 / 5</td><td data-u=" min">5.5</td><td data-p="$">1.34</td><td data-l="Front hair">94 / 3</td><td data-u=" min">6.1</td><td data-p="$">1.43</td></tr>
+<tr><td><b>Claude Opus, high</b></td><td data-l="Bows">92 / 6</td><td data-u=" min">4.7</td><td data-p="$">1.05</td><td data-l="Front hair">95 / 2</td><td data-u=" min">9.3</td><td data-p="$">2.27</td></tr>
+<tr><td>GPT-6.3 Astra, low</td><td data-l="Bows">93 / 4</td><td data-u=" min">1.6</td><td data-p="$">0.23</td><td data-l="Front hair">93 / 4</td><td data-u=" min">5.6</td><td data-p="$">0.70</td></tr>
+<tr><td>GPT-6.3 Astra, medium</td><td data-l="Bows">90 / 4</td><td data-u=" min">2.6</td><td data-p="$">0.41</td><td data-l="Front hair">94 / 3</td><td data-u=" min">6.4</td><td data-p="$">1.01</td></tr>
+<tr><td>GPT-6.3 Astra, high</td><td data-l="Bows">96 / 2</td><td data-u=" min">5.0</td><td data-p="$">1.05</td><td data-l="Front hair">95 / 3</td><td data-u=" min">19</td><td data-p="$">3.05</td></tr>
+<tr><td>Sonnet, low</td><td data-l="Bows">90 / 6</td><td data-u=" min">5.1</td><td data-p="$">0.60</td><td data-l="Front hair" colspan="3">not tried</td></tr>
+<tr><td>Sonnet, medium</td><td data-l="Bows">92 / 7</td><td data-u=" min">3.8</td><td data-p="$">0.44</td><td data-l="Front hair" colspan="3">60 / 15, falls apart</td></tr>
+<tr><td>Sonnet, high</td><td data-l="Bows">91 / 6</td><td data-u=" min">3.0</td><td data-p="$">0.39</td><td data-l="Front hair">92 / 5, faulty edges</td><td data-u=" min">15</td><td data-p="$">2.09</td></tr>
+<tr><td>Haiku, medium</td><td data-l="Bows" colspan="3">fails</td><td data-l="Front hair" colspan="3">not tried</td></tr>
+</tbody></table></div>
+<p class="fine">One part, one run each, the same easel and instructions, December 2026. Lines of the drawing that were found and drawn lines that the drawing does not have, in percent. A score does not show how clean a drawing is, so look at the pictures. Dollars at list price; on a subscription this is usage.</p>
+</div></div>
+
+<main class="end">
+<section><h2>What you bring</h2><p>A drawing of your character <em>from the front</em>: head upright, eyes open, mouth closed, arms hanging, from hair to waist, on a flat or transparent backdrop, with flat colours and ink lines. The larger the better. Turning a picture in another pose into this one is an image model's job: one picture from it, a chat window by hand, or your artist. Suzu's drawing here was made that way, by an image model, from the picture on the front page.</p></section>
+<section><h2>What it cannot do</h2><ul>
+<li>Soft painting, with gradients everywhere and no lines, does not come out well. That is work for an image model.</li>
+<li><!--IF nowhole-->It makes the upper body only. The figure down to the shoes takes an image model.<!--END nowhole--><!--IF whole-->Below the drawing's edge the drawer invents, so look at it closely.<!--END whole--></li>
+<li>It takes time: about 45 to 75 minutes for an upper body, and it counts against the limit of your subscription.</li>
+<li>Two runs give two drawings, and a part now and then needs a word from you.</li></ul></section>
+</main>
+
+<div class="yours try"><div class="in">
+<h2>Try it</h2>
+<p class="big">Give this to Claude Code or Codex, together with a picture from the front:</p>
+<div class="prompt"><p id="ask">Clone https://github.com/Francesco149/kirie, read AGENTS.md, and make a VTuber model of the character in this picture. Draw the parts yourself, with no image model. Tell me first what you need from me and how long it will take.</p><button id="copy">Copy</button></div>
+<p><a href="https://github.com/Francesco149/kirie/blob/main/docs/DRAW.md">How it works, in full</a></p>
+<p class="fine">These are recommendations from use. None of these companies is connected with this project, and nobody paid for a mention. Names and prices are of December 2026.</p>
+</div></div>
+<footer><p>MIT licence, Suzu and Kiriko included. The rig is written by <a href="https://github.com/waifucave/Mochi-Maker">Mochi Maker</a> and shown by Mochi2D, both MIT. The camera uses MediaPipe, inside your browser: no picture leaves it. Type: Sofia Sans Condensed and Zen Kaku Gothic New, both under the Open Font License. <a href="./">Back to kirie</a></p></footer>
+<script>window.KIRIE = <!--INFO-->;</script><script type="module" src="live.js"></script><script type="module" src="versus.js"></script></body></html>

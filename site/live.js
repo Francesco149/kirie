@@ -28,12 +28,13 @@ function faces(n) {
 
 async function show(n, now = false) {
   if (stop) { stop(); stop = null; $("#cam").classList.remove("on"); }
-  who = n; document.body.dataset.who = n; $("#ref").src = K[n].ref; $("#ref").alt = `The drawing ${K[n].name} was made from`; document.querySelectorAll(".who button").forEach((b) => b.setAttribute("aria-selected", b.dataset.c === n));
+  who = n; document.body.dataset.who = n; const from = $("#ref"); if (from) { from.src = K[n].ref; from.alt = `The drawing ${K[n].name} was made from`; } document.querySelectorAll(".who button").forEach((b) => b.setAttribute("aria-selected", b.dataset.c === n));
   still(n); for (const [k, o] of Object.entries(on)) o.d.hidden = k !== n; on[n].model?.clearExpression(); faces(n); if (now) await live(n);
 }
 
 document.querySelectorAll(".who button").forEach((b) => (b.onclick = () => show(b.dataset.c, true)));
-addEventListener("pointermove", (e) => { if (!stop && scrollY < innerHeight) on[who]?.look?.(e); }, { passive: true });
+const inView = () => { const r = box.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
+addEventListener("pointermove", (e) => { if (!stop && inView()) on[who]?.look?.(e); }, { passive: true });
 document.documentElement.addEventListener("pointerleave", () => on[who]?.model?.stopLooking());
 $("#cam").onclick = async () => {
   const b = $("#cam"); if (stop) { stop(); stop = null; return b.classList.remove("on"); }

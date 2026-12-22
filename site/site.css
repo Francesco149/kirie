@@ -1,6 +1,7 @@
 :root{--ink:#180d17;--night:#17101a;--line:#3a2c3c;--dim:#b6a6b8;--snow:#f7f1f6;--red:#e2391f;--gold:#eaa93c;--tile:#e6dde4}
 body[data-who=suzu]{--sheet:#c8a3e6;--cut:#2a1230;--pop:#c20d63}
 body[data-who=beni]{--sheet:#e2401f;--cut:#f6cf85;--pop:#3a0d12}
+body[data-who=kiriko]{--sheet:#cbe5cf;--cut:#123526;--pop:#8a2a12}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--night);color:var(--snow);font:500 18px/1.6 var(--text)}
 h1,h2{font:italic 900 1em/.94 var(--cond);letter-spacing:-.012em;text-wrap:balance;margin:0}h3{font:800 1em/1.05 var(--cond);margin:0}a{color:inherit}img{display:block}button{font:inherit;cursor:pointer}
 :focus-visible{outline:3px solid var(--gold);outline-offset:3px}
@@ -52,3 +53,18 @@ body[data-page=local]{--mint:#cbe5cf;--moss:#123526}body[data-page=local] .yours
 @media (max-width:560px){body{font-size:17px}.three,.two{grid-template-columns:1fr}nav{gap:6px 18px}nav a{font-size:19px}nav a[href="#how"],nav a[href="local.html"]{display:none}.parts .tile{height:130px}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.cut g{animation:none}.hero,.cut,.yours,.apart{transition:none}}
 .beside{display:grid;grid-template-columns:1fr 1fr;gap:6px}.look .beside .side{position:relative;inset:auto;clip-path:none;margin:0;background:none}.look .beside figcaption b{display:inline-block;font:italic 900 24px/1 var(--cond);color:var(--snow);padding:12px 0 0}.look .beside .side img{background:var(--tile);width:100%;height:auto;aspect-ratio:3/4;object-fit:cover;display:block}
+
+/* drawn.html: the drawing beside the model, the film beside the live one, and how it was drawn */
+body[data-page=drawn]{--paper:#efe7d8}body[data-page=drawn] .yours{--sheet:#c8a3e6}body[data-page=drawn] .yours.try{--sheet:var(--paper)}
+body[data-page=drawn] .first .cloud{background:#c8a3e6}body[data-page=drawn] .first .home{background:var(--paper)}body[data-page=drawn] .first .home .cut{color:#d9c9a6}
+body[data-page=drawn] figure .wide,body[data-page=drawn] .proof img,.appear,.solo video{width:100%;display:block}body[data-page=drawn] .proof{margin-top:44px}body[data-page=drawn] .yours figcaption{color:var(--ink)}
+.appear{max-width:600px;margin:0 auto;aspect-ratio:3/4;background:#bcc2c6}.solo{max-width:720px;margin:0 auto}
+.duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start;max-width:1040px;margin:0 auto}body[data-page=drawn] .first nav .mark{margin-right:14px}.duo video{width:100%;aspect-ratio:3/4;object-fit:cover;display:block}
+.stagebox{position:relative;aspect-ratio:3/4;background:var(--sheet);overflow:hidden;transition:background .5s}.stagebox .figure{inset:0}.stagebox .panel{right:14px;bottom:14px}.stagebox .who button{font-size:26px;padding:8px 18px 9px}.stagebox .panel #cam{font-size:17px}.stagebox .panel #note{color:var(--ink);min-height:0}
+.duo .versus{aspect-ratio:3/4;background:var(--tile)}.duo .versus .side{background:var(--tile)}.duo .versus .side.cloud{background:var(--sheet)}.duo .versus .side.home{background:var(--paper)}.duo .versus .side img{width:100%;height:100%;object-fit:cover}.duo .names{bottom:16px}.duo .names b{font-size:22px;padding:7px 14px 8px}.duo .names b:first-child{right:28px}.duo .names b:last-child{left:28px}.duo .line svg{width:40px;bottom:36px}
+.steps{align-items:start;gap:22px;grid-template-columns:repeat(3,minmax(0,1fr))}.steps figure{min-width:0}.steps img{aspect-ratio:1;background:var(--tile)}.steps pre{margin:12px 0 0;white-space:pre;font-size:12px}
+.yours code{font:700 .86em ui-monospace,Menlo,Consolas,monospace}.numbers{min-width:720px}.numbers td,.numbers th{padding:10px 14px 10px 0;font-size:16px}body[data-page=drawn] .numbers td:first-child{width:22%}body[data-page=drawn] .numbers td:nth-child(2){width:auto}
+@media (max-width:980px){.steps{grid-template-columns:minmax(0,1fr);max-width:520px}.duo{grid-template-columns:minmax(0,1fr)}body[data-page=drawn] .stagebox .panel{right:10px;bottom:10px}}
+@media (max-width:560px){body[data-page=drawn] nav a[href="#moves"],body[data-page=drawn] nav a[href="#how"]{display:none}}
+@media (max-width:720px){.proof a{display:block;overflow-x:auto}body[data-page=drawn] .proof img{min-width:720px}
+.numbers{min-width:0}.numbers thead{display:none}.numbers tbody,.numbers tr{display:block}.numbers tr{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);border-top:2px solid var(--ink);padding:10px 0}body[data-page=drawn] .numbers td{display:block;width:auto;border:0;padding:2px 8px 2px 0}body[data-page=drawn] .numbers td:first-child,.numbers td[colspan]{grid-column:1/-1;width:auto}.numbers td[data-l]{grid-column-start:1}.numbers td[data-l]:not([colspan])::before{content:attr(data-l) " "}.numbers td[colspan]::before{content:attr(data-l) ": "}.numbers td[data-u]::after{content:attr(data-u)}.numbers td[data-p]::before{content:attr(data-p)}}
