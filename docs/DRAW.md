@@ -25,7 +25,7 @@ kirie doctor                     # "drawer": which language model is there, and 
 kirie new NAME picture.png       # no painter: your picture is the only candidate, and it says what it has to be -> LOOK
 kirie master NAME 0              # narrower than 3300 px: enlarged as it is, not drawn again
 $EDITOR runs/NAME/cast.toml      # docs/CAST.md
-kirie draw NAME                  # about 45 to 75 minutes
+kirie draw NAME                  # about 45 to 95 minutes, the hair decides
 kirie draw NAME --whole          # only for a whole figure, about 40 minutes more: "The whole figure" below
 kirie rig NAME && kirie check NAME
 kirie draw NAME --fix            # what the gates found goes back to the drawer; then rig and check again

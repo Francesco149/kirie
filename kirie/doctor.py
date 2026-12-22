@@ -31,7 +31,7 @@ DRAWER = dict(claude=("Claude", "Claude Opus draws, at medium effort", "Anthropi
 DRAW = """No image model that paints the parts is set up, and a first model does not need one: the language model on this machine ({who}) can draw her itself, as shapes (`kirie draw`, docs/DRAW.md).
 Propose that first. Tell the user, in your own words:
 
-  1. I can draw her myself, with no image model: the upper body in about 45 to 75 minutes, the rest of her down to the shoes in 40 more. It uses your {plan} subscription, not money (for comparison, 4 to 7 dollars at list price, 10 more for the rest).
+  1. I can draw her myself, with no image model: the upper body in about 45 to 95 minutes (complex hair takes longest), the rest of her down to the shoes in 40 more. It uses your {plan} subscription, not money (for comparison, at list price 7 to 25 dollars, 10 to 13 more for the rest).
      It suits drawings with flat colours and ink lines; soft painting does not come out well. The picture goes to {company}, whose model looks at it.
      What I need: a clean drawing of her from the front, head straight, arms down, flat background or transparent, the long side 2000 px or more if you can. If your picture is in another
      pose, it has to be drawn from the front first: by an image model (one picture), in a chat window by hand, or by the artist.

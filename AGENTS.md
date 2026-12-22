@@ -17,8 +17,8 @@ source .venv/bin/activate               # from here on it is just `kirie`
 
 **Who makes the parts?** `doctor` says. Inside Claude Code and Codex the drawer is there already: tell the user so.
 
-- **No image model: propose drawing first, the image model second** ([docs/DRAW.md](docs/DRAW.md)). Drawing takes about 45 to 75 minutes for the upper body and 40 more for the rest of the figure (`kirie draw NAME --whole`), usage on a Claude or ChatGPT subscription instead of money
-  (4 to 7 dollars at list price, 10 more for the rest), flat colours and ink lines. It needs a clean **frontal** drawing: a picture in another pose has to be drawn from the front first, by an image model (one picture),
+- **No image model: propose drawing first, the image model second** ([docs/DRAW.md](docs/DRAW.md)). Drawing takes about 45 to 95 minutes for the upper body (hair decides) and 40 more for the rest of the figure (`kirie draw NAME --whole`), usage on a Claude or ChatGPT subscription instead of money
+  (at list price 7 dollars for plain hair, 25 for a mane of loose strands; 10 to 13 more for the rest), flat colours and ink lines. It needs a clean **frontal** drawing: a picture in another pose has to be drawn from the front first, by an image model (one picture),
   in a chat window by hand (`--painter manual`) or by the artist.
 - **An image model is there:** say in one sentence what each is better at. Soft painting, any pose: the image model. Flat ink drawings, even and editable lines, later changes said in words: the language model.
 - **Neither:** `doctor` prints a text for the user. Pass it on in your own words and wait. In short: an account with an image model, the simplest is one [OpenRouter](https://openrouter.ai/keys) key, which they write into

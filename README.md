@@ -15,6 +15,7 @@ in a clean cut where the jacket was; it goes on by another 8 to 15%"*. An agent 
 
 - head turns in nine directions with real depth, tilt, breathing
 - a body that stands on its feet, leans from the hips and turns as one solid; arms that move at shoulder, elbow and wrist, under the standard names
+- if you ask for them: arms in other poses (raised, before the chest, both together), hands that change, and something to hold, a cup she can bring to her lips ([docs/CAST.md](docs/CAST.md) "Arms in other poses")
 - eyes that shut properly, smile, wink, look around; brows with height, angle and form
 - a mouth drawn in the character's own line, from two numbers (how open, which form), with teeth and tongue
 - hats whose brim opens and closes, masks, bows, horns and animal ears that turn with the head they sit on
@@ -35,8 +36,8 @@ It checks your machine (`kirie doctor`), tells you what is missing, asks what it
 - A picture of a character that is yours, commissioned, or free to use.
 - A coding agent with eyes for pictures. Everything here was directed by Claude Opus 5.5 in Claude Code; bring whichever you like.
 - Something that makes the parts, one of these two:
-  - **No image model: your agent's own model draws them** ([docs/DRAW.md](docs/DRAW.md)). Inside Claude Code or Codex it is there already. It draws the upper body as shapes in about 45 to 75 minutes, and the rest of the figure down to the shoes in 40 more, on your Claude or ChatGPT
-    subscription (usage, not money; 4 to 7 dollars at list price, 10 more for the rest). Good for flat colours and ink lines, with even, editable lines and changes said in words. It needs your picture to be a clean **frontal** drawing: turning
+  - **No image model: your agent's own model draws them** ([docs/DRAW.md](docs/DRAW.md)). Inside Claude Code or Codex it is there already. It draws the upper body as shapes in about 45 to 95 minutes, the rest of the figure down to the shoes in 40 more, and arms in other poses with their hands in about 30 a set, on your Claude or ChatGPT
+    subscription (usage, not money; at list price 7 dollars for plain hair and 25 for a mane of loose strands, 10 to 13 for the rest of the figure, 20 for three arm poses). Good for flat colours and ink lines, with even, editable lines and changes said in words. It needs your picture to be a clean **frontal** drawing: turning
     another pose into that is an image model's job (one picture), a chat window's by hand, or the artist's. Claude Opus is what we recommend, GPT-6.3 Astra is usable.
   - **An image model** paints them. The simplest is one [OpenRouter](https://openrouter.ai/keys) key, because it reaches both models that work best here: **Nano Banana 3** for the parts and **GPT Image 2.6** for the first drawing.
     You pay per picture: 3 to 8 dollars for a character, mistakes included. It takes a picture in any pose, paints soft drawings and finishes the figure down to the shoes. Keys from Google or OpenAI, a Higgsfield account or a
@@ -120,13 +121,13 @@ The viewer's face tracking was driven with a test video in place of a webcam: he
 
 ## Limits
 
-- Hands keep the one pose they are drawn in. Arms move at the sides of the body; they do not reach across it or up to the face.
+- A hand keeps the pose it is drawn in, and an arm at her side does not bend up to her face: every such pose is a drawing of its own, and the model changes from one to the other. Only the language model path draws them, and so far for one character. Not tried in VTube Studio yet.
 - A thing that two parts share without a line between them (a sleeve that runs into an open jacket) needs its seam said in numbers in the character file.
 - Head turns are made for about 20 degrees to each side. It is a drawing that turns, not a 3D model.
 - It was tuned on inked, cel-shaded characters. Soft painterly styles without outlines weaken the gates that look for ink.
 - A thing the character file does not name stays painted on whatever it lies on, and does not move by itself.
 - Neither painter nor drawer is deterministic. Two runs give two models, and now and then one part needs another round.
-- Drawn without an image model: only from a frontal drawing with flat colours and ink lines. Of the whole figure one character has been drawn so far.
+- Drawn without an image model: only from a frontal drawing with flat colours and ink lines. Two figures have been drawn down to the shoes so far, one of them below a painted upper body.
 
 ## Credits and licences
 
