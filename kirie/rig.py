@@ -14,7 +14,8 @@ from .finish import _neck_on, cel, tips
 from .face import load
 from .model import Model, grid, strip
 from .pose import EAR, Arm, Body, Chest, Figure, Head, ROLL, ss
-from . import whole
+from . import even, whole
+from .gates import LIM
 from .worn import Hat, Solid, reach, seated
 
 X5, Y5 = (-30, -15, 0, 15, 30), (-30, -15, 0, 15, 30)
@@ -260,7 +261,7 @@ def build(cast, f, out, atlas=4096):
     M = .16 * W_; all_ = (-M, -M, W_ + M, H_ + M) if not far else (m.at[0], -M, m.at[0] + m.W, m.H + .02 * m.H)
     m.warp("BodyTurn", None, all_, 38 if far else 10, 20 if far else 10, dict(ParamBodyAngleX=(-10, 0, 10), ParamBodyAngleY=(-10, 0, 10), ParamBodyAngleZ=(-10, 0, 10)), lambda p, g: B.sway(g, p["ParamBodyAngleX"], p["ParamBodyAngleY"], p["ParamBodyAngleZ"]))
     m.warp("Breath", "BodyTurn", all_, 24 if far else 10, 6, dict(ParamBreath=(0, 1)), lambda p, g: B.breath(g, p["ParamBreath"]))
-    top = "Breath"; phys = Strings(R); m.brows = {}
+    top = "Breath"; phys = Strings(R); m.brows = {}; m.pair = even.brows(cast, f, LIM["even_mend"])
     if C_:                                                                     # each side a weight of its own, with a tip that comes after it (pose.Chest)
         for i, s in enumerate("RL"):                                                      # HER right is on the picture's left
             n = [f"ParamBust{s}{q}" for q in ("X", "Y", "Tip")]; [P(q, -1, 1) for q in n]
@@ -599,8 +600,8 @@ def _resting(m, rest):
 class Brow:
     """one brow's slant, measured on its cel, in degrees: + is worried (the inner end up), - is cross. ParamBrowAngle goes from a clear scowl to a clear worry whatever she is drawn with, so a face is asked for as a slant and not as a step: 15 degrees up from a brow drawn at -36 is still a frown"""
     CROSS, SAD = -22.0, 14.0
-    def __init__(self, b, box, inn):
-        ys, xs = np.nonzero(b[..., 3] > 76); self.drawn = -float(np.degrees(np.arctan(np.polyfit(xs, ys, 1, w=b[ys, xs, 3] / 255.)[0]))) * inn
+    def __init__(self, b, box, inn, drawn=None):
+        ys, xs = np.nonzero(b[..., 3] > 76); self.drawn = -float(np.degrees(np.arctan(np.polyfit(xs, ys, 1, w=b[ys, xs, 3] / 255.)[0]))) * inn if drawn is None else drawn
         self.up, self.down = float(np.clip(self.SAD - self.drawn, 15, 55)), float(np.clip(self.drawn - self.CROSS, 9, 32))
     def turn(self, v): return v * (self.up if v > 0 else self.down)
     def aim(self, slant): d = slant - self.drawn; return float(np.clip(d / (self.up if d > 0 else self.down), -1, 1))
@@ -805,11 +806,15 @@ def _feature(cast, f, H, m, k, parent, over=None):
                 gx, gy = p["ParamEyeBallX"], p["ParamEyeBallY"]; d = V - cc; go = gx * tx * (.72 if gx * nose > 0 else 1.0); slope = .9 * (mid(cc[0] + go) - mid(cc[0])); return cc + d * [1 - .07 * abs(gx), 1 - .05 * abs(gy)] + [go, slope - gy * (up_ if gy > 0 else dn_)]
             m.mesh(nm, parent, nm, V, uv(V), strip(n, n), {"ParamEyeBallX": (-1, 0, 1), "ParamEyeBallY": (-1, 0, 1), O: (0, *LASH[:2], 1)}, lambda p, fn=fn: (fn(p), float(p[O] >= LASH[1])), clip=[f"EyeWhite{c}"])      # (a mask does not ask how opaque it is: the iris goes when its white goes)
         elif k == "brow":
-            nc = 16; V = np.stack(np.meshgrid(np.linspace(bx[0], bx[2], nc + 1), np.linspace(bx[1], bx[3], 4)), -1).reshape(-1, 2); cc = np.array([(bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2]); inn = 1 if s == "L" else -1; hw = (bx[2] - bx[0]) / 2; own = m.brows[c] = Brow(b, box, inn)
+            nc = 16; V = np.stack(np.meshgrid(np.linspace(bx[0], bx[2], nc + 1), np.linspace(bx[1], bx[3], 4)), -1).reshape(-1, 2); cc = np.array([(bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2]); inn = 1 if s == "L" else -1; hw = (bx[2] - bx[0]) / 2; own = m.brows[c] = Brow(b, box, inn, m.pair and -m.pair.slant[s])
             def fn(p, V=V, inn=inn, cc=cc, hw=hw, own=own):
                 t = (V[:, 0] - cc[0]) / hw * inn; an = np.radians(own.turn(p[f"ParamBrow{c}Angle"])) * -inn; d = V - cc; W = cc + np.c_[d[:, 0] * np.cos(an) - d[:, 1] * np.sin(an), d[:, 0] * np.sin(an) + d[:, 1] * np.cos(an)]
                 return W + np.c_[0 * t, -p[f"ParamBrow{c}Y"] * .10 * R - p[f"ParamBrow{c}Form"] * .05 * R * (1 - t * t)]
-            m.mesh(nm, parent, nm, V, uv(V), strip(nc, 3), {f"ParamBrow{c}Y": (-1, 0, 1), f"ParamBrow{c}Angle": (-1, 0, .5, 1), f"ParamBrow{c}Form": (-1, 0, 1)}, fn)
+            to = uv(V)
+            if m.pair:                                                                     # a pair: both are laid on what lies half way between them and move from there alike, so a face has one slant, one height and one bend (`odd = true` keeps each as it is drawn)
+                E2 = m.pair; W0 = E2.rest(s, V); V = E2.M.back(W0, s)
+                def fn(p, s=s, W0=W0, own=own): return E2.key(s, W0, own.turn(p[f"ParamBrow{c}Angle"]), 10 * p[f"ParamBrow{c}Y"], 5 * p[f"ParamBrow{c}Form"])
+            m.mesh(nm, parent, nm, V, to, strip(nc, 3), {f"ParamBrow{c}Y": (-1, 0, 1), f"ParamBrow{c}Angle": (-1, 0, .5, 1), f"ParamBrow{c}Form": (-1, 0, 1)}, fn)
         else:
             step = max(4.0, (bx[2] - bx[0]) / 60); nc, nr = int((bx[2] - bx[0]) / step), max(3, int((bx[3] - bx[1]) / step)); V = np.stack(np.meshgrid(np.linspace(bx[0], bx[2], nc + 1), np.linspace(bx[1], bx[3], nr + 1)), -1).reshape(-1, 2); x, y = V[:, 0], V[:, 1]
             if k == "lash_up":

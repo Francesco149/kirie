@@ -48,6 +48,7 @@ All places are fractions of the master (0..1, from the top left). `kirie grid NA
 | `window` | where it is, `[x0, y0, x1, y1]`: for painting with local models, which get small things from an enlarged window (docs/LOCAL.md) |
 | `between = "tails"` | on `hair_back`: the inside of the hair hangs as one closed curtain between these two tails, in their dark shade |
 | `outer = 0.7` | on `hair_back`: the inside of the hair has another colour than the outside. Beyond this share of its half width it takes the front hair's shade: that is what shows beside it in a turn |
+| `odd = true` | on the brows, a lash, the iris ...: the two sides are meant to differ (one raised brow, a scar, an eye patch, hair over one eye). Gate `even` leaves the pair alone, and the rig keeps each brow as it is drawn instead of laying both half way between the two |
 | `off = true` | a standard part this character does not have |
 
 `[peel]` (`who = "the girl"`, `her = "her"`, and steps of its own) is read only when local models paint: docs/LOCAL.md.
