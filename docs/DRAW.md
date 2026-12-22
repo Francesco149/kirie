@@ -5,6 +5,7 @@ same words give the same drawing. It suits drawings with flat colours and ink li
 
 ```sh
 kirie draw NAME                                                                           # every part of the upper body, front to back, then cels and SVGs
+kirie draw NAME --ask tails "frame 600,560,300: the thin lock ends in a box; it should grow out of the tail"   # one change, in words: a minute, twenty cents
 kirie draw NAME --only bows,bell --by claude:opus:low --by2 claude:opus:medium            # these parts, by these hands
 python -m kirie.easel_run NAME hair_front --by claude:opus:medium --seed draw             # one part, on top of what is in runs/NAME/draw
 python -m kirie.easel NAME --check                                                        # the easel's gates, by hand

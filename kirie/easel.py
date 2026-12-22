@@ -162,6 +162,7 @@ class Board:
 
     def edges(self, part, frame):
         """gate: where the part's outline shows, and where it stops exactly at the edge of what lies on it"""
+        if part == "iris": return []                                                       # it is cut by its white, never by what lies on it
         a = self.alpha(part, frame) > .5; e = a & ~nd.binary_erosion(a); up = np.zeros_like(a)
         for p in self.above(part): up |= self.alpha(p, frame) > .5
         rim = nd.binary_dilation(up, iterations=3) & ~nd.binary_erosion(up, iterations=4); m = e & rim; l, n = nd.label(nd.binary_dilation(m, iterations=2)); out = []
