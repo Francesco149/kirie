@@ -69,7 +69,8 @@ Everything is cached by what was asked: running a step again costs nothing unles
 4. **What the loop could not settle.** `kirie check` prints every failure with a place. First ask whether the part is defined right:
    two failed rounds on one part nearly always mean the character file asks for the wrong thing, not that the painter is bad.
    Some failures stay: the finished examples pass 92 to 96 of 100 checks. `restack` means that something is drawn otherwise than in the master: look at the place. Lines called `shade` are notes about tone; leave them.
-5. **The sheets.** Look at all of them, full size, before you call it done. Then tell the user honestly what is not perfect.
+5. **The sheets.** Look at all of them, full size, before you call it done. Then tell the user honestly what is not perfect. `failed.jpg` is the poses the last `kirie check` failed in,
+   the places framed in red. A rebuild puts the old pictures aside as `sheets_old/`: run `kirie sheet` again.
 
 ## Rules
 

@@ -67,7 +67,8 @@ def main():
     elif a.cmd == "story":
         import webbrowser
         from . import story
-        o = story.make(Cast(a.name)); a.no_open or webbrowser.open(o.as_uri())
+        from . import sheets
+        c = Cast(a.name); sheets.current(c); o = story.make(c); a.no_open or webbrowser.open(o.as_uri())
     elif a.cmd == "vts":
         from . import vts
         vts.pack(a.names, a.out)
@@ -98,7 +99,7 @@ def main():
         for k in a.parts: print(k); best.pick(c, k)
     elif a.cmd == "rig":
         from . import face, gates, rig
-        c = Cast(a.name); gates.solve_order(c); f = face.measure(c); face.picture(c, f, c.run / "face.jpg"); m, log = rig.build(c, f, c.run / "model")
+        c = Cast(a.name); gates.solve_order(c); f = face.measure(c); face.picture(c, f, c.run / "face.jpg"); m, log = rig.build(c, f, c.run / "model"); from . import sheets; sheets.retire(c)
         print(f"  {len(m.meshes)} meshes, {sum(v['verts'] for v in m.meshes.values())} points, {len(m.params)} parameters -> {m.out / 'export'}")
     elif a.cmd == "check":
         import json
@@ -107,6 +108,7 @@ def main():
         for q in c.sheets():
             gates.solve_order(q); S = gates.Report(); far[q.sheet] = gates.check_cels(q, S, None); R.rows += [{**r, "part": f"{q.sheet}/{r['part']}"} for r in S.rows]      # the cels of a whole figure's sheets
         if not a.cels and not a.sheet and (c.run / "model/export").exists(): gates_model.check_model(c, f, R, C, far)
+        if not a.sheet: from . import sheets; sheets.retire(c)
         gates.show(R); (c.run / "report.json").write_text(json.dumps(R.rows, indent=1)); sys.exit(1 if R.bad() else 0)
 
 
