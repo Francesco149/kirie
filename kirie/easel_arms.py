@@ -352,8 +352,23 @@ def call(B, n, a):
 Raised.call = call
 
 
+def board(run, scene, dir="draw/arms"):
+    """the easel of a scene: with a design picture it is traced (easel_trace.py), else drawn on the guide"""
+    from . import easel_trace; return (easel_trace.Traced if traced(Cast(run), scene) else Raised)(run, scene, dir)
+
+
+def traced(cast, scene):
+    from . import easel_trace; return scene in easel_trace.poses(cast)
+
+
+def tools(run, scene):
+    from . import easel_trace; return easel_trace.tools() if traced(Cast(run), scene) else TOOLS
+
+
 def brief(c, scene, parts, d, mend, say, base):
     """-> (the instructions, the task, the tools)"""
+    from . import easel_trace
+    if traced(c, scene): return easel_trace.brief(c, scene, parts, d, mend, say, base)
     B = Raised(str(c.run), scene, dir=d); A, H, T = asked(c); t = c.opt("whole", {}); q = B.M[::6, ::6].reshape(-1, 3).astype(np.float32); pal = B._palette(q[np.abs(q - B.bg).max(-1) > 10], 24); f = B.frame_all(); ref = f" The artist's own picture of her: look(frame, \"reference\"), {' x '.join(map(str, Image.open(c.run / 'ref.png').size))} pixels." if (c.run / "ref.png").exists() else ""; sk = [s for s in (B.layers.get("arm_r") or Layer("")).shapes if s.closed and s.color is not None and s.id.startswith(("palm", "wrist", "thumb", "index", "nail", "g1"))]; hc = ", ".join(dict.fromkeys(f"{hexa(s.color)} ({'nail' if s.id.startswith('nail') else 'light on a nail' if s.id.startswith('g1') else 'skin' if s.kind == 'fill' else 'skin in shade'})" for s in sk))
     colours = [*t.get("colours", []), *(T[B.held].get("colours", []) if any(p.startswith(str(B.held)) for p in parts) else [])]
     ask = f"""The paper is {B.W} x {B.H} pixels; the pose lies in the frame {B._f(f)}. Her outlines are about {B.outline:.0f} pixels wide, a hand's {.8 * B.outline:.0f}, the lines inside a form {B.inner:.0f} and thinner.{ref}
@@ -411,14 +426,20 @@ def sabotage(B, part):
 
 
 # -- all of it ------------------------------------------------------------------------------------------------------------
-def scenes(cast): A, H, T = asked(cast); o = [p for p, t in A.items() if t.get("hand") in H]; return o + [f"{home(cast, h)}:{h}" for h in H if home(cast, h) and A[home(cast, h)].get("hand") != h]
+def scenes(cast):
+    A, H, T = asked(cast); from . import easel_trace; tr = easel_trace.poses(cast); lh = {t.get("hand_l") for t in A.values()}; o = [p for p, t in A.items() if t.get("hand") in H and p not in tr]; H = {h: t for h, t in H.items() if h not in lh and not any(A[p].get("hand") == h for p in tr if p in A)}; return o + [f"{home(cast, h)}:{h}" for h in H if home(cast, h) and A[home(cast, h)].get("hand") != h]
 
 
 def main(a):
     c = Cast(a.run); d = f"{a.dir}/arms"; D = c.run / d; D.mkdir(parents=True, exist_ok=True); t0 = time.time(); total = []; A, H, T = asked(c); by_ = a.only and a.only.split(","); clock = lambda: f"{(time.time() - t0) / 60:5.1f} min"
     if not A: sys.exit(f"kirie: runs/{c.name}/cast.toml has no [arms]: say there which poses, hands and things she has (docs/CAST.md)")
     if not c.sheets(): sys.exit("kirie: arms in other poses need the whole figure first (`kirie draw NAME --whole`, or `kirie whole NAME`)")
+    from . import easel_trace
     from .easel_run import claude
+    if (tr := easel_trace.poses(c)):                                                       # poses with a design picture are traced
+        S = scenes(c); mine = {q for s in tr for q in easel_trace.Traced(str(c.run), s, dir=d).names} | set(tr)
+        if by_ is None or a.export or mine & set(by_) or a.ask and a.ask[0] in mine: easel_trace.run(a, c, tr)
+        if not S or a.ask and a.ask[0] in mine or by_ is not None and set(by_) <= mine: return
     if (c.run / "draw/whole/arm_r.txt").exists() and not (c.run / "body/cels/arm_r.png").exists(): Tall(str(c.run)).export()
     S = scenes(c); jobs = []; done_ = set()                                                # (scene, its parts, wave): an arm and a thing need nobody; a hand needs its cuff and its thing
     for s in S:

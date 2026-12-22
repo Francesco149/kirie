@@ -26,6 +26,7 @@ _far = lambda m: cv2.distanceTransform((~m).astype(np.uint8), cv2.DIST_L2, 5)   
 
 
 class Board:
+    beside = 5                                                                             # how far beside a part a line of the drawing still counts as one of its own, in units
     def __init__(self, run, order=None, raw=False, dir="draw"):
         self.cast = Cast(run); self.M = np.asarray(Image.open(self.cast.master).convert("RGB")); self.H, self.W = self.M.shape[:2]; self.L = lab(self.M); self.bg = ground(self.M); self.raw = raw; self.dir = self.cast.run / dir; self.dir.mkdir(exist_ok=True)
         self.new = [k for k in self.cast.order if self.cast.parts.get(k, {}).get("new")]; self.order = order or self._order(); self.layers = {}; self.undo = {}; self.refs = {}; self.tops = {}; self.count = dict(draw=0, look=0, done=0)
@@ -129,10 +130,11 @@ class Board:
         if part:
             z = self.alpha(part, frame) > .5
             for p in self.above(part): z &= self.alpha(p, frame) < .5
-        near = nd.binary_dilation(z, iterations=5); bad = []
+        near = nd.binary_dilation(z, iterations=self.beside) if self.beside else z.copy(); bad = []
         if K is not None: z &= K; near &= K                                                # (a whole figure: below the picture's edge there is nothing to compare with)
         if z.sum() < 50: return dict(found=0.0, false=0.0, colour=0.0, area=0), []
         t = 3.0; r_, m_ = self.thin(R, w), self.thin(C, w); dr, dm = _far(r_), _far(m_); zi = nd.binary_erosion(z, iterations=2) if part else near; miss, extra = r_ & zi & (dm > t), m_ & near & (dr > t)
+        if not self.beside: extra &= ~((R.max(-1) < 70) & (C.max(-1) < 70))                 # an outline that runs into something black behind it is no line there, and not wrong
         LR, LC = lab(R), lab(C); d = np.full(z.shape, 1e9, np.float32); sR = cv2.blur(LR, (3, 3)); sC = cv2.blur(LC, (3, 3))
         for dy in (-3, 0, 3):
             for dx in (-3, 0, 3): q = np.roll(sR, (dy, dx), (0, 1)); d = np.minimum(d, np.sqrt(((q - sC) ** 2).sum(-1)))
@@ -378,7 +380,7 @@ def sabotage(B, part):
     def thick(L): [setattr(s, "width", [v * 2.2 for v in s.width]) or (s.on and setattr(L[s.on[0]], "rimw", None)) for s in L.shapes if s.id in lines]
     def stray(L): a, b = big.P.min(0), big.P.max(0); L.shapes.append(Shape("x", "ink", [a + (b - a) * .3, a + (b - a) * .7], [False, False], (235, 235, 235) if np.mean(big.color or B.ink) < 60 else B.ink, (), [B.line]))
     def rough(L): r = np.random.default_rng(3); q = L[big.id]; q.P = q.P + r.normal(0, 7 * u, q.P.shape)
-    S0, _, E0 = B.gate(part); say = lambda S: " ".join(f"{k} {v:g}" for k, v in S.items()); print(f"{part} as it is: {say(S0)}  {'passes' if B.passes(part, S0) else 'FAILS'}"); n = m = 0
+    S0, _, E0 = B.gate(part); say = lambda S: " ".join(f"{k} {v}" if isinstance(v, str) else f"{k} {v:g}" for k, v in S.items()); print(f"{part} as it is: {say(S0)}  {'passes' if B.passes(part, S0) else 'FAILS'}"); n = m = 0
     for f, able in ((moved, 1), (grown, big.closed), (gone, dark), (tinted, 1), (bare, edged), (thick, lines), (stray, 1), (rough, 1)):
         if not able: print(f"  {f.__name__:8} -"); continue
         B.layers[part] = copy.deepcopy(keep); f(B.layers[part]); S, _, E = B.gate(part); ok = not B.passes(part, S); n += ok; m += 1; print(f"  {f.__name__:8} {'caught' if ok else 'MISSED'}  {say(S)}")
@@ -414,10 +416,10 @@ def serve(make, log=None, tools=TOOLS):
 
 def main():
     ap = argparse.ArgumentParser(prog="kirie.easel", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("--raw", action="store_true", help="shapes stay where the model puts them"); ap.add_argument("--order"); ap.add_argument("--log"); ap.add_argument("--dir", default="draw"); ap.add_argument("--check", nargs="?", const="*"); ap.add_argument("--export", action="store_true"); ap.add_argument("--sabotage", metavar="PART"); ap.add_argument("--whole", action="store_true", help="the tall paper of the whole figure (easel_whole.py)"); ap.add_argument("--arms", metavar="SCENE", help="an arm in another pose with its hand (easel_arms.py)")
-    a = ap.parse_args(); whole = a.whole and __import__("kirie.easel_whole", fromlist=["Tall"]); mod = __import__("kirie.easel_arms", fromlist=["Raised"]) if a.arms else whole; make = lambda: mod.Raised(a.run, a.arms, a.dir) if a.arms else whole.Tall(a.run, a.raw, a.dir) if whole else Board(a.run, a.order.split(",")[::-1] if a.order else None, a.raw, a.dir)
-    if not (a.sabotage or a.export or a.check): return serve(make, a.log, mod.TOOLS if mod else TOOLS)
+    a = ap.parse_args(); whole = a.whole and __import__("kirie.easel_whole", fromlist=["Tall"]); mod = __import__("kirie.easel_arms", fromlist=["Raised"]) if a.arms else whole; make = lambda: mod.board(a.run, a.arms, a.dir) if a.arms else whole.Tall(a.run, a.raw, a.dir) if whole else Board(a.run, a.order.split(",")[::-1] if a.order else None, a.raw, a.dir)
+    if not (a.sabotage or a.export or a.check): return serve(make, a.log, mod.tools(a.run, a.arms) if a.arms else mod.TOOLS if mod else TOOLS)
     B = make()
-    if a.sabotage: sys.exit(0 if (mod.sabotage if mod else sabotage)(B, a.sabotage) else 1)
+    if a.sabotage: sys.exit(0 if (sys.modules[type(B).__module__].sabotage if mod else sabotage)(B, a.sabotage) else 1)
     if a.export: B.export(B.cast.cels)
     elif a.check:
         for p in [p for p in B.order[::-1] if p in B.layers] if a.check == "*" else [a.check]: print(B.done(p, "looked at by hand")[0])

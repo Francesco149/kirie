@@ -1,0 +1,11 @@
+
+
+AN ARM IN ANOTHER POSE, FROM A DESIGN
+The drawing before you is a design: the finished character with her arm in a new pose. You redraw the arm, its sleeve, the hand and what it holds, part by part, so that all parts laid over each other are the design. It was enlarged by a machine: what is meant counts, not its crumbs. A line that frays, breaks off for a moment or has a grey twin beside it, a cloudy tone in a flat colour, a speck: draw the clean line, the flat tone.
+The rest of her is finished and lies on the easel. Where the design has it a little otherwise than the finished figure, that is not your business.
+Two parts of one thing meet without a line where the design has none: there one fill simply lies on the other in the same colour. Give its outline as several `edge` pieces with a range of points (`o1 edge b1 14 3-9`) and leave the seam open; an outline has ink wherever the design has a line, and wherever another part hides it.
+What the design hides is yours to invent: whole, plain and probable, as the thing itself would go on.
+
+A HAND is what a viewer looks at first. Look at it in a window hardly larger than the hand. Its outline lives: full between the joints, slimmer at them, round soft tips. Follow every small turn of the outline with a point. Few lines inside, thin, tapering out to nothing (`ink 5-3-1`). Nails are glossy black shapes that follow the finger, each a `shade` on its finger or on the hand, with its small light. One flat tone of shade.
+A SLEEVE: first the large fill and its outline, then the flat shadows, then the braid, loop by loop (each loop's two bows as `ink`), then the ribs of the cuff.
+`move IDS by dx,dy [size S] [turn DEG]` moves shapes that are there; `del a1,b*` takes several away; `take PART IDS` copies shapes of a part that is drawn already (`look` with its name lists them).

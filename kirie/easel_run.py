@@ -26,7 +26,7 @@ def task(c, parts, size, mend=False, say=""):
 
 def main():
     ap = argparse.ArgumentParser(prog="kirie.easel_run", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("parts"); ap.add_argument("--by", default="claude:sonnet:medium"); ap.add_argument("--raw", action="store_true"); ap.add_argument("--dir"); ap.add_argument("--minutes", type=float, default=25); ap.add_argument("--seed", help="a folder with parts that are drawn already (what lies in front)"); ap.add_argument("--say", default="", help="with --mend: what is wrong, and where"); ap.add_argument("--whole", action="store_true", help="on the tall paper of the whole figure (easel_whole.py)"); ap.add_argument("--arms", metavar="SCENE", help="an arm in another pose, a hand, a thing (easel_arms.py)"); ap.add_argument("--mend", action="store_true", help="the parts are drawn already, by somebody else, and did not pass: put them right")
-    a = ap.parse_args(); kind, model, effort = a.by.split(":"); parts = a.parts.split(","); c = Cast(a.run); d = a.dir or f"draw_{model}-{effort}{'-raw' if a.raw else ''}"; D = c.run / d; D.mkdir(exist_ok=True)
+    a = ap.parse_args(); kind, model, effort = a.by.split(":"); parts = a.parts.split(","); c = Cast(a.run); c = Cast(str(c.run.resolve())); d = a.dir or f"draw_{model}-{effort}{'-raw' if a.raw else ''}"; D = c.run / d; D.mkdir(exist_ok=True)
     from PIL import Image
     if a.seed: [shutil.copy(f, D / f.name) for f in (c.run / a.seed).glob("*.txt") if a.mend or f.stem not in parts]
     size = Image.open(c.master).size; brief = (ROOT / "prompts/easel.txt").read_text(); ask = None if a.whole or a.arms else task(c, parts, size, a.mend, a.say)
@@ -57,7 +57,7 @@ def main():
         for x in u: use["fresh"] += x["input_tokens"] - x.get("cached_input_tokens", 0); use["cached"] += x.get("cached_input_tokens", 0); use["out"] += x["output_tokens"]
         p = PRICE.get(model); cost = round((use["fresh"] * p[0] + use["cached"] * p[1] + use["out"] * p[2]) / 1e6, 3) if p else None
     log = [json.loads(l) for l in (D / "log.jsonl").read_text().splitlines()] if (D / "log.jsonl").exists() else []; from .easel import Board
-    B = tall.Tall(str(c.run), a.raw, d) if a.whole else easel_arms.Raised(str(c.run), a.arms, d) if a.arms else Board(str(c.run), None, a.raw, d); S = {}
+    B = tall.Tall(str(c.run), a.raw, d) if a.whole else easel_arms.board(str(c.run), a.arms, d) if a.arms else Board(str(c.run), None, a.raw, d); S = {}
     if a.whole: parts = [p for p in parts if p in B.order]
     for p in parts:
         if p in B.layers and B.layers[p].shapes and p not in B.new: s, bad, e = B.gate(p); S[p] = dict({k: v if isinstance(v, str) else float(v) for k, v in s.items()}, shapes=len(B.layers[p].shapes), points=int(sum(len(x.P) for x in B.layers[p].shapes)), edges=len(e)); B.picture(B.frame_of(p), p).save(D / f"{p}.png"); (D / f"{p}.svg").write_text(B.layers[p].svg((B.W, B.H)))
