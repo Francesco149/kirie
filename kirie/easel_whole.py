@@ -26,7 +26,7 @@ from .easel import Board, _far
 from .ground import ground
 from .mannequin import Mannequin, runs
 
-LIM = dict(join=88.0, seam=4.0, sole=.022, level=.012, crotch=.07, tips=.28, pair=.12, wide=(.78, 1.40), foot=(.70, 1.75), under=.12, line=(.70, 1.45), inner=(.45, 1.35), swell=1.75, plain=1.7, dense=1.7, colour=15.0, foreign=1.0, hand=(.80, 1.25), slim=2.0, knee=(.45, .74), calf=1.03, ankle=.74, swell_in=.0020, light=14.0, broad=.24, marks=3, taper=.92, knuckles=2)
+LIM = dict(join=88.0, seam=4.0, sole=.022, level=.012, crotch=.07, tips=.17, pair=.12, wide=(.78, 1.40), foot=(.70, 1.75), under=.12, line=(.70, 1.45), inner=(.45, 1.35), swell=1.75, plain=1.7, dense=1.7, strokes=1.25, colour=15.0, foreign=1.0, hand=(.80, 1.25), slim=2.0, knee=(.45, .74), calf=1.03, ankle=.74, swell_in=.0020, light=14.0, broad=.24, marks=3, taper=.92, knuckles=2)
 DIGITS = ("thumb", "index", "middle", "ring", "pinky")
 
 
@@ -242,7 +242,7 @@ class Tall(Board):
             c = np.any([self.small(p) for p in up if p not in ("arm_r", "arm_l")] or [np.zeros_like(a)], 0); z = np.arange(a.shape[1]); mid = np.abs(z - cx) < .5 * m.hip / k; ok = mid & a.any(0) & c.any(0)
             if ok.any():
                 first = np.where(a.any(0), a.argmax(0), 0); last = np.where(c.any(0), c.shape[0] - 1 - c[::-1].argmax(0), 0); d = float(np.median(((last - first) * k)[ok])) / m.R; self.said["under"] = round(d, 2)
-                side = np.where(c.any(1)[:, None], a & ~nd.binary_dilation(c, iterations=2), False); rows = np.flatnonzero(c[:, mid].any(1)); xs = np.flatnonzero(c.any(0)); edge = max(min(last[xs[0]:xs[0] + 8].max(), last[xs[-1] - 7:xs[-1] + 1].max()) - 6, rows[0]); side[int(edge):] = False; side = nd.binary_opening(side, iterations=1); self.said["corner"] = int(side.sum())
+                side = np.where(c.any(1)[:, None], a & ~nd.binary_dilation(c, iterations=2), False); rows = np.flatnonzero(c[:, mid].any(1)); xs = np.flatnonzero(c[max(np.flatnonzero(c.any(1))[-1] - int(.5 * m.R / k), 0):].any(0)); edge = max(min(last[xs[0]:xs[0] + 8].max(), last[xs[-1] - 7:xs[-1] + 1].max()) - 6, rows[0]); side[int(edge):] = False; side = nd.binary_opening(side, iterations=1); self.said["corner"] = int(side.sum())
                 if side.sum() > 12: y_, x_ = np.argwhere(side).mean(0) * k; say(x_, y_, 700., "a corner of it stands out beside the hem of what covers it, above that hem's lower edge. Only the arm hides it, and it comes out when the arm lifts: up there it is narrower than the hem")
                 if d < LIM["under"]: say(m.cx + ox, float(np.median(first[ok])) * k, 1200., "it begins too low: its top goes on under what covers it, by a good hand's width more, closed with a line, or a gap opens at the waist when she leans")
         return out
@@ -284,6 +284,10 @@ class Tall(Board):
         if len(W) > 60:
             v = float(np.median(W)) / self.inner; self.said["inner"] = round(v, 2)
             if not LIM["inner"][0] <= v <= LIM["inner"][1] * (1 if part in ("body", "arm_r", "arm_l") else 1.5): out.append((95, f, f"ink: below the edge the lines inside your forms are {v:.1f} times as heavy as the drawing's. Its folds, ribs and braids are drawn {self.inner:.0f} pixels wide, {self.inner / f[2] * 1000:.1f} units in this frame, only the outline round the whole is {self.outline:.0f}"))
+        if self.drawn:
+            if not hasattr(self, "most"): self.most = max(self._strokes(q, 0)[0] for q in (self.upper, *[q for p, q in self.layers.items() if p not in self.mine_ and not self.tile(p)]))
+            v, (x, y) = self._strokes(L, self.H0); self.said["strokes"] = round(v / self.most, 2)
+            if v > LIM["strokes"] * self.most: out.append((90, self._at(x, y, 700.), f"ink: a scribble: {v / self.most:.1f} times as much line in one place here as anywhere in the drawing. Fewer and clearer shapes"))
         k = 5; w, h = self.W // k, self.H // k
         if not hasattr(self, "still"):                                                     # the master's own: how large its largest plain place is, how dense its densest lines
             g = cv2.resize(self.M[:self.H0, self.ox:self.ox + self.W0], (self.W0 // k, self.H0 // k), interpolation=cv2.INTER_AREA); her = np.abs(g.astype(int) - self.bg).max(-1) > 10; E = self._forms(g); self.still = float(np.percentile(_far(E | ~her)[nd.binary_erosion(her, iterations=3)], 99.95)) * k; d = cv2.blur(E.astype(np.float32), (101, 101)) / np.maximum(cv2.blur(her.astype(np.float32), (101, 101)), .3); self.busy = float(np.percentile(d[her], 99))
@@ -296,6 +300,12 @@ class Tall(Board):
         b = cv2.blur((E & z).astype(np.float32), (101, 101)) / np.maximum(cv2.blur(z.astype(np.float32), (101, 101)), .3); b = np.where(z, b, 0); j = np.unravel_index(int(b.argmax()), b.shape); v = float(np.percentile(b[z], 99)) / self.busy; self.said["dense"] = round(v, 2)
         if v > LIM["dense"]: out.append((90, self._at(j[1] * k, j[0] * k, 700.), "ink: too many lines in one place here, a scribble: fewer and clearer shapes"))
         return out
+
+    def _strokes(self, L, y0):
+        """how much line there is in the busiest square of 500 pixels, in pixels, and where"""
+        P = [np.zeros((0, 2))] + [s.curve(8.0)[0] for s in L.shapes if s.kind == "ink" and len(s.P) > 1]; P = np.vstack(P); P = P[P[:, 1] > y0]
+        if len(P) < 9: return 0.0, (0.0, 0.0)
+        h, _, _ = np.histogram2d(P[:, 1], P[:, 0], bins=(np.arange(0, self.H + 126, 125), np.arange(-250, self.W + 376, 125))); q = nd.uniform_filter(h, 4, mode="constant") * 16 * 8; i, j = np.unravel_index(int(q.argmax()), q.shape); return float(q.max()), (j * 125.0 - 250, i * 125.0)
 
     def _forms(self, a): return self.thin(a, max(1.5, self.line / 5)) | self.steps(a, 9.0)
 
@@ -473,18 +483,24 @@ def sabotage(B, part):
     def fat(L): [setattr(s, "P", np.c_[np.where((s.P[:, 1] > m.crotch) & (s.P[:, 0] > mid), mid + (s.P[:, 0] - mid) * 1.35, s.P[:, 0]), s.P[:, 1]]) for s in L.shapes if len(s.P)]
     def heavy(L): [setattr(s, "width", [v * 1.9 for v in s.width]) or (s.on and L[s.on[0]] is not None and setattr(L[s.on[0]], "rimw", None)) for s in L.shapes if s.kind in ("edge", "ink")]
     def flat(L): L.shapes = [s for s in L.shapes if s.kind in ("fill", "edge") and (s.kind == "edge" or np.ptp(s.P, 0).max() > .16 * m.inseam)]; [setattr(s, "color", L.shapes[0].color) for s in L.shapes if s.kind == "fill"]; L.shapes = [s for s in L.shapes if s.kind == "fill"]
-    def scribble(L): r = np.random.default_rng(1); q = max((s for s in L.shapes if s.kind == "fill"), key=lambda s: s.P[:, 1].max() if s.P[:, 1].min() < m.floor - 300 else 0); a, b = np.maximum(q.P.min(0), [0, H + 60]), q.P.max(0); b = np.minimum(b, a + 700); L.shapes += [Shape(f"x{i}", "ink", r.uniform(a, b, (4, 2)), [False] * 4, B.ink, (), [B.line * .6]) for i in range(60)]
+    def scribble(L): r = np.random.default_rng(1); q = max((s for s in L.shapes if s.kind == "fill"), key=lambda s: np.prod(np.clip(s.P.max(0) - np.maximum(s.P.min(0), [0, H]), 0, None))); a, b = np.maximum(q.P.min(0), [0, H + 60]), q.P.max(0); a, b = np.maximum(a, (a + b) / 2 - 300), np.minimum(b, (a + b) / 2 + 300); L.shapes += [Shape(f"x{i}", "ink", r.uniform(a, b, (4, 2)), [False] * 4, B.ink, (), [B.line * .6]) for i in range(90)]
     def gaudy(L): max((s for s in L.shapes if s.kind == "fill"), key=lambda s: np.prod(np.ptp(np.maximum(s.P, [0, H]), 0))).color = (30, 200, 60)
     def low_(L): [setattr(s, "P", np.c_[s.P[:, 0], np.maximum(s.P[:, 1], bottom + 4)]) for s in L.shapes if len(s.P)]
     def corner(L): b = max((s.P for p in up for s in B.layers[p].shapes if s.kind == "fill"), key=lambda P: P[:, 1].max()); x, y = b[:, 0].max(), b[:, 1].max(); L.shapes.append(Shape("x", "fill", [[x - 60, y - 330], [x + 130, y - 330], [x + 130, y - 20], [x - 60, y - 20]], [True] * 4, B.ink))
+    def pipe(L): B_ = np.interp; [setattr(s, "P", np.c_[np.where(s.P[:, 1] > m.crotch + .2 * m.inseam, mid + np.sign(s.P[:, 0] - mid) * (.05 * m.tall * m.girth ** .55 + (np.abs(s.P[:, 0] - mid) - .05 * m.tall * m.girth ** .55) * B_(s.P[:, 1], [m.crotch + .2 * m.inseam, m.knee, m.crotch + .8 * m.inseam], [1, 1.45, 1.9])), s.P[:, 0]), s.P[:, 1]]) for s in L.shapes if len(s.P)]
+    def vinyl(L):
+        big = [s for s in L.shapes if s.kind == "fill" and np.ptp(s.P[:, 1]) > .25 * m.inseam and np.mean(s.color) < 90]
+        for i, s in enumerate(big): x, y = s.P.mean(0); L.shapes.append(Shape(f"x{i}", "shade", [[x - 20, y - 500], [x + 20, y - 500], [x + 30, y + 500], [x, y + 520]], [True] * 4, (170, 150, 175), (s.id,)))
+    def knuckly(L): x, y = m.wrists[part == "arm_l"] + B.ox, m.wrist + .4 * m.hand; L.shapes += [Shape(f"x{i}", "ink", [[x - 60 + 30 * i, y], [x - 50 + 30 * i, y - 8], [x - 40 + 30 * i, y]], [False] * 3, B.ink, (), [2, 5, 2]) for i in range(5)]
+    def bare_wrist(L): i = max(k for k, s in enumerate(L.shapes) if s.kind == "fill" and s.id.startswith("palm")); p = L.shapes[i]; p.P = np.where(p.P[:, 1:] < m.wrist + .3 * m.hand, p.P - [0, 0], p.P); L.shapes = [s for s in L.shapes if s is not p] + [p]
     def fused(L): L.shapes = [s for s in L.shapes if not s.id.startswith("ring") and not (s.on and s.on[0].startswith("ring"))]
     def mitten(L): a, b = (next(s for s in L.shapes if s.id.startswith(n) and s.kind == "fill") for n in ("middle", "index")); a.P, a.corner = b.P + 6, b.corner.copy()
     def paw(L): S = [s for s in L.shapes if len(s.P) and s.P[:, 1].min() > m.wrist - .1 * m.hand]; [setattr(s, "P", (s.P - [m.wrists[part == "arm_l"] + B.ox, m.wrist]) * 1.4 + [m.wrists[part == "arm_l"] + B.ox, m.wrist]) for s in S]
     up = [p for p in B.above(part) if p in B.mine_ and not p.startswith("arm")]; bottom = max([s.P[:, 1].max() for p in up for s in B.layers[p].shapes if len(s.P)], default=0); shows = any(s.P[:, 1].min() < H - 60 < H + 60 < s.P[:, 1].max() for s in keep.shapes if len(s.P)) and part in ("body", "arm_r", "arm_l"); fine = [s for s in keep.shapes if s.kind in ("shade", "ink") and low(s)]
-    S0, _, _ = B.gate(part); print(f"{part} as it is: {'passes' if B.passes(part, S0) else 'FAILS'}  " + " ".join(f"{k} {v:g}" for k, v in S0.items())); base = {w.split(":")[0] for _, _, w in B.extra(part)}
-    for f, gate, able in ((slipped, "join", shows), (stops, "join", shows), (short, "proportion", legs or arm), (one, "proportion", legs), (fat, "proportion", legs), (heavy, "ink", True), (flat, "ink", legs and fine), (scribble, "ink", part != "body"), (gaudy, "palette", True), (low_, "proportion", bool(up) and not arm), (corner, "proportion", bool(up) and not arm and not legs), (fused, "hand", arm), (mitten, "hand", arm), (paw, "hand", arm)):
+    S0, _, _ = B.gate(part); print(f"{part} as it is: {'passes' if B.passes(part, S0) else 'FAILS'}  " + " ".join(f"{k} {v:g}" for k, v in S0.items())); base = [re.sub(r"[\d.]+", "", w) for _, _, w in B.extra(part)]
+    for f, gate, able in ((slipped, "join", shows), (stops, "join", shows), (short, "proportion", legs or arm), (one, "proportion", legs), (fat, "proportion", legs), (heavy, "ink", True), (flat, "ink", legs and fine), (scribble, "ink", part != "body"), (gaudy, "palette", True), (low_, "proportion", bool(up) and not arm), (corner, "proportion", bool(up) and not arm and not legs), (pipe, "proportion", legs), (vinyl, "ink", legs), (knuckly, "hand", arm), (bare_wrist, "hand", arm), (fused, "hand", arm), (mitten, "hand", arm), (paw, "hand", arm)):
         if not able: print(f"  {f.__name__.strip('_'):9} -"); continue
-        B.layers[part] = copy.deepcopy(keep); f(B.layers[part]); X = B.extra(part); got = [w for _, _, w in X if w.startswith(gate)]; ok = bool(got) and gate not in base; n += ok; c += 1; print(f"  {f.__name__.strip('_'):9} {'caught' if ok else 'MISSED'} by {gate:11} {got[0][:110] if got else ''}")
+        B.layers[part] = copy.deepcopy(keep); f(B.layers[part]); X = B.extra(part); got = [w for _, _, w in X if w.startswith(gate) and re.sub(r"[\d.]+", "", w) not in base]; ok = bool(got); n += ok; c += 1; print(f"  {f.__name__.strip('_'):9} {'caught' if ok else 'MISSED'} by {gate:11} {got[0][:110] if got else ''}")
     B.layers[part] = keep; print(f"{n} of {c} caught"); return n == c
 
 
