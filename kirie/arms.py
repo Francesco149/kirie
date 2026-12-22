@@ -88,10 +88,10 @@ def load(cast):
     for n, t in T.get("things", {}).items():
         m = t.get("is") or n; f = lambda k, need=(): _pic(d / "things" / f"{m}_{k}.png", need) if (d / "things" / f"{m}_{k}.png").exists() else None
         if m not in T["things"] or T["things"][m].get("is"): raise Bad(f"[things.{n}] is = {m!r}: that is no thing with a picture of its own")
-        p = _pic(d / "things" / f"{m}.png", ("grip", "axis")); things[n] = Thing(n, p, np.array(p.j["grip"], float), _unit(p.j["axis"]), float(t.get("upright", 0)), _pic(d / "things" / f"{m}_swing.png", ("root",)) if t.get("swing") else None, t.get("swing") or {}, t.get("is") or t.get("same"), t.get("comes"), f("straw", ("foot", "tip")), f("front"), picture=m)
+        p = _pic(d / "things" / f"{m}.png", ("grip", "axis")); things[n] = Thing(n, p, np.array(p.j["grip"], float), _unit(p.j["axis"]), float(t.get("upright", 0)), _pic(d / "things" / f"{m}_swing.png", ("root",)) if t.get("swing") else None, t.get("swing") or {}, t.get("is") or t.get("same"), t.get("comes") or T["things"][m].get("comes"), f("straw", ("foot", "tip")), f("front"), picture=m)
         if things[n].straw: things[n].lean = float(t["lean"]) if "lean" in t else _leans(things[n], d / "things" / f"{n}.json") if m != n else 0.0
     for n, t in things.items():
-        if t.comes not in (None, "pop", "fade"): raise Bad(f"[things.{n}] comes = {t.comes!r}: \"pop\" or \"fade\"")
+        if t.comes not in (None, "pop", "fade", "grow"): raise Bad(f"[things.{n}] comes = {t.comes!r}: \"grow\", \"pop\" or \"fade\"")
     for n, t in T.get("hands", {}).items():
         q = d / "hands" / n; holds = t.get("holds"); p = _pic(q / "palm.png", ("W", "dir", "width", *(("grip", "axis") if holds else ())))
         if holds and holds not in things: raise Bad(f"[hands.{n}] holds {holds!r}, and there is no [things.{holds}]")

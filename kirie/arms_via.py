@@ -11,7 +11,8 @@ from scipy import ndimage as nd
 from scipy.interpolate import PchipInterpolator, RBFInterpolator
 from . import arms, arms_free, arms_steps as steps
 from .arms import WAKE, _unit, ang, pull, rot, wrap
-from .arms_free import SIZE, Free, bent, cover, onto, rim, share
+from .arms_comes import Comes
+from .arms_free import SIZE, bent, cover, onto, rim, share
 from .pose import ss
 
 FIRST, SECOND, BOTH = .34, .64, .27                                                     # where on the switch the drawing between comes, where it goes; where it comes for a thing in both hands
@@ -30,7 +31,7 @@ def unpull(V, A, B, k, lo=.12, wide=.66):
     L = np.hypot(*(B - A)); u = (B - A) / L; x = np.linspace(-1, 3, 401); t = (V - A) @ u / L; return V + np.outer(L * (np.interp(t, x + (k - 1) * np.clip((x - lo) / wide, 0, 1), x) - t), u)
 
 
-class Via(Free):
+class Via(Comes):
     level = 60.0                                                                        # (a drawing is not bent further than BEND, so a cup can be kept upright nearly all the way)
     drop, most = SINK, .38
     def one(self, p): return bool(p.via and not p.both and p.sleeve != "own")               # the sleeve of the drawing between stays on, all the way into this pose
