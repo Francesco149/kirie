@@ -185,7 +185,10 @@ def spiky(c):
     arms._tuck = lambda h: h
     for p in arms.load(c)[0]:
         h = p.hand; f = c.run / f"arms/hands/{h}/palm.png"; a = rgba(f).copy(); j = json.loads(f.with_suffix(".json").read_text()); d, n = np.array(j["dir"]), np.array([-j["dir"][1], j["dir"][0]]); m = 260; b = np.zeros((a.shape[0] + 2 * m, a.shape[1] + 2 * m, 4), np.uint8); b[m:-m, m:-m] = a; w = j.get("wrist", 300) * .72; W = (np.array(j["W"]) - j["at"]) / j["px"] + m; q = np.array([W + s * n * w + t * d for s, t in ((-1, 20), (1, 20), (1, -190), (-1, -190))]); e = b.copy(); cv2.fillConvexPoly(e, np.round(q).astype(np.int32), (253, 201, 188, 255)); e[b[..., 3] > 128] = b[b[..., 3] > 128]; Image.fromarray(e, "RGBA").save(f); _json(c, f"hands/{h}/palm.json", at=lambda j: [v - m * j["px"] for v in j["at"]])
-def misplaced(c): p = _first(c); _json(c, f"{p.via_name if p.via and not p.both and p.sleeve != 'own' else p.name}/fore.json", at=lambda j: [j["at"][0] + 60, j["at"][1]])      # the forearm does not lie where the picture has it
+def misplaced(c):
+    """the forearm does not lie where the picture has it (nor that of its files that is painted: without its braid)"""
+    p = _first(c); d = p.via_name if p.via and not p.both and p.sleeve != "own" else p.name
+    for f in ("fore", "fore_plain"): (c.run / f"arms/{d}/{f}.json").exists() and _json(c, f"{d}/{f}.json", at=lambda j: [j["at"][0] + 60, j["at"][1]])
 def stalk(c):
     """a small hand on a thin wrist in the same sleeve"""
     h = next(p.hand for p in arms.load(c)[0] if json.loads((c.run / f"arms/hands/{p.hand}/palm.json").read_text()).get("view") in ("palm", "back"))      # (of a hand round a cup nobody can say how long it is)
