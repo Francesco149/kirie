@@ -415,7 +415,7 @@ def build(cast, f, out, atlas=4096):
         section("HairTucked", T[below])
         return lambda: section("HairFront", T[~below])
 
-    made, hats = {}, {}; poses = arms.Rig(cast, B, m, P, S, phys)
+    made, hats = {}, {}; poses = arms.rig(cast, B, m, P, S, phys)
     if poses.poses and not {f"arm_{p.side}" for p in poses.poses} <= set(far): raise ValueError("[arms] needs the whole figure (kirie whole): an upper body has no arm that could go")
     for k in cast.order:
         if cast.parts[k].get("shape") == "hat": _solid(cast, H, k, None, None, tex, (W_, H_), hats); H.cover = hats[k].cover()
