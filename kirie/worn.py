@@ -46,7 +46,7 @@ class Solid:
         """where the place it is pinned to goes: with the hair there, or (a hat, that sits all round) with the axis of the skull"""
         H = self.H
         if self.ride != "axis": return H.turn(np.array([A]), self.ride, ax, ay)[0]
-        a, b = np.sin(pose.YAW * ax / 30), np.sin(pose.PITCH * ay / 30); return np.array([A[0] + pose.AXIS * H.R * a, A[1] + b * H.R * (.13 * float(ss(H.eye, H.crown - .1 * H.H, A[1])) - pose.NOD)])
+        a, b = np.sin(pose.YAW * ax / 30), np.sin(pose.PITCH * ay / 30); return np.array([A[0] + pose.AXIS * H.R * a, A[1] + H.R * (.13 * b * float(ss(H.eye, H.crown - .1 * H.H, A[1])) - pose.nod(b))])
 
     def turn(self, P, ax, ay):
         P = np.asarray(P, float); ya, pi = pose.YAW * ax / 30, pose.PITCH * ay / 30; a, b = np.sin(ya), np.sin(pi); z = self.z(P[:, 0], P[:, 1]); out = []

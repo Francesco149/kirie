@@ -242,6 +242,7 @@ def _travel(cast, S, PS, f, R, parts):
     """what is behind the head's axis travels less than the face, whichever way she turns, or it seems to slide the wrong way; and what hangs below the shoulders lies on the back and hardly follows the head at all"""
     h = f["head"]; at = {tuple(sorted((a, b) for a, b in p.items() if b)): k for k, p in enumerate(PS)}; pose = lambda **k: at[tuple(sorted((A + a, b) for a, b in k.items()))]; r = h["R"]; kx, ky, kz = pose(X=30), pose(Y=-30), pose(Z=30)
     def go(id, k, axis, lo, hi): p = S.points(0, id); s = (p[:, 1] > lo) & (p[:, 1] < hi); return abs(float(np.median((S.points(k, id) - p)[s, axis]))) / r if s.sum() > 8 else None
+    rise = -float((track(S, pose(Y=30), "Head", [h["cx"], h["chin"] - .06 * r])[0] - [h["cx"], h["chin"] - .06 * r])[1]) / r; R.add("neck", "head", round(rise, 3), LIM["neck"], rise <= LIM["neck"], note="" if rise <= LIM["neck"] else "looking up lifts the chin so far that the neck grows long, in half face widths")
     face = (go("Head", kx, 0, h["crown"], h["chin"]), go("Head", ky, 1, h["crown"], h["chin"]))
     for id, q in parts.items():
         p = cast.parts.get(q, {})

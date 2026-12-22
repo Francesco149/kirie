@@ -52,7 +52,7 @@ All places are fractions of the master (0..1, from the top left). `kirie grid NA
 
 `[peel]` (`who = "the girl"`, `her = "her"`, and steps of its own) is read only when local models paint: docs/LOCAL.md.
 
-Top level: `order` (optional array of part names from back to front, as on a body sheet; fixes an ambiguous overlap, e.g. a braid that must always stay behind the face), `hair_shadow` (0 to 1, the fringe's shadow on the skin; .5), `chin_shadow` (0 to 1, the head's shadow on a clean neck; 1 for a whole figure), `texture_scale` (.75), `atlas` (4096), `face_box`.
+Top level: `order` (optional array of part names from back to front, as on a body sheet; fixes an ambiguous overlap, e.g. a braid that must always stay behind the face), `hair_shadow` (0 to 1, the fringe's shadow on the skin; .5), `chin_shadow` (0 to 1, the head's shadow on the neck; 1, or 0 where the painter shaded the neck of an upper body), `texture_scale` (.75), `atlas` (4096), `face_box`.
 
 ## The face she rests with
 

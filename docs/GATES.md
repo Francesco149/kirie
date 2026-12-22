@@ -32,6 +32,7 @@ Limits are in `kirie/gates.json`. Lengths are permille of the canvas width, area
 | `fold`, `stretch` | per triangle that is really visible: turned over; largest and smallest stretch (99th and 1st percentile) | tearing, rubber |
 | `seam` | meshes over one drawing: the points they share at rest, followed through all poses | a hood torn off at the neck |
 | `ghost` | with long hair: how much of the inner hair shows outside the outline of everything else | a second, darker silhouette behind the curls |
+| `neck` | how far the chin rises when she looks up, in half face widths | a neck that grows long |
 | `travel` | how far the inner hair, the long hair and tails travel when she turns and nods, as a share of the face's way; what hangs below the shoulders, in half face widths | back hair that slides with the face, or past it |
 | `bend` | strands that fall over the forehead, when she turns: how much the direction of one changes within a fifteenth of the head's height, in degrees | one hard bend in the whole fringe at the same height: a corner in the depth of the hair |
 | `seat` | what is worn on the head, along its rim: how far it stays behind the hair under it, and how far it runs ahead, when she turns and nods, in half face widths | a hat or a mask that slides over the head like a sticker |

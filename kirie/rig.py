@@ -455,7 +455,7 @@ def build(cast, f, out, atlas=4096):
             inset = o.get("collar_shadow")
             if far and inset:
                 _collar_shade(H, m, torso, far["body"][1], top, B, inset)
-            if (w_ := float(o.get("chin_shadow", 1.0 if far else 0.0))) > 0: _neck_shadow(H, m, w_, cool=bool(inset))      # (an upper body's neck has the painted one)
+            if (w_ := float(o.get("chin_shadow", 1.0 if far or not _shaded(cast, H) else 0.0))) > 0: _neck_shadow(H, m, w_, cool=bool(inset))      # (an upper body's neck may have a painted one)
             whole_, ears = a, {}
             if H.ears: a, ears = _ears(H, a, box)
             for s, (e, _) in ears.items(): add(f"Ear{'R' if s < 0 else 'L'}", e, box, "Skull", .05 * R, dict(ParamAngleX=EARX, ParamAngleY=Y5), lambda p, V, s=s: (H.turn(V, "face", p["ParamAngleX"], p["ParamAngleY"]), float(p["ParamAngleX"] * s < 17)), behind=H.face)
@@ -691,6 +691,12 @@ def _collar_shade(H, m, torso, box, parent, B, tint):
     m.mesh("CollarShade", parent, "CollarShade", V, uv, T, axes,
            lambda p: B.neck_follow(V, H, p["ParamAngleX"], p["ParamAngleY"], p["ParamAngleZ"]),
            clip=["Neck"], blend="multiplicative")
+
+
+def _shaded(cast, H):
+    """did the painter shade the neck where the chin covers it? A neck in one flat tone looks long as soon as the chin goes up: the shade there is the underside of the jaw"""
+    M = rgba(cast.cels / "body.png"); F = rgba(cast.cels / "head.png"); y0, y1, x0, x1 = (int(v) for v in (H.chin - .22 * H.R, H.chin - .03 * H.R, H.cx - .25 * H.R, H.cx + .25 * H.R)); a, b = M[y0:y1, x0:x1].reshape(-1, 4), F[int(H.nose[1]):int(H.chin - .1 * H.R), x0:x1].reshape(-1, 4); a, b = a[a[:, 3] > 200], b[b[:, 3] > 200]; lum = lambda q: float(np.median(q[:, :3] @ [.3, .59, .11]))
+    return len(a) > 200 and len(b) > 200 and lum(a) < .93 * lum(b)
 
 
 def _neck_shadow(H, m, strength, cool=False):

@@ -76,6 +76,7 @@ def parted(): _meshes("Neck", lambda q, o, p, V: (q + [.4 * p.get("ParamAngleX",
 def wide_inside(): _meshes("HairBack", lambda q, o, p, V: (V.mean(0) + 1.3 * (q - V.mean(0)), o))                             # the inner hair as wide as the long hair on it
 def shifted(): _meshes("HairFront", lambda q, o, p, V: (q + [.06 * np.ptp(V[:, 0]) / 2, 0], o))                               # the hair is not where the artist drew it
 def stops_short(): finish._spread = lambda cast, a, H: a                                  # the inner hair ends behind the ear, where the tails begin
+def giraffe(): pose.NOD[:] = .6, .6                                                       # the head goes up as far as it goes down, on a neck that grows
 def heavy(): t = rig.grid; rig.grid = lambda a, step, *b, **k: t(a, .5 * step, *b, **k)
 def stiff(): rig.HAIR[:] = [("ParamBreath", 1, "X")]
 def torn():
@@ -92,7 +93,7 @@ def sliced(c):
 
 
 CELS = [(moved, ("place", "restack")), (grown, ("place", "restack")), (veiled, ("veil",)), (boxed, ("backdrop",)), (cut, ("cut",)), (hole, ("hole",)), (doubled, ("double",)), (spilled, ("spill",)), (one_eyed, ("pair",)), (ringed, ("ring",)), (framed, ("frame",)), (lost, ("restack",)), (long_nape, ("nape",)), (collar, ("chest",)), (sliced, ("finish",))]
-RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (loose_back, ("travel",)), (corner, ("bend",)), (sticker, ("seat",)), (sliding, ("stand",)), (rubber, ("stand",)), (short_neck, ("bare", "gap")), (floating_lid, ("lid",)), (stiff, ("physics",)), (torn, ("stretch", "fold")), (open_shut, ("shut",)), (two_lashes, ("ghost lash",)), (iris_stays, ("leak",)), (crossed, ("gaze",)), (parted, ("seam",)), (wide_inside, ("ghost",)), (shifted, ("rest",)), (heavy, ("size",)), (stops_short, ("window",))]
+RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (loose_back, ("travel",)), (corner, ("bend",)), (sticker, ("seat",)), (sliding, ("stand",)), (rubber, ("stand",)), (short_neck, ("bare", "gap")), (giraffe, ("neck",)), (floating_lid, ("lid",)), (stiff, ("physics",)), (torn, ("stretch", "fold")), (open_shut, ("shut",)), (two_lashes, ("ghost lash",)), (iris_stays, ("leak",)), (crossed, ("gaze",)), (parted, ("seam",)), (wide_inside, ("ghost",)), (shifted, ("rest",)), (heavy, ("size",)), (stops_short, ("window",))]
 # what a fault needs to be one: a whole figure, something worn on the head, long hair, tails, an inside of the hair drawn in code
 NEED = {stops_short: lambda c: "hair_back" in c.parts and "hair_long" not in c.parts and any(p.get("rides") == "hair_back" for p in c.parts.values()), sliding: lambda c: bool(c.sheets()), rubber: lambda c: bool(c.sheets()), sticker: lambda c: any(_worn(p, k) for k, p in c.parts.items()), wide_inside: lambda c: {"hair_long", "hair_back"} <= c.parts.keys(), long_nape: lambda c: c.parts.get("hair_back", {}).get("code") and "hair_long" not in c.parts, shifted: lambda c: "hair_front" in c.parts}
 

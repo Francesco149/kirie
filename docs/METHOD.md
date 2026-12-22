@@ -99,7 +99,9 @@ Where a point goes when she turns, tilts, breathes, blinks or speaks is one func
 model is that function sampled at the model's keys. A turn is the turn of a solid: every point has a depth, is rotated, and is
 looked at from the front again; the outline of the jaw has its own depth so that the far cheek comes round and the chin leads.
 
-**A nod is the nod of a solid too.** Turning the points about the middle of the head left the crown exactly where it was: the eyes went down, the forehead grew, and the fringe slid over the eyes. A head nods on its neck, so all of it goes down and up a little, and the crown goes a third of the nose's way (`pose.NOD`). Hats, the hair behind the head and the top of the neck take the same step.
+**A nod is the nod of a solid too.** Turning the points about the middle of the head left the crown exactly where it was: the eyes went down, the forehead grew, and the fringe slid over the eyes. A head nods on its neck, so all of it goes along by one step (`pose.NOD`). The joint lies behind and below the middle of the head: looking down the head comes forward and sinks, looking up it tips back and hardly rises. One step for both ways lifted the chin so far that the neck grew long. Hats, the hair behind the head and the top of the neck take the same step.
+
+**Under a lifted chin there is shade.** It is the underside of the jaw; a neck in one flat tone looks long. Where the painted neck has no shade of its own the rig lays one (`rig._shaded`, `chin_shadow`).
 
 **What is behind the axis travels less than the face.** Long back hair once had the depth of the front hair it grows out of, and slid with the nose: every viewer saw it at once, no gate and no reviewer named it. Now the hair on
 her back turns with the back of the skull, and below the shoulders it lies on the body and hardly follows the head. The gate `travel` watches that.
