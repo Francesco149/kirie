@@ -129,6 +129,17 @@ def moving(m3, info, r, R, S0):
             if "thing" in o: _grip(m3, n, q, h, o, r, R, T + half[1:])
 
 
+def under(S, own, sheets, r, width=900):
+    """what the hanging arm covers must be finished, for now it can go away. A cel that ends where the arm began has an edge that runs along the arm's outline just inside it: -> (the longest such run in half face widths, whose). By its shape, not by its ink: on a black skirt no ink can be seen"""
+    z = S.points(0, own); m = .2 * r; box = (*(z.min(0) - m), *(z.max(0) + m)); q = width / (box[2] - box[0]); L = S.layers(0, box, width); arm = next(a[..., 3] for id, a in L if id == own) > .5; near = nd.binary_dilation(arm & ~nd.binary_erosion(arm), iterations=max(2, int(.03 * r * q))) & nd.binary_erosion(arm, iterations=2); worst = (0.0, "")
+    for id, a in L:
+        if id == own: break                                                               # (what lies over the arm can be seen anyway)
+        if id not in sheets: continue
+        b = a[..., 3] > .5; e = b & ~nd.binary_erosion(b) & near; lab, n = nd.label(e, np.ones((3, 3)))
+        for w in nd.find_objects(lab): worst = max(worst, (float(np.hypot(*(s.stop - s.start for s in w))) / q / r, id))
+    return worst
+
+
 def _grip(m3, n, q, h, o, r, R, T):
     """what she holds stays in her hand: at one place of the palm, the palm behind it, the fingers before it; upright if it should be"""
     own = {} if h == q["hand"] else {o["param"]: 1}; L = Look(m3, q, [{**p, **own} for p in T] + [{q["param"]: 1, f"ParamHand{q['side'].upper()}": v, **own} for v in (10, -10)]); S = L.S; S.P[0] = S.P[0] if not own else Shot(m3, [{q["param"]: 1, **own}]).P[0]; g = np.array(o["grip"]); ax = np.array(o["axis"]); w = max((float(np.hypot(*(track(S, k, o["thing"], g) - track(S, k, o["palm"], g))[0])) / r, k) for k in range(S.n)); R.add("grip", f"{n}:{h}", round(w[0], 3), LIM["grip"], w[0] <= LIM["grip"], note="" if w[0] <= LIM["grip"] else f"{o['thing_name']} slides in the hand at {say(L.P[w[1]])}, in half face widths")
@@ -148,4 +159,6 @@ def _grip(m3, n, q, h, o, r, R, T):
 def check(cast, m3, info, f, R):
     q = info.get("arms")
     if not q: return
-    r = f["head"]["R"]; S0 = dict(body=[i for i, k in info["cels"].items() if cast.parts.get(k, {}).get("on") == "body"]); files(cast, f, q, R); switches(m3, q, r, R); moving(m3, q, r, R, S0)
+    r = f["head"]["R"]; S0 = dict(body=[i for i, k in info["cels"].items() if cast.parts.get(k, {}).get("on") == "body"]); files(cast, f, q, R); S = Shot(m3, [{}])
+    for own in dict.fromkeys(p["own"] for p in q.values()): v, id = under(S, own, info["sheets"], r); ok = v <= LIM["under"]; R.add("through", f"under {info['sheets'][own][1]}", round(v, 2), LIM["under"], ok, note="" if ok else f"{id} ends where the arm hung on it, along this many half face widths: with the arm up there is a hole", ticket="" if ok else f"The {info['sheets'][id][1]} goes on complete underneath the arm, with its own outline, folds and shade.")
+    switches(m3, q, r, R); moving(m3, q, r, R, S0)

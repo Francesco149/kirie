@@ -119,6 +119,7 @@
  "switch_jump": 0.12,
  "lead": 0.06,
  "through": 0.02,
+ "under": 0.6,
  "grip": 0.01,
  "held_seen": 0.3,
  "held_by": 0.05,

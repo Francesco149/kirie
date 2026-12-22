@@ -63,6 +63,7 @@ Only where the character file has `[arms]`. `joint` and `hand` look at the files
 | `elbow` | from the elbow to the nearest gap, and how far the outline stands out on its outer side, in radii of the joint (0.8 to 1.2); `going`: the hanging arm on its way | a joint that opens, a pinch, a knuckle |
 | `lead` | how far the wrist is from where `ParamArmRX`, `ParamArmRY` and a turn should bring it, between the keys too, in half face widths | a hand that misses the mouth, or sticks to the chest in a turn |
 | `through` | the share of forearm, hand and thing that is covered by something they should lie over | an arm that goes behind her hair |
+| `through` `under` | the longest edge of a skirt, a torso, a leg that runs along the hanging arm's outline just inside it, in half face widths. By its shape: on black cloth ink cannot be told from paint, and `bare` sees nothing there | a cel that ends where the arm hung: a hole as soon as it goes up |
 | `grip` | how far the thing moves in the palm; how much of it can be seen, how much the fingers cover; by how many degrees it tips where it should stand upright | a cup that slides, floats or spills |
 | `bare`, `stretch` | as above, with the arms up | what was never drawn under the arm; an arm like rubber |
 
@@ -106,4 +107,5 @@ them, but both exposed faults in the code, which were then repaired, so they are
 - `restack` on a cel painted from a repaired view: the painter may have drawn a hidden curl its own way. Compare the sheets, not the number.
 - `shade` misses one thing: an outline that moved on dark paint over dark paint (a black sleeve before a black skirt) has no ink of its own to be found by.
 - `window` leaves out what has something see-through at its edge (a veil, lace, glasses), and everything below the chin: hair and neck may part there. An open curl whose own gap grows in a tilt reaches 0.56 of the 0.6 allowed.
+- `through` `under` does not see a cut that our own finishing code has drawn over (`finish._under` lets the paint grow on and inks it: 0.57 half face widths of the 0.6 allowed). Look at `arms.jpg`: a blob beside the skirt where the arm hung is this. A coat's lining that really ends along the arm fails (0.79).
 - `double` on the hidden root of a ponytail that lies under the front hair: harmless as long as no head position shows it.

@@ -134,12 +134,12 @@ def spilling(c): t = arms.Rig._turn; arms.Rig._turn = lambda s, id, parent, at, 
 def loose_cup(c): t = arms.Rig._lay; arms.Rig._lay = lambda s, h, q: None if q == "thing" else (t(s, h, q), t(s, h, "thing") if q == "fingers" else None)      # it lies on the fingers instead of in them
 def arm_shaped(c):
     """what the arm hung over was never drawn under it: seen as soon as the arm goes up"""
-    q = next(s for s in c.sheets() if s.sheet == "body"); k = next(x for x in q.order if x in ("skirt", "body")); a = rgba(q.cels / f"{k}.png").copy(); a[nd.binary_erosion(rgba(q.cels / f"arm_{_first(c).side}.png")[..., 3] > 128, iterations=6)] = 0; Image.fromarray(a, "RGBA").save(q.cels / f"{k}.png"); shutil.rmtree(q.cels / ".final", ignore_errors=True)
+    q = next(s for s in c.sheets() if s.sheet == "body"); k = next(x for x in q.order if x in ("skirt", "body")); a = rgba(q.cels / f"{k}.png").copy(); a[nd.binary_erosion(rgba(q.cels / f"arm_{_first(c).side}.png")[..., 3] > 128, iterations=6)] = 0; Image.fromarray(a, "RGBA").save(q.cels / f"{k}.png"); shutil.rmtree(q.cels / ".final", ignore_errors=True); finish._under = lambda cast, k, a, R: a      # (our code would draw something over such a cut; here the gate is on trial, not the code)
 
 
 CELS = [(moved, ("place", "restack")), (grown, ("place", "restack")), (veiled, ("veil",)), (boxed, ("backdrop",)), (cut, ("cut",)), (hole, ("hole",)), (doubled, ("double",)), (spilled, ("spill",)), (one_eyed, ("pair",)), (ringed, ("ring",)), (framed, ("frame",)), (lost, ("restack",)), (long_nape, ("nape",)), (collar, ("chest",)), (neckline, ("chest",)), (sliced, ("finish",)), (long_brow, ("even",)), (turned_brow, ("even",)), (raised_eye, ("even",))]
 RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (loose_back, ("travel",)), (corner, ("bend",)), (sticker, ("seat",)), (sliding, ("stand",)), (rubber, ("stand",)), (short_neck, ("bare", "gap")), (giraffe, ("neck",)), (stone, ("chest",)), (wet_box, ("aslant",)), (floating_lid, ("lid",)), (stiff, ("physics",)), (torn, ("stretch", "fold")), (open_shut, ("shut",)), (two_lashes, ("ghost lash",)), (iris_stays, ("leak",)), (crossed, ("gaze",)), (parted, ("seam",)), (wide_inside, ("ghost",)), (shifted, ("rest",)), (heavy, ("size",)), (stops_short, ("window",)), (crooked, ("even",)), (longer, ("even",)), (lifted, ("even",))]
-ARMS = [(ape, ("joint",)), (giant, ("hand", "joint")), (pale, ("hand",)), (stumps, ("elbow",)), (two_arms, ("switch",)), (fading, ("switch",)), (jumping, ("switch",)), (unled, ("lead",)), (taffy, ("stretch",)), (buried, ("through",)), (sliding_cup, ("grip",)), (spilling, ("grip",)), (loose_cup, ("grip",)), (arm_shaped, ("bare",))]
+ARMS = [(ape, ("joint",)), (giant, ("hand", "joint")), (pale, ("hand",)), (stumps, ("elbow",)), (two_arms, ("switch",)), (fading, ("switch",)), (jumping, ("switch",)), (unled, ("lead",)), (taffy, ("stretch",)), (buried, ("through",)), (sliding_cup, ("grip",)), (spilling, ("grip",)), (loose_cup, ("grip",)), (arm_shaped, ("through",))]
 # what a fault needs to be one: a whole figure, something worn on the head, long hair, tails, an inside of the hair drawn in code
 _holds = lambda c: any(arms.load(c)[1][p.hand].holds for p in arms.load(c)[0])
 NEED = {**{f: (lambda c: bool(c.t.get("arms"))) for f, _ in ARMS}, **dict.fromkeys((sliding_cup, spilling, loose_cup), _holds), **dict.fromkeys((collar, neckline, stone), lambda c: bool(c.opt("bust"))), wet_box: lambda c: not c.sheets(), stops_short: lambda c: "hair_back" in c.parts and "hair_long" not in c.parts and any(p.get("rides") == "hair_back" for p in c.parts.values()), sliding: lambda c: bool(c.sheets()), rubber: lambda c: bool(c.sheets()), sticker: lambda c: any(_worn(p, k) for k, p in c.parts.items()), wide_inside: lambda c: {"hair_long", "hair_back"} <= c.parts.keys(), long_nape: lambda c: c.parts.get("hair_back", {}).get("code") and "hair_long" not in c.parts, shifted: lambda c: "hair_front" in c.parts}
@@ -176,8 +176,7 @@ def _one(job):
             gates.check_chest(Cast(c.run), R, f or f0)
         elif kind == "arm":
             fn(c); rig.build(c, f0, c.run / "model")
-            if "bare" in want: gates_model.check_model(c, f0, R)
-            else: gates_arms.check(c, next((c.run / "model/export").glob("*.model3.json")), json.loads((c.run / "model/parts.json").read_text()), f0, R)
+            gates_arms.check(c, next((c.run / "model/export").glob("*.model3.json")), json.loads((c.run / "model/parts.json").read_text()), f0, R)
         else: fn(); rig.build(c, f0, c.run / "model"); gates_model.check_model(c, f0, R)
         return fn.__name__, want, [(r["gate"], r["part"], _num(r["value"])) for r in R.bad()]
 
