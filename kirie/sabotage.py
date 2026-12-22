@@ -223,6 +223,8 @@ def swapped(c):
     """every pose keeps the sleeve it was drawn with, as it was before: one braid follows another on the way up"""
     for p in arms.load(c)[0]:
         if p.via and not p.both: t = c.t["arms"][p.name]; t.pop("move", None); t["sleeve"] = "own"
+    for t in c.t.get("things", {}).values():
+        if t.get("comes") == "behind": t["comes"] = "grow"      # (only the one sleeve can fetch a thing from behind her)
 def stiff_hands(c):
     """hands in steps that do not give towards each other: each is a drawing of its own, and one counts them"""
     from . import arms_steps; arms_steps.between = lambda *a: (None, None)
