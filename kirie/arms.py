@@ -52,7 +52,7 @@ class Hand:
 
 @dataclass
 class Thing:
-    name: str; pic: Pic; grip: np.ndarray; axis: np.ndarray; upright: float; swing: Pic | None = None; hang: dict = field(default_factory=dict); same: str | None = None; comes: str | None = None; straw: Pic | None = None; front: Pic | None = None; lean: float = 0.0; picture: str = ""
+    name: str; pic: Pic; grip: np.ndarray; axis: np.ndarray; upright: float; swing: Pic | None = None; hang: dict = field(default_factory=dict); same: str | None = None; comes: str | None = None; straw: Pic | None = None; front: Pic | None = None; lean: float = 0.0; picture: str = ""; rises: float | None = None
 
 
 @dataclass
@@ -88,7 +88,7 @@ def load(cast):
     for n, t in T.get("things", {}).items():
         m = t.get("is") or n; f = lambda k, need=(): _pic(d / "things" / f"{m}_{k}.png", need) if (d / "things" / f"{m}_{k}.png").exists() else None
         if m not in T["things"] or T["things"][m].get("is"): raise Bad(f"[things.{n}] is = {m!r}: that is no thing with a picture of its own")
-        p = _pic(d / "things" / f"{m}.png", ("grip", "axis")); things[n] = Thing(n, p, np.array(p.j["grip"], float), _unit(p.j["axis"]), float(t.get("upright", 0)), _pic(d / "things" / f"{m}_swing.png", ("root",)) if t.get("swing") else None, t.get("swing") or {}, t.get("is") or t.get("same"), t.get("comes") or T["things"][m].get("comes"), f("straw", ("foot", "tip")), f("front"), picture=m)
+        p = _pic(d / "things" / f"{m}.png", ("grip", "axis")); things[n] = Thing(n, p, np.array(p.j["grip"], float), _unit(p.j["axis"]), float(t.get("upright", 0)), _pic(d / "things" / f"{m}_swing.png", ("root",)) if t.get("swing") else None, t.get("swing") or {}, t.get("is") or t.get("same"), t.get("comes") or T["things"][m].get("comes"), f("straw", ("foot", "tip")), f("front"), picture=m, rises=t.get("rises", T["things"][m].get("rises")))
         if things[n].straw: things[n].lean = float(t["lean"]) if "lean" in t else _leans(things[n], d / "things" / f"{n}.json") if m != n else 0.0
     for n, t in things.items():
         if t.comes not in (None, "pop", "fade", "grow"): raise Bad(f"[things.{n}] comes = {t.comes!r}: \"grow\", \"pop\" or \"fade\"")
@@ -428,6 +428,7 @@ class Rig:
     level = 40.0                                                                        # degrees a wrist gives way for a thing that stays upright, in a switch
     def start(self, p): return .5                                                           # where on the switch the pose's own drawing takes over
     def pops(self, h): return self.things[h.holds].comes == "pop"
+    def root(self, t, put, grip): return np.array([put(np.array([[t.pic.box[0] + t.pic.a.shape[1] * t.pic.box[2] / 2, t.pic.box[1]]]))[0][0], grip[1]])      # what two hands hold comes from here, between the two
     def held(self, p, h):
         """axes and opacity, or size, of what a hand holds while its pose comes"""
         if self.pops(h): k = self.param(p); b = self.start(p); return {k: (0, *(b + x * (1 - b) for x, _ in POP))}, lambda q: dict(angle=0.0, scale=popped((q[k] - b) / (1 - b)))
@@ -455,7 +456,7 @@ class Rig:
         if t and t.swing: L["swing"] = (t.swing, T_)
         own = {}
         if t:                                                                              # what is held does not come and go from one frame to the next
-            pops = self.pops(h); at = W if not pops else grip if not p.both else np.array([L["thing"][1](np.array([[t.pic.box[0] + t.pic.a.shape[1] * t.pic.box[2] / 2, t.pic.box[1]]]))[0][0], grip[1]]); i = self._turn(f"Held{n}", j, at, *self.held(p, h))      # (out of the hand that holds it, or from between the two)
+            pops = self.pops(h); at = W if not pops else grip if not p.both else self.root(t, L["thing"][1], grip); i = self._turn(f"Held{n}", j, at, *self.held(p, h))      # (out of the hand that holds it, or from between the two)
             if pops:
                 for o in p.hands[1:]: x = k + o; i = self._turn(f"Held{n}_{o}", i, at, {x: (0, *sorted(.5 + s * FADE * u for s in ((-1,) if h.name == p.hand else (1,) if h.name == o else ()) for u, _ in POP), 1)}, lambda q, x=x, s=-1 if h.name == p.hand else 1 if h.name == o else 0: dict(angle=0.0, scale=popped(np.clip(s * (q[x] - .5) / FADE, 0, 1)) if s else 1.0))
             for o in () if pops else p.hands[1:]: x = k + o; i = self._turn(f"Held{n}_{o}", i, W, {x: (0, .5 - FADE, .5, .5 + FADE, 1)}, (lambda q, x=x: dict(angle=0.0, opacity=float(np.clip((.5 - q[x]) / FADE, 0, 1)))) if h.name == p.hand else (lambda q, x=x: dict(angle=0.0, opacity=float(np.clip((q[x] - .5) / FADE, 0, 1)))) if h.name == o else (lambda q: dict(angle=0.0, opacity=1.0)))

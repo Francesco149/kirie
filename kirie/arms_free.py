@@ -339,6 +339,8 @@ class Free(arms.Rig):
         if q == "thing" and "straw" in h and q in h["L"]: pic, put = h["L"][q]; self.mesh(h["ids"][q], pic.a, pic.box, h["own"].get(q, h["parent"]), h["tex"][q], put, h["straw"], 46)
         else: super()._lay(h, q)
 
+    def meets(self, p, h, axes, step): pass                                                 # (arms_comes.py: what a hand round a thing for both does as it comes)
+
     def _both(self, p, A, later, long):
         """one arm of a pose for both. What they hold goes with her chest and is led by ParamArmRX and RY; both hands are one piece with it; each arm reaches for its hand, wherever that is"""
         C = p.side.upper(); n = f"{C}_{p.name}"; k = self.param(p); R, B, S, E, W = self.R, self.B, p.S, p.E, p.W; r = self.r1(p); h = self.hands[p.hand]; pair = self.pairs.setdefault(p.name, {}); C0 = pair.setdefault("C0", np.array([self.cup(p, h)[0][0] + W[0], W[1]])); X = dict(ParamBodyAngleX=(-10, 0, 10), ParamBodyAngleY=(-10, 0, 10), ParamBodyAngleZ=(-10, 0, 10), ParamBreath=(0, 1)); XY = dict(ParamArmRX=(-1, -.5, 0, .5, 1), ParamArmRY=(-1, 0, .25, .5, .75, 1)); steps = (0, .5, .625, .75, .875, 1); way = lambda q: float(np.clip((1 - q[k]) / .5, 0, 1)); memo = {}
@@ -363,7 +365,7 @@ class Free(arms.Rig):
             g = frame(f"Hold_{p.name}"); g = self._turn(f"Hold_{p.name}_up", g, C0, at_, lambda q: dict(angle=0.0, at=C0 + [0, self.drop * R * way(q)], opacity=float(q[k] >= .5)))
             for o in later: g = self._turn(f"Hold_{p.name}_{o.name}", g, C0, {self.param(o): ON}, lambda q, k=self.param(o): dict(angle=0.0, opacity=float(q[k] < .5)))
             pair["at"] = self._turn(f"Hold_{p.name}_lead", g, C0, XY, lambda q: dict(angle=0.0, at=C0 + by(q), scale=close(q)))
-        H = {p.hand: super()._hand(p, h, pair["at"], {}, False)}; w_ = self.go[p.key].get("grip") or self.go[p.key]["wrist"]; H[p.hand]["parent"] = self._turn(f"Wrist{n}_comes", H[p.hand]["parent"], W, {k: (0, .5, .56, .62, .68, .74, .8, 1)}, lambda q: dict(angle=w_[1] * ss(.4, 1, way(q)), scale=w_[3] ** ss(.4, 1, way(q)))); pair[p.side] = (H[p.hand], p, n, N, r, (main, lambda q, V: pull(V, E, W, led(q)[3])), f_)
+        H = {p.hand: super()._hand(p, h, pair["at"], {}, False)}; w_ = self.go[p.key].get("grip") or self.go[p.key]["wrist"]; H[p.hand]["parent"] = self._turn(f"Wrist{n}_comes", H[p.hand]["parent"], W, {k: (0, .5, .56, .62, .68, .74, .8, 1)}, lambda q: dict(angle=w_[1] * ss(.4, 1, way(q)), scale=w_[3] ** ss(.4, 1, way(q)))); self.meets(p, H[p.hand], at_, step); pair[p.side] = (H[p.hand], p, n, N, r, (main, lambda q, V: pull(V, E, W, led(q)[3])), f_)
         if "r" in pair and "l" in pair:
             def draw():
                 S_ = [pair[s] for s in "rl"]

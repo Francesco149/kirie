@@ -4,7 +4,7 @@ import cv2
 import numpy as np
 from scipy import ndimage as nd
 from scipy.spatial import cKDTree
-from . import arms, whole
+from . import arms, arms_steps as steps, whole
 from .gates import LIM
 from .gates_model import strain, track
 from .look import Shot
@@ -426,6 +426,7 @@ def under(S, own, sheets, r, width=900):
 def comes_and_goes(m3, info, things, r, R):
     """what is held is neither there nor gone from one frame to the next: the largest step in a tenth of a change, of its opacity, or of its size if it comes with a pop. That one is never seen half transparent; it is nearly whole when it comes, low, where the hand is on its way, gets a little too large, and settles"""
     V = [round(v, 3) for v in np.arange(0, 1.001, .02)]; J = [(n, q["hands"][h]["thing"], {q["param"]: 1} if h != q["hand"] or z else {}, (q["hands"][z or h]["param"]) if h != q["hand"] or z else q["param"]) for n, q in info.items() for h in q["hands"] if "thing" in q["hands"][h] for z in ([None] if h != q["hand"] else [None, *[k for k in q["hands"] if k != h]])]
+    grown(m3, info, things, R); J = [x for x in J if next(things[h["thing_name"]].comes for h in info[x[0]]["hands"].values() if h.get("thing") == x[1]) != "grow"]
     if not J: return
     S = Shot(m3, [{**up, k: v} for _, _, up, k in J for v in V])
     for i, (n, id, up, k) in enumerate(J):
@@ -433,6 +434,24 @@ def comes_and_goes(m3, info, things, r, R):
         if pop:
             g = np.array(next(h["grip"] for h in q["hands"].values() if h.get("thing") == id)); z = np.array([_size(S, i * len(V) + j, id) for j in range(len(V))]); z = z / max(z[0] * (o[0] > 0), z[-1] * (o[-1] > 0), 1e-9); veil = bool(((o > .02) & (o < .98)).any()); on = np.flatnonzero(o > .5); w = float(z[on].min()); top = float(z[on].max()); go = k == q["param"]; tr, wt = _hold(S.points(i * len(V) + int(on[-1]), id), S.T[d], g); far = [wt @ S.points(i * len(V) + int(x), id)[tr] for x in (on[0], on[-1])]; far = float(np.hypot(*(far[1] - far[0]))) / r if go else 1.0; lim = LIM["held_pop"]; ok = not veil and w >= lim[0] and lim[1] <= top <= lim[2] and far >= lim[3]; R.add("switch", f"{n} {id} by {k.removeprefix('Param')}", [round(w, 2), round(top, 2), round(far, 2)], lim, ok, note="" if ok else "what she holds is half transparent on its way" if veil else "what she holds is a toy between her fingers when it comes: it has to be there nearly whole" if w < lim[0] else "it comes to be there where it stays: it has to come up with the hand, this many half face widths at least" if far < lim[3] else "what she holds does not get a little too large and settle"); continue
         w = float(np.abs(o[5:] - o[:-5]).max()); ok = w <= LIM["held_step"]; R.add("switch", f"{n} {id} by {k.removeprefix('Param')}", round(w, 2), LIM["held_step"], ok, note="" if ok else "what she holds is there in one frame and gone in the next")
+
+
+def grown(m3, info, things, R, frames=24, fine=4, w=420):
+    """a thing that grows out of her hand: how much of it is seen, as the side of a square, against what is seen of it in the pose. Never half transparent; hidden by the hand when it comes to be there; in no frame of eight tenths of a second much more than in the one before, on the way up as on every straight way to or from another pose; a little too large, once, and settled"""
+    G = {n: o for n, q in info.items() if (o := q["hands"][q["hand"]]).get("thing_name") and things[o["thing_name"]].comes == "grow" and n == q.get("both", n)}; V = [round(float(steps.value(x)), 4) for x in np.linspace(0, 1, frames * fine + 1)]
+    for s in "rl":
+        for name, at, _ in ways(info, s):
+            N = [n for n in name.split("+") if n in G]
+            if not N or len(N) == 2 and things[G[N[0]]["thing_name"]].picture == things[G[N[1]]["thing_name"]].picture: continue      # (one thing in two poses: `passed_on`)
+            S = Shot(m3, [at(v) for v in V] + [{info[n]["param"]: 1} for n in N])
+            for i, n in enumerate(N):
+                ids = {G[n][k] for k in arms.PIECES if k in G[n] and k in ("thing", "straw", "front", "swing")}; d = S.ids.index(G[n]["thing"]); o = S.op[:len(V), d]; P = S.points(len(V) + i, G[n]["thing"]); z = np.array([_size(S, k, G[n]["thing"]) for k in range(len(V))]) / _size(S, len(V) + i, G[n]["thing"]); veil = bool(((o > .02) & (o < .98)).any())
+                def seen(k):
+                    Q = np.concatenate([S.points(k, x) for x in ids]); c = (Q.min(0) + Q.max(0)) / 2; e = .55 * float(np.ptp(P, axis=0).max()) * 1.3; box = (c[0] - e, c[1] - e, c[0] + e, c[1] + e); left = np.zeros((w, w), np.float32)
+                    for id, a in S.layers(k, box, w): left = left[:a.shape[0], :a.shape[1]] * (1 - a[..., 3]); left = np.maximum(left, a[..., 3]) if id in ids else left
+                    return float((left > .5).sum())
+                full = seen(len(V) + i); on = np.flatnonzero(o > .5); a = np.zeros(len(V)); a[on] = [(seen(k) / full) ** .5 for k in on]; first = max([float(a[k]) for k in on if (k and o[k - 1] <= .5) or (k + 1 < len(V) and o[k + 1] <= .5)] or [0.0]); step = float(np.abs(a[fine:] - a[:-fine]).max()); top = float(z[on].max()) if len(on) else 0.0; lim = LIM["held_grows"]; ok = not veil and first <= lim[0] and step <= lim[1] and lim[2] <= top <= lim[3]
+                R.add("switch", f"{name} {G[n]['thing_name']} grows", [round(first, 2), round(step, 2), round(top, 2)], lim, ok, note="" if ok else "what she holds is half transparent on its way" if veil else "what she holds is seen beside her fingers in the first frame in which it is there" if first > lim[0] else "what she holds is much larger, or gone, from one frame to the next" if step > lim[1] else "what she holds does not get a little too large and settle")
 
 
 def hanging(m3, down, info, r, R):

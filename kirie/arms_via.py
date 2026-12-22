@@ -64,7 +64,7 @@ class Via(Comes):
     def _up(self, p, w):
         """a thing for both hands comes from below: the upper arms keep their length (between that of the drawing before and the pose's own), the forearms are seen a little longer, and the elbows go where that puts them, outwards"""
         if not p.via: return super()._up(p, w)
-        m = p.via; L = lambda v: float(np.hypot(*v)); l1, l2 = (self.even(p) * L(m.E - m.S) / L(p.E - p.S)) ** (.5 * w), float(np.clip(L(m.W - m.E) / L(p.W - p.E), .6, 2.2)) ** (FORE * w); a, b = l1 * L(p.E - p.S), l2 * L(p.W - p.E); D = p.W + [0, self.drop * self.R * w] - p.S; d = float(np.clip(L(D), abs(a - b) + 1, a + b - 1)); u = np.sign(D[0] * (p.E - p.S)[1] - D[1] * (p.E - p.S)[0]) or 1.0
+        m = p.via; L = lambda v: float(np.hypot(*v)); l1, l2 = (self.even(p) * L(m.E - m.S) / L(p.E - p.S)) ** (.5 * w), float(np.clip(L(m.W - m.E) / L(p.W - p.E), .6, 2.2)) ** (FORE * w); a, b = l1 * L(p.E - p.S), l2 * L(p.W - p.E); D = p.W + [self.aside(p, w), self.drop * self.R * w] - p.S; d = float(np.clip(L(D), abs(a - b) + 1, a + b - 1)); u = np.sign(D[0] * (p.E - p.S)[1] - D[1] * (p.E - p.S)[0]) or 1.0
         E = p.S + a * rot(D / L(D), u * np.degrees(np.arccos(np.clip((a * a + d * d - b * b) / (2 * a * d), -1, 1)))); s = wrap(ang(E - p.S) - ang(p.E - p.S)); return s, wrap(ang(p.S + D - E) - ang(p.W - p.E)) - s, l1, l2
 
     def coarse(self, p):
@@ -363,13 +363,15 @@ class Via(Comes):
         moved = lambda V, q, i: much * out(q) ** 2 * M_[i](V) + sum(.5 * ramp(q[x]) ** 2 * g[i](V) for _, x, _, _, _, _, g in low)
         mu = (few, lambda q, V: pull(V, S, E, ln(q, 0)) + moved(V, q, 0)); mf = (few, lambda q, V: pull(V, E, W, ln(q, 1)) + moved(V, q, 1))
         tex = f"{C}_{m.hand}"; self.skin(f"Arm{n}_upper", m.upper.a, m.upper.box, (u, N[1], N[2]), lambda V: share(V, S, E, W, r, "upper"), f"Via{tex}_upper", 0, (mu, None, None), put=m.lay)
-        j = self._turn(f"Wrist{n}_at", N[2], W, {**ax, **{x: ox for _, x, *_ in low}}, lambda q: dict(angle=0.0, at=E + ln(q, 1) * (W - E))); j = self._turn(f"Wrist{n}", j, W, {f"ParamHand{C}": (-10, 0, 10)}, lambda q: 16.0 * (1 if C == "R" else -1) * q[f"ParamHand{C}"] / 10); j = self._turn(f"Wrist{n}_meets", j, W, ax, lambda q: dict(angle=first[1] * come(q) + turn * out(q), scale=first[3] ** come(q) * z ** out(q)))
+        j = self._turn(f"Wrist{n}_at", N[2], W, {**ax, **{x: ox for _, x, *_ in low}}, lambda q: dict(angle=0.0, at=E + ln(q, 1) * (W - E))); j = self._turn(f"Wrist{n}", j, W, {f"ParamHand{C}": (-10, 0, 10)}, lambda q: 16.0 * (1 if C == "R" else -1) * q[f"ParamHand{C}"] / 10); wrist, walks = j, self.hands_in_steps(p); j = wrist if walks else self._turn(f"Wrist{n}_meets", j, W, ax, lambda q: dict(angle=first[1] * come(q) + turn * out(q), scale=first[3] ** come(q) * z ** out(q)))
         for o, x, d, l, t, z_, g in low: j = self._turn(f"Wrist{n}_to_{o.name}", j, W, {x: ox}, lambda q, x=x, t=t, z_=z_: dict(angle=t * ramp(q[x]), scale=z_ ** ramp(q[x])))
-        if a1 < a: j = self._turn(f"Wrist{n}_on", j, W, {k: (0, a - .001, a, 1)}, lambda q: dict(angle=0.0, opacity=float(q[k] >= a - 1e-6)))
-        H = arms.Rig._hand(self, m, self.hands[m.hand], j, {}, False); fore, cuff = f"Fore{n}", f"Cuff{n}" if m.cuff else None
+        if a1 < a and not walks: j = self._turn(f"Wrist{n}_on", j, W, {k: (0, a - .001, a, 1)}, lambda q: dict(angle=0.0, opacity=float(q[k] >= a - 1e-6)))
+        Hs = self.steps_to(p, n, wrist, ax, come, out) if walks else [arms.Rig._hand(self, m, self.hands[m.hand], j, {}, False)]; H = Hs[0]; fore, cuff = f"Fore{n}", f"Cuff{n}" if m.cuff else None
         def draw():
             if m.cuff: self.mesh(cuff, m.cuff.a, m.cuff.box, N[2], f"Via{tex}_cuff", move=mf if a1 == a else self.lining(k, a, mf))
-            self._lay(H, "palm"); self.skin(fore, m.fore.a, m.fore.box, N, lambda V: share(V, S, E, W, r, "fore"), f"Via{tex}_fore", 2, (None, None, mf)); self._lay(H, "fingers")
+            for h in Hs: self._lay(h, "palm")
+            self.skin(fore, m.fore.a, m.fore.box, N, lambda V: share(V, S, E, W, r, "fore"), f"Via{tex}_fore", 2, (None, None, mf))
+            for h in Hs: self._lay(h, "fingers")
             self.between[p.key]["joints"] = {x: arms_free.hold(*self.rest[i], v) for x, i, v in (("S", f"Arm{n}_upper", S), ("E", fore, E), ("W", fore, W)) if i in self.rest}
-        self.late.append((p.over, 0, draw)); self.__dict__.setdefault("between", {})[p.key] = dict(name=p.via_name, at=[a, b], S=S.tolist(), E=E.tolist(), W=W.tolist(), upper=f"Arm{n}_upper", fore=fore, cuff=cuff, **{q: v for q, v in H["ids"].items()}, **({"fade": [a1, a]} if a1 < a else {}))
+        self.late.append((p.over, 0, draw)); self.__dict__.setdefault("between", {})[p.key] = dict(name=p.via_name, at=[a, b], S=S.tolist(), E=E.tolist(), W=W.tolist(), upper=f"Arm{n}_upper", fore=fore, cuff=cuff, **{q: v for q, v in H["ids"].items()}, **({"fade": [a1, a]} if a1 < a else {}), **({"steps": dict(hands=[h["ids"]["palm"] for h in Hs], at=self.chain_both(p)[3], by={})} if len(Hs) > 1 else {}))
 
