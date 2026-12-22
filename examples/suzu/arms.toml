@@ -1,0 +1,52 @@
+# Suzu with arms in three poses. Goes to the end of runs/suzu_arms/cast.toml; `python examples/suzu/arms.py runs/suzu_arms` makes stand-ins for the drawings.
+
+[arms.hold]
+side = "r"
+elbow = [0.085, 0.876]
+wrist = [0.272, 0.690]
+part = "her right arm raised in front of her chest, the forearm up"
+hand = "grip"
+hands = ["peace"]
+over = "hair"
+depth = [0.0, 0.3, 0.8]
+reach = [0.25, 0.7, 1.0, 0.4]
+
+[arms.hip]
+side = "r"
+elbow = [0.060, 0.838]
+wrist = [0.247, 1.011]
+part = "her right arm with the hand on the hip, the elbow out"
+hand = "rest"
+hands = []
+over = "body"
+depth = [0.0, 0.0, 0.25]
+reach = [0.1, 0.1]
+
+[arms.raised]
+side = "l"
+elbow = [0.979, 0.814]
+wrist = [0.944, 0.561]
+part = "her left arm with the hand raised beside her head"
+hand = "peace"
+hands = ["rest"]
+over = "hair"
+depth = [0.0, 0.1, 0.3]
+reach = [0.4, 0.4]
+way = "out"
+
+[hands.grip]
+side = "r"
+part = "her right hand closed round a cup, seen from the side of the fingers"
+holds = "cup"
+
+[hands.peace]
+side = "r"
+part = "her right hand making a peace sign, the back of the hand to us"
+
+[hands.rest]
+side = "r"
+part = "her right hand hanging loose"
+
+[things.cup]
+part = "a tall clear cup of bubble tea with a thick straw"
+upright = 1.0
