@@ -33,6 +33,9 @@ def collar(c):
     import re, tomllib
     f = json.loads((c.run / "face.json").read_text()); h = f["head"]; y = (h["chin"] + .25 * (h["chin"] - h["crown"])) / f["size"][1]; p = c.run / "cast.toml"; s = p.read_text(); b = tomllib.loads(s)["bust"]
     new = "bust = {at = [" + ", ".join(f"[{x}, {y:.3f}]" for x, _ in b["at"]) + "]" + s[s.index("bust = {at = "):].split("]]", 1)[1].split("\n", 1)[0]; p.write_text(re.sub(r"^bust = \{at = .*$", new, s, count=1, flags=re.M))
+def long_nape(c):
+    """the inner hair hangs down over the shoulders"""
+    k = "hair_back"; a = rgba(c.cels / f"{k}.png").copy(); h = json.loads((c.run / "face.json").read_text())["head"]; z = a[..., 3] > 128; y = np.flatnonzero(z.any(1)); x = np.abs(np.arange(a.shape[1]) - h["cx"]) < .9 * h["R"]; t = np.median(a[z], 0).astype(np.uint8); w = np.zeros_like(z); w[int(h["chin"]):int(h["chin"] + 1.5 * h["R"]), x] = True; a[w & ~z] = t; save(c, k, a)
 def lost(c): a = rgba(c.cels / "hair_front.png").copy(); ys, xs = np.nonzero(a[..., 3] > 128); y = int(np.percentile(ys, 55)); x = int(np.median(xs)); a[y:, :x] = 0; save(c, "hair_front", a)
 
 
@@ -57,7 +60,23 @@ def rubber():
 def short_neck(): finish._neck_on = rig._neck_on = _short
 def _short(a, box, H): a = a.copy(); a[:int((H.chin - .02 * H.R - box[1]) / box[2])] = 0; return a
 def floating_lid(): t = rig.Eye.lid; rig.Eye.lid = lambda s, x: t(s, x) + .22 * s.h                  # the lash alone sits too high; lid and white together would open no gap
-def open_shut(): rig.Eye.shut = lambda s, x, m: s.C(x); l = rig.Eye.low; rig.Eye.low = lambda s, x, o, m: l(s, x, o, m) + .3 * s.h; rig._SHOW = True
+def _meshes(start, change):
+    """every mesh whose name begins like this gets other keyforms: change(points, opacity, params, rest points) -> points, opacity"""
+    t = rig.Model.mesh
+    def mesh(self, id, parent, tex, V, uv, tri, axes, fn, *a, **k):
+        def g(p): q = fn(p); q, o = q if isinstance(q, tuple) else (q, 1.0); return change(q, o, p, V)
+        return t(self, id, parent, tex, V, uv, tri, axes, g if id.startswith(start) else fn, *a, **k)
+    rig.Model.mesh = mesh
+def open_shut():
+    l = rig.Eye.low; rig.Eye.low = lambda s, x, o, m: l(s, x, o, m) + .3 * s.h * (1 - o); _meshes(("EyeWhite", "Iris"), lambda q, o, p, V: (q, 1.0))                  # the lids do not meet
+def two_lashes(): rig.LASH[:] = .06, .09, .12                                             # the open lash fades out while the shut one fades in, as it once was
+def iris_stays(): _meshes("Iris", lambda q, o, p, V: (q, 1.0))                            # the white goes and the iris, which it only masks, does not
+def crossed(): _meshes("Iris", lambda q, o, p, V: (V + 2.4 * (q - V), o))                 # the iris travels too far: under the lid
+def parted(): _meshes("Neck", lambda q, o, p, V: (q + [.4 * p.get("ParamAngleX", 0), 0], o))                                  # the neck slides on the shoulders it is one drawing with
+def wide_inside(): _meshes("HairBack", lambda q, o, p, V: (V.mean(0) + 1.3 * (q - V.mean(0)), o))                             # the inner hair as wide as the long hair on it
+def shifted(): _meshes("HairFront", lambda q, o, p, V: (q + [.06 * np.ptp(V[:, 0]) / 2, 0], o))                               # the hair is not where the artist drew it
+def stops_short(): finish._spread = lambda cast, a, H: a                                  # the inner hair ends behind the ear, where the tails begin
+def heavy(): t = rig.grid; rig.grid = lambda a, step, *b, **k: t(a, .5 * step, *b, **k)
 def stiff(): rig.HAIR[:] = [("ParamBreath", 1, "X")]
 def torn():
     h = rig._hang
@@ -72,8 +91,10 @@ def sliced(c):
     finish._neck_on = bad
 
 
-CELS = [(moved, ("place", "restack")), (grown, ("place", "restack")), (veiled, ("veil",)), (boxed, ("backdrop",)), (cut, ("cut",)), (hole, ("hole",)), (doubled, ("double",)), (spilled, ("spill",)), (one_eyed, ("pair",)), (ringed, ("ring",)), (framed, ("frame",)), (lost, ("restack",)), (collar, ("chest",)), (sliced, ("finish",))]
-RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (loose_back, ("travel",)), (corner, ("bend",)), (sticker, ("seat",)), (sliding, ("stand",)), (rubber, ("stand",)), (short_neck, ("bare", "gap")), (floating_lid, ("lid",)), (stiff, ("physics",)), (torn, ("stretch", "fold"))]
+CELS = [(moved, ("place", "restack")), (grown, ("place", "restack")), (veiled, ("veil",)), (boxed, ("backdrop",)), (cut, ("cut",)), (hole, ("hole",)), (doubled, ("double",)), (spilled, ("spill",)), (one_eyed, ("pair",)), (ringed, ("ring",)), (framed, ("frame",)), (lost, ("restack",)), (long_nape, ("nape",)), (collar, ("chest",)), (sliced, ("finish",))]
+RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (loose_back, ("travel",)), (corner, ("bend",)), (sticker, ("seat",)), (sliding, ("stand",)), (rubber, ("stand",)), (short_neck, ("bare", "gap")), (floating_lid, ("lid",)), (stiff, ("physics",)), (torn, ("stretch", "fold")), (open_shut, ("shut",)), (two_lashes, ("ghost lash",)), (iris_stays, ("leak",)), (crossed, ("gaze",)), (parted, ("seam",)), (wide_inside, ("ghost",)), (shifted, ("rest",)), (heavy, ("size",)), (stops_short, ("window",))]
+# what a fault needs to be one: a whole figure, something worn on the head, long hair, tails, an inside of the hair drawn in code
+NEED = {stops_short: lambda c: "hair_back" in c.parts and "hair_long" not in c.parts and any(p.get("rides") == "hair_back" for p in c.parts.values()), sliding: lambda c: bool(c.sheets()), rubber: lambda c: bool(c.sheets()), sticker: lambda c: any(_worn(p, k) for k, p in c.parts.items()), wide_inside: lambda c: {"hair_long", "hair_back"} <= c.parts.keys(), long_nape: lambda c: c.parts.get("hair_back", {}).get("code") and "hair_long" not in c.parts, shifted: lambda c: "hair_front" in c.parts}
 
 
 def _copy(run, d):
@@ -82,7 +103,7 @@ def _copy(run, d):
         if (run / f).exists(): shutil.copy(run / f, d / f)
     for f in ("whole.json", "whole.png", "face.json"):
         if (run / f).exists(): shutil.copy(run / f, d / f)
-    for f in ("body", "legs"):
+    for f in ("body", "legs", "back"):
         if (run / f / "cels").exists(): shutil.copytree(run / f, d / f, ignore=shutil.ignore_patterns("cache", "tries"))
     shutil.copytree(run / "cels", d / "cels", ignore=shutil.ignore_patterns(".final")); return Cast(d)      # the finished ones are made again, by the code under test
 
@@ -108,9 +129,8 @@ def _one(job):
         return fn.__name__, want, [(r["gate"], r["part"], _num(r["value"])) for r in R.bad()]
 
 
-def run(cast, workers=5):
-    far = bool(cast.sheets())                                                              # faults of a whole figure need one
-    base = gates.Report(); f = face.measure(cast); C = gates.check_cels(cast, base, f); gates.check_chest(cast, base, f); gates_model.check_model(cast, f, base, C); healthy = {(r["gate"], r["part"]): _num(r["value"]) for r in base.bad()}; jobs = [(str(cast.run), "cel", i) for i in range(len(CELS))] + [(str(cast.run), "rig", i) for i in range(len(RIGS)) if (far or RIGS[i][1] != ("stand",)) and (RIGS[i][0] is not sticker or any(_worn(p, k) for k, p in cast.parts.items()))]; out = []
+def run(cast, workers=5, only=()):
+    base = gates.Report(); f = face.measure(cast); C = gates.check_cels(cast, base, f); gates.check_chest(cast, base, f); gates_model.check_model(cast, f, base, C); healthy = {(r["gate"], r["part"]): _num(r["value"]) for r in base.bad()}; jobs = [(str(cast.run), kind, i) for kind, L in (("cel", CELS), ("rig", RIGS)) for i, (fault, _) in enumerate(L) if NEED.get(fault, lambda c: True)(cast) and (not only or fault.__name__ in only)]; out = []
     with ProcessPoolExecutor(workers, max_tasks_per_child=1) as ex:                        # a fresh process for each: a fault of the rig is a patch to the code, and it must not live on in the next one
         for name, want, bad in ex.map(_one, jobs):
             new = [(g, k) for g, k, v in bad if (g, k) not in healthy or v > 1.4 * healthy[g, k]]      # or fails far worse than it did

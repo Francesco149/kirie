@@ -122,6 +122,14 @@ def tint(cast, f):
 
 
 def measure(cast):
+    """all landmarks -> face.json, and beside it the mouth's strips and the skin's tint"""
+    from . import kept
+    old, keep = kept.look(cast.run / ".measured.json", kept.cels(cast), cast.order, lambda: [cast.run / f"{n}" for n in ("face.json", "mouth_line.png", "mouth_up.png", "mouth_low.png", "tint.png")])
+    if old: return json.loads((cast.run / "face.json").read_text())
+    f = _measure(cast); keep(True); return f
+
+
+def _measure(cast):
     hd, _ = load(cast, "head"); f = dict(size=[hd.shape[1], hd.shape[0]], head=head_shape(hd), eyes={}); cx = f["head"]["cx"]; P = {k: load(cast, k) for k in ("eye_white", "iris", "lash_up", "lash_low", "crease", "brow") if k in cast.parts}
     S = {k: sides(a, b, cx) for k, (a, b) in P.items()}
     for s in "LR":

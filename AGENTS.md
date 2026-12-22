@@ -68,7 +68,7 @@ Everything is cached by what was asked: running a step again costs nothing unles
 3. **A request that is refused.** Image services refuse a picture now and then, mostly for bare skin. Ask once more (`--take 1`); say in `wear` or `part` plainly what she wears; or let another painter do that one part (`--painter`).
 4. **What the loop could not settle.** `kirie check` prints every failure with a place. First ask whether the part is defined right:
    two failed rounds on one part nearly always mean the character file asks for the wrong thing, not that the painter is bad.
-   Some failures stay: the finished examples pass 92 to 96 of 100 checks. `restack` by itself only says that a strand was drawn a little differently.
+   Some failures stay: the finished examples pass 92 to 96 of 100 checks. `restack` means that something is drawn otherwise than in the master: look at the place. Lines called `shade` are notes about tone; leave them.
 5. **The sheets.** Look at all of them, full size, before you call it done. Then tell the user honestly what is not perfect.
 
 ## Rules
@@ -77,6 +77,7 @@ Everything is cached by what was asked: running a step again costs nothing unles
   the request (`note`, `part`, `without`) or the view it is painted from.
 - A ticket names a place (percent of the picture) and an amount. "Make it better" buys another random picture.
 - Never loosen a limit in `kirie/gates.json` to get a pass. If a gate is wrong, fix the gate and run `kirie sabotage` on a good character.
+- Changed the code? Keep a copy of `runs/NAME/model`, build again, and `kirie rigdiff COPY NAME` says which points moved, in which pose and how far. "The two are one model" is the answer you want for everything you did not mean to change.
 - `runs/` and `private/` never go into git. A character belongs to whoever made it: use art you made, commissioned or may use.
 
 ## Making it yours
@@ -84,4 +85,4 @@ Everything is cached by what was asked: running a step again costs nothing unles
 **The user has a graphics card and no wish to pay?** [docs/LOCAL.md](docs/LOCAL.md): two open models through ComfyUI paint every part, a third makes the first drawing (from tags: you write them, the guide says how). If one picture is bought, it is the first drawing. One Suzu was made without any: `examples/suzu/home.toml`.
 
 Another image model, another agent, another reviewer, another rig format: [docs/ADAPT.md](docs/ADAPT.md). The code is small and meant to be changed: `painter.py` calls the models, `cels.py` asks for the parts (`peel.py` and `comfy.py` do that with local models),
-`gates.py` and `gates_model.py` judge, `finish.py` mends hidden edges, `pose.py` says where every point goes, `worn.py` does the same for hats, horns and masks, `rig.py` builds the model. The prompts are in `prompts/`.
+`gates.py` and `gates_model.py` judge, `finish.py` mends hidden edges, `pose.py` says where every point goes, `worn.py` does the same for hats, horns and masks, `rig.py` builds the model, `rigdiff.py` compares two, `kept.py` keeps the slow measurements until a cel, the character file or the code changes. The prompts are in `prompts/`.

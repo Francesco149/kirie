@@ -421,14 +421,7 @@ def build(cast, f, out, atlas=4096):
     order = [k for k in cast.order if k not in behind]
     if behind: order[order.index("head"):order.index("head")] = behind
     pendants = []
-    mouth_after = next((k for k in reversed(order) if k in FEATURES), None)
-    if cast.parts.get("brow", {}).get("over") == "hair_front" and "hair_front" in order:
-        # Pale brows on pale bangs can fall below the colour contrast
-        # required to infer an overlap. The artist can specify it outright.
-        order = [k for k in order if k != "brow" and cast.parts[k].get("derived") != "brow"]
-        last = max(order.index(k) for k in ("hair_front", "hair_front_over") if k in order)
-        order.insert(last + 1, "brow")
-        if mouth_after == "brow": mouth_after = next((k for k in reversed(order) if k in FEATURES and k != "brow"), "brow")
+    mouth_after = next((k for k in reversed(order) if k in FEATURES and k != "brow"), "brow")      # (brows may lie over the fringe, the mouth never does)
     for k in order:
         pt = cast.parts[k]
         if pt.get("derived"):                                                         # a piece of another cel that lies further forward: the same mesh function, the same warp
@@ -744,14 +737,32 @@ def _cheeks(f, H, m, parent):
             c = np.array([(e["x"][0] + e["x"][1]) / 2 + (-1 if s == "L" else 1) * .05 * H.R, e["bot"][1] + .30 * (H.mouth - e["bot"][1])]); V = c + g * [.27 * H.R, .15 * H.R]; m.mesh(f"Cheek{SIDE[s]}", parent, "Cheek", V, (g + 1) / 2 * (n - 1) - [x0, y0], strip(6, 6), dict(ParamCheek=(0, 1)), lambda p, V=V: (V, p["ParamCheek"]))
 
 
+LASH = [.089, .09, .091]                                                                 # how far open an eye changes over from its painted shut lash to the open one: up to the first it is shut, from the second on open, at the third the shut lash is gone. All at one place: two lashes that fade into each other lie at two heights, both grey, in every slow blink and for as long as a lid rests there
+
+
+def _to_lower(cast, z, h, skin):
+    """what lies between the eye white and the line of the lower lash, and under that line: white, unless the master has skin there. A lash that came back a little lower than the white ends would leave a slit of skin along it. Only the line counts, not the small lashes under it, and the edge of what is added never jumps from column to column. h: the eye's height in pixels"""
+    if "lash_low" not in cast.parts or not (cast.run / "tile_face.png").exists(): return z & False
+    la = load(cast, "lash_low")[0][..., 3] > 170; H, W = z.shape; x = np.flatnonzero(z.any(0)); zone = np.zeros_like(la); zone[:, x[0]:x[-1] + 1] = True; lab, n = nd.label(la & zone)
+    if not n: return z & False
+    line = lab == 1 + int(np.argmax(nd.sum(la, lab, range(1, n + 1)))); end = H - 1 - z[::-1].argmax(0); top = np.where(line.any(0), line.argmax(0), 0); M = np.asarray(Image.open(cast.run / "tile_face.png").convert("RGB").resize((W, H), Image.LANCZOS)).astype(int); deep = np.zeros(W)
+    for c in x:
+        g = top[c] - end[c]
+        if not line[:, c].any() or g > .5 * h: continue
+        if g > 2 and np.median(np.abs(M[end[c] + 1:top[c], c] - skin).max(-1)) < 45: continue      # skin in the master too: she is drawn that way
+        deep[c] = max(g, 0) + max(1, int(.4 * np.argmin(np.r_[line[top[c]:, c], False])))
+    i = np.arange(W); deep = np.minimum(np.minimum.accumulate(deep - i) + i, np.minimum.accumulate((deep + i)[::-1])[::-1] - i); y = np.arange(H)[:, None]; return (y > end) & (y <= end + deep) & z.any(0)
+
+
 def _feature(cast, f, H, m, k, parent, over=None):
     from .face import sides
     a, box = load(cast, k); S = sides(a, box, H.cx); R = H.R
     for s, mask in S.items():
         if not mask.any(): continue
         E = Eye(f["eyes"][s], s); c = SIDE[s]; b = a.copy(); b[~nd.binary_dilation(mask, iterations=3)] = 0; nm = NAMES[k] + c
+        deep = 0.0
         if k == "eye_white" and "lash_up" in cast.parts:                                  # no skin between the white and the lash: the white runs on under the lash wherever the lash lies over it
-            la = load(cast, "lash_up")[0][..., 3] > 170; z = b[..., 3] > 128; r_ = int(.16 * E.h / box[2]); g = cv2.dilate(z.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r_ + 1, 2 * r_ + 1))) > 0; g &= la | z; i_ = nd.distance_transform_edt(~nd.binary_erosion(z, iterations=3), return_distances=False, return_indices=True); w_ = g & ~nd.binary_erosion(z, iterations=2); b[w_, :3] = b[i_[0][w_], i_[1][w_], :3]; b[g, 3] = 255
+            la = load(cast, "lash_up")[0][..., 3] > 170; z = b[..., 3] > 128; r_ = int(.16 * E.h / box[2]); g = cv2.dilate(z.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r_ + 1, 2 * r_ + 1))) > 0; low = _to_lower(cast, z, E.h / box[2], f["mouth"]["skin"] if f.get("mouth") else [240, 205, 185]); g = g & la | low | z; i_ = nd.distance_transform_edt(~nd.binary_erosion(z, iterations=3), return_distances=False, return_indices=True); w_ = g & ~nd.binary_erosion(z, iterations=2); b[w_, :3] = b[i_[0][w_], i_[1][w_], :3]; b[g, 3] = 255; deep = float(low.sum(0).max()) * box[2]
         x0, y0 = m.texture(nm, b) if not over else (0, 0); q = box[2]; ys, xs = np.nonzero(b[..., 3]); bx = (xs.min() * q + box[0] - 2, ys.min() * q + box[1] - 2, xs.max() * q + box[0] + 3, ys.max() * q + box[1] + 3); O, Sm = f"ParamEye{c}Open", f"ParamEye{c}Smile"
         if over:                                                                          # the same mesh, showing only the pieces that lie over the hair
             o_ = load(cast, over)[0].copy(); o_[~nd.binary_dilation(mask, iterations=3)] = 0
@@ -767,7 +778,7 @@ def _feature(cast, f, H, m, k, parent, over=None):
         brow = f"ParamBrow{c}Y"
         lift = {f"ParamBrow{i}Y": (-1, 0, 1) for i in "RL"} if hood else {}
         part = (.3,) if hood else ()
-        lid_axes = {O: (0, .06, .09, *part, 1), Sm: (0, 1), **lift}
+        lid_axes = {O: (0, *LASH[:2], *part, 1), Sm: (0, 1), **lift}
         def drop(x, p, lower=False):
             if not hood: return 0
             # A single cocked brow should not open just that eye wide.
@@ -777,22 +788,22 @@ def _feature(cast, f, H, m, k, parent, over=None):
             return E.hood(x, amount, lower)
 
         if k == "eye_white":
-            nc, r = 30, np.array([-.22, 0, .2, .4, .6, .8, 1, 1.08]); x = np.linspace(bx[0], bx[2], nc + 1); X = np.tile(x, len(r)); r_ = np.repeat(r, nc + 1); t, w = E.T(X), E.B(X) - E.T(X); w = np.maximum(w, 1.0); V = np.c_[X, t + r_ * w]
-            def fn(p, X=X, r_=r_, w=w):
+            nc, r = 30, np.array([-.22, 0, .2, .4, .6, .8, 1, 2]); x = np.linspace(bx[0], bx[2], nc + 1); X = np.tile(x, len(r)); r_ = np.repeat(r, nc + 1); t, w = E.T(X), E.B(X) - E.T(X); w = np.maximum(w, 1.0); below = np.where(r_ > 1, np.maximum(.08 * w, deep + 2), 0); V = np.c_[X, t + np.minimum(r_, 1) * w + below]
+            def fn(p, X=X, r_=r_, w=w, below=below):
                 T_ = E.top(X, p[O], p[Sm]) + drop(X, p)
                 B_ = E.low(X, p[O], p[Sm]) + drop(X, p, lower=True)
-                over = np.where(r_ < 0, r_, np.where(r_ > 1, r_ - 1, 0)) * w * p[O]
+                over = (np.minimum(r_, 0) * w + below) * p[O]
                 # Avoid coincident mask rows at the corners rounding past
                 # one another when the lid keyforms are interpolated.
                 gap = np.maximum(B_ - T_, .25 if (hood or soft) and p[O] else 0)
-                return np.c_[X, T_ + np.clip(r_, 0, 1) * gap + over], float(p[O] > .07)
+                return np.c_[X, T_ + np.clip(r_, 0, 1) * gap + over], float(p[O] >= LASH[1])
             m.mesh(nm, parent, nm, V, uv(V), strip(nc, len(r) - 1), lid_axes, fn)
         elif k == "iris":
             n = 8; V = np.stack(np.meshgrid(np.linspace(bx[0], bx[2], n + 1), np.linspace(bx[1], bx[3], n + 1)), -1).reshape(-1, 2); cc = np.array(E.iris["c"]); tx, ty = cast.parts[k].get("travel", .20) * E.w, .20 * E.h
             mid = lambda x_: float(E.T(x_) + E.B(x_)) / 2; rr = float(np.mean(E.iris["r"])); nose = 1 if s == "L" else -1; up_ = float(np.clip(cc[1] - E.T(cc[0]) - .42 * rr, .03 * E.h, ty)); dn_ = float(np.clip(E.B(cc[0]) - cc[1] - .42 * rr, .05 * E.h, ty))
             def fn(p, V=V):                                                                 # the eye's opening is slanted and half shut: an iris that only goes sideways ends under the lid. It follows the middle of the opening, goes less far towards the nose, and up and down only as far as there is room
                 gx, gy = p["ParamEyeBallX"], p["ParamEyeBallY"]; d = V - cc; go = gx * tx * (.72 if gx * nose > 0 else 1.0); slope = .9 * (mid(cc[0] + go) - mid(cc[0])); return cc + d * [1 - .07 * abs(gx), 1 - .05 * abs(gy)] + [go, slope - gy * (up_ if gy > 0 else dn_)]
-            m.mesh(nm, parent, nm, V, uv(V), strip(n, n), dict(ParamEyeBallX=(-1, 0, 1), ParamEyeBallY=(-1, 0, 1)), fn, clip=[f"EyeWhite{c}"])
+            m.mesh(nm, parent, nm, V, uv(V), strip(n, n), {"ParamEyeBallX": (-1, 0, 1), "ParamEyeBallY": (-1, 0, 1), O: (0, *LASH[:2], 1)}, lambda p, fn=fn: (fn(p), float(p[O] >= LASH[1])), clip=[f"EyeWhite{c}"])      # (a mask does not ask how opaque it is: the iris goes when its white goes)
         elif k == "brow":
             nc = 16; V = np.stack(np.meshgrid(np.linspace(bx[0], bx[2], nc + 1), np.linspace(bx[1], bx[3], 4)), -1).reshape(-1, 2); cc = np.array([(bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2]); inn = 1 if s == "L" else -1; hw = (bx[2] - bx[0]) / 2; own = m.brows[c] = Brow(b, box, inn)
             def fn(p, V=V, inn=inn, cc=cc, hw=hw, own=own):
@@ -815,9 +826,9 @@ def _feature(cast, f, H, m, k, parent, over=None):
                     th = .80 + .20 * o_
                     if soft: th *= np.interp(o_, [0, .09, .3], [.24, .67, 1])
                     e = np.where(d >= 0, d * (.20 + .80 * o_), np.where(d > -band, d * th, -band * th + (d + band) * z))
-                    opacity = 1.0 if not shut else float(np.interp(o_, [0, .06, .09], [0, 0, 1]))
+                    opacity = 1.0 if not shut else float(np.interp(o_, [0, *LASH[:2]], [0, 0, 1]))
                     return np.c_[x, E.top(x, o_, p[Sm]) + e + drop(x, p)], opacity
-                m.mesh(nm, parent, nm, V, uv(V), strip(nc, nr), {O: (0, .06, .09, .3, 1) if shut else (0, .3, 1), Sm: (0, 1), **lift}, fn)
+                m.mesh(nm, parent, nm, V, uv(V), strip(nc, nr), {O: (0, *LASH[:2], .3, 1) if shut else (0, .3, 1), Sm: (0, 1), **lift}, fn)
             elif k == "lash_shut":                                                    # painted closed lash: straightened along its own middle line, then laid on the rig's closed line, bowl or arch
                 al = b[..., 3] > 100; cs = np.flatnonzero(al.any(0)); X = cs * q + box[0]; low = np.array([np.flatnonzero(al[:, i])[0] for i in cs]) * q + box[1]; mid = polyfit(X, nd.median_filter(low, 15), 3); w0, w1 = X[0], X[-1]
                 # Anchor the closed lash at the inner corner and carry the
@@ -825,7 +836,7 @@ def _feature(cast, f, H, m, k, parent, over=None):
                 span = cast.parts[k].get("span", 1.10)
                 sc = (span * E.w) / (w1 - w0)
                 ctr = E.x1 - .5 * span * E.w if s == "L" else E.x0 + .5 * span * E.w; nx = ctr + (x - (w0 + w1) / 2) * sc; d = (y - mid(np.clip(x, w0, w1))) * min(sc * 1.10 / span, 1.15)
-                fade = (.06, .10) if soft else (.09, .12)
+                fade = LASH[1:]
                 def closed(p):
                     line = E.shut(nx, p[Sm])
                     y = line + (E.T(nx) - line) * min(p[O], .12) * .8 + d
@@ -835,7 +846,7 @@ def _feature(cast, f, H, m, k, parent, over=None):
                 def lower_lash(fade):
                     def fn(p):
                         Y = y + E.rise(x, p[O], p[Sm]) + drop(x, p, lower=True)
-                        return np.c_[x, Y], float(np.interp(p[O], [0, .06, .09], fade))
+                        return np.c_[x, Y], float(np.interp(p[O], [0, *LASH[:2]], fade))
                     return fn
                 # shade under the eye (eye bags, a rosy rim) is skin: it stays when the line goes
                 lum = b[..., :3].astype(np.float32) @ [.3, .59, .11]; op = b[..., 3] > 200; ink, sk = (np.percentile(lum[op], 4), float(np.dot(f["mouth"]["skin"] if f.get("mouth") else [240, 205, 185], [.3, .59, .11]))) if op.any() else (0, 1); soft = ss(.22, .42, (nd.minimum_filter(lum, 3) - ink) / max(sk - ink, 1)) * (b[..., 3] > 0)

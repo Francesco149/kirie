@@ -53,7 +53,7 @@ def cel(cast, k, file=False):
     if k == "hair_back" and not cast.parts[k].get("code"): return rgba(f)
     need = [f, cast.cels / "head.png"] + ([cast.cels / f"{q}.png" for q in cast.order if (cast.cels / f"{q}.png").exists() and not cast.parts[q].get("tile") and not cast.parts[q].get("derived")] if k == "hair_back" else []) + [x for x in [_behind(cast)] if k == "hair_back" and x]; key = hashlib.sha256("".join(f"{p.name}{p.stat().st_mtime_ns}" for p in need).encode() + open(__file__, "rb").read()).hexdigest()[:16]; d = cast.cels / ".final"; o = d / f"{k}-{key}.png"
     if not o.exists():
-        d.mkdir(exist_ok=True); [x.unlink(missing_ok=True) for x in d.glob(f"{k}-*.png")]; H = Skull(cast); a = _rgba(f); a = a if k == "hair_back" and cast.parts[k].get("between") else _neck_on(a, (0, 0, 1.0), H) if k == "body" else _inside(cast, a, (0, 0, 1.0), H); a = _nape(cast, a, H) if k == "hair_back" and "hair_long" not in cast.parts and not cast.parts[k].get("between") else a; t = o.with_suffix(f".{id(a)}.part"); Image.fromarray(a, "RGBA").save(t, "PNG"); t.rename(o)
+        d.mkdir(exist_ok=True); [x.unlink(missing_ok=True) for x in d.glob(f"{k}-*.png")]; H = Skull(cast); a = _rgba(f); a = a if k == "hair_back" and cast.parts[k].get("between") else _neck_on(a, (0, 0, 1.0), H) if k == "body" else _inside(cast, a, (0, 0, 1.0), H); a = _nape(cast, a, H) if k == "hair_back" and "hair_long" not in cast.parts and not cast.parts[k].get("between") else a; a = _spread(cast, a, H) if k == "hair_back" and "hair_long" not in cast.parts and not cast.parts[k].get("between") else a; t = o.with_suffix(f".{id(a)}.part"); Image.fromarray(a, "RGBA").save(t, "PNG"); t.rename(o)
     return rgba(o)
 
 
@@ -71,6 +71,26 @@ def _nape(cast, a, H):
     both = al | new; soft = np.clip((up(nd.gaussian_filter(both.astype(np.float32), 1.0)) - .5) * 5 + .5, 0, 1); zone = up(nd.binary_dilation(new, iterations=2), cv2.INTER_NEAREST) > .5; A = a[..., 3] / 255.; na = np.where(zone, np.maximum(A, soft), A); lw = max(2.0, .014 * H.R); line = np.clip(lw + .5 - nd.distance_transform_edt(na > .5), 0, 1) * zone
     old = ink & al & nd.binary_dilation(new, iterations=max(2, int(.05 * R))) & cover; k_ = np.clip((up(nd.gaussian_filter((new | old).astype(np.float32), .7)) - .25) / .4, 0, 1) * (up(cover, cv2.INTER_NEAREST) > .5); k_ = np.maximum(k_, (1 - A) * zone)[..., None]      # (the ink that closed the arch is inside now, and goes)
     fill = c * (1 - line[..., None]) + inkc * line[..., None]; o = np.dstack([a[..., :3] * (1 - k_) + fill * k_, na * 255]).clip(0, 255).astype(np.uint8); o[o[..., 3] == 0] = 0; return o
+
+
+def _spread(cast, a, H):
+    """The inner hair must not end where the thing before it does. An ear, a headband, the edge of a tail each goes its own way in a turn or a tilt, and hair that ended right behind them leaves a window with the wall in it. Two places: where it meets other hair at her back (tails, a mane) under an ear, it goes on behind that hair, by a quarter of the head's half width; and a bite between its locks under a collar or a headband closes. Only under a cover: nothing that shows at rest changes."""
+    q = 4; h, w = a.shape[:2]; S = lambda i: cv2.resize(i, (w // q, h // q), interpolation=cv2.INTER_AREA); s = S(a); al = s[..., 3] > 128; R, cx, chin, eye = H.R / q, H.cx / q, H.chin / q, H.eye / q; yy, xx = np.mgrid[:al.shape[0], :al.shape[1]]; hair, other, back = np.zeros_like(al), np.zeros_like(al), np.zeros_like(al)
+    for k in cast.order[cast.order.index("hair_back") + 1:]:
+        if cast.parts[k].get("tile") or cast.parts[k].get("derived") or not (cast.cels / f"{k}.png").exists(): continue
+        b = S(rgba(cast.cels / f"{k}.png")[..., 3]) > 200
+        if cast.parts[k].get("rides") == "hair_back" and cast.parts[k].get("from") in ("nobody", "behind"): back |= b
+        if k in ("body", "head") or cast.parts[k].get("on") == "body": other |= b
+        else: hair |= b
+    disc = lambda n: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * n + 1, 2 * n + 1)); far = lambda m: nd.distance_transform_edt(~m) if m.any() else np.full(m.shape, 1e6); cover = nd.binary_erosion(hair | other, iterations=2); deep = nd.distance_transform_edt(np.pad(hair | other, 1, constant_values=True))[1:-1, 1:-1] > .10 * R; da, db = far(al), far(back)
+    meet = (da < .15 * R) & (db < .15 * R) & nd.binary_dilation(other, iterations=2) & (np.abs(xx - cx) > .6 * R) & (yy > eye - .5 * R) & (yy < chin); new = (far(meet) < .30 * R) & (da < .26 * R) & cover & deep      # (under an ear, from where the two meet)
+    n = int(.12 * R); bite = (cv2.morphologyEx(np.pad(al, 2 * n).astype(np.uint8), cv2.MORPH_CLOSE, disc(n))[2 * n:-2 * n, 2 * n:-2 * n] > 0) & ~al & nd.binary_erosion(other, iterations=2) & (yy > eye); lab, k = nd.label(bite); new |= np.isin(lab, 1 + np.flatnonzero(np.asarray(nd.sum(bite, lab, range(1, k + 1))) > .012 * R * R)) if k else bite      # (what lies between two of its points is no bite)
+    new = nd.binary_propagation(al, mask=al | new) & ~al; m_ = max(1, int(.03 * R)); new &= cv2.morphologyEx(np.pad(al | new, 4 * m_).astype(np.uint8), cv2.MORPH_OPEN, disc(m_))[4 * m_:-4 * m_, 4 * m_:-4 * m_] > 0      # (no thorns)
+    if new.sum() < .004 * R * R: return a
+    lum = s[..., :3].astype(np.float32) @ [.3, .59, .11]; flat_ = al & (lum > .6 * np.median(lum[al])) & nd.binary_erosion(al, iterations=2); i = nd.distance_transform_edt(~flat_, return_distances=False, return_indices=True); c = cv2.GaussianBlur(s[i[0], i[1], :3].astype(np.float32), (0, 0), .04 * R); ink = np.percentile(s[al][:, :3].astype(float), 1.5, 0); up = lambda i, m=cv2.INTER_CUBIC: cv2.resize(i.astype(np.float32), (w, h), interpolation=m)
+    soft = np.clip((up(nd.gaussian_filter((al | new).astype(np.float32), 1.0)) - .5) * 5 + .5, 0, 1); zone = up(nd.binary_dilation(new, iterations=2), cv2.INTER_NEAREST) > .5; A = a[..., 3] / 255.; na = np.where(zone, np.maximum(A, soft), A); lw = max(2.0, .014 * H.R); line = np.clip(lw + .5 - nd.distance_transform_edt(na > .5), 0, 1) * zone
+    old = al & ~nd.binary_erosion(al, iterations=max(2, int(.03 * R))) & nd.binary_dilation(new, iterations=max(2, int(.03 * R))) & (hair | other); k_ = np.clip((up(nd.gaussian_filter((new | old).astype(np.float32), .7)) - .25) / .4, 0, 1) * (up(hair | other, cv2.INTER_NEAREST) > .5); k_ = np.maximum(k_, (1 - A) * zone)[..., None]      # (the ink of the old edge is inside now, and goes)
+    fill = up(c, cv2.INTER_LINEAR) * (1 - line[..., None]) + ink * line[..., None]; o = np.dstack([a[..., :3] * (1 - k_) + fill * k_, na * 255]).clip(0, 255).astype(np.uint8); o[o[..., 3] == 0] = 0; return o
 
 
 def _back(cast, a, arms):

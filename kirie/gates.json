@@ -23,6 +23,8 @@
  "squash": 0.3,
  "shut_white": 0.02,
  "lid_gap_px": 3.0,
+ "ghost_lash": 0.1,
+ "leak": 0.05,
  "lip_px": 5.0,
  "nose_turn": [
   0.07,
@@ -45,6 +47,7 @@
  "sole": 0.02,
  "arm": 0.06,
  "gap": 0.02,
+ "window": 0.6,
  "gaze": 0.7,
  "bend": 7.5,
  "seat_lag": 0.066,

@@ -19,7 +19,8 @@ Limits are in `kirie/gates.json`. Lengths are permille of the canvas width, area
 | `nape` | how far the inner back hair hangs below the chin, in half face widths | a dark wedge over the shoulder in a tilt |
 | `chest` | where `bust` lies: head lengths (crown to chin) below the chin and face widths apart. Every character made so far: 0.66 to 1.03 below, 0.54 to 1.15 apart; limits 0.5 to 1.4 and 0.4 to 1.4 | a chest set on the collar: the collar and the clasp swing when she breathes, hops or dances, and her breasts stay still (0.25, found by the owner's eye on one character) |
 | `pair` | smaller against larger side of eyes, lashes, brows | one eye missing |
-| `restack` | all cels laid on each other against the master. Every difference is charged to the cel that causes it; the open middle of the face is looked at harder | a missing mole, a different nose, a lost strand |
+| `restack` | all cels laid on each other against the master, and there the **shape**: a line, a mark or an outline that is missing, extra or somewhere else. Charged to the cel that causes it; the open middle of the face is looked at harder and counts five times (the printed number has that in it). `all` is what no part was charged for | a missing mole, a different nose, a lost strand |
+| `shade` | the other half of `restack`: the same drawing in another tone, or with its shadow laid otherwise. **A note, never a failure, never a ticket**: nobody sees it who does not hold the master beside it, and a new picture has another tone again | |
 | `finish` | where the painted cel agrees with the master and the finished one no longer does | our own finishing code cutting into good paint. Not a ticket: a bug |
 
 ## On the exported model
@@ -39,6 +40,9 @@ Limits are in `kirie/gates.json`. Lengths are permille of the canvas width, area
 | `turn` | how far the nose travels in face widths, left against right; far eye's width against the near one's; eye white beside the face | a face that slides, a turn that is lopsided |
 | `gaze` | how much of each iris still shows when she looks to a side, up or down, against looking ahead | a pupil that slips under the lid, crossed eyes |
 | `shut`, `lid` | white or iris in a shut eye; skin between lash and white at five openings, plain and smiling | the classic bad blink |
+| `ghost lash` | a slow blink at eleven openings: the share of the lash ink that is half transparent | the open and the shut lash fading into each other at two heights, both grey |
+| `leak` | iris and white that can be seen while the painted shut lash lies there (four openings, plain to smiling), in percent of the eye | a sliver of iris colour above a shut lash: the iris is only masked by the white, and a mask does not ask how opaque it is |
+| `window` | in every turn and tilt: background inside the outline of the head. Each such place is carried back to rest by every part round it; it counts when all of them say something covered it there. In percent of a square as wide as half the face | hair that ends right behind an ear or a headband: the wall shows beside the ear |
 | `physics` | four seconds of head shaking, then rest: every output moves, comes to rest, is not stuck at its limit | dead or frozen hair |
 | `size` | points and megabytes | |
 
@@ -50,7 +54,7 @@ point with ours.
 
 ## Can they be trusted?
 
-`kirie sabotage NAME` breaks a good character in eighteen ways, a whole figure in twenty, one more when something is worn on the head, one at a time, and looks whether the gate meant for it fails. It has been worth
+`kirie sabotage NAME` breaks a good character on purpose, one fault at a time (15 of the cels, 20 of the rig; a few need long hair, a whole figure or something worn on the head), and looks whether the gate meant for it fails. Every gate has at least one. `--only FAULT...` tries single ones. It has been worth
 its time: the first run missed three faults. Two were repaired by a later step before any gate saw them. The third was a real blind spot: a
 clean cut counted as "inked" because dark strands cross it.
 
@@ -75,4 +79,6 @@ them, but both exposed faults in the code, which were then repaired, so they are
 
 - On nearly black hair an ink line can hardly be told from the paint: `bare` then reports long edges that look perfectly finished.
 - `restack` on a cel painted from a repaired view: the painter may have drawn a hidden curl its own way. Compare the sheets, not the number.
+- `shade` misses one thing: an outline that moved on dark paint over dark paint (a black sleeve before a black skirt) has no ink of its own to be found by.
+- `window` leaves out what has something see-through at its edge (a veil, lace, glasses), and everything below the chin: hair and neck may part there. An open curl whose own gap grows in a tilt reaches 0.56 of the 0.6 allowed.
 - `double` on the hidden root of a ponytail that lies under the front hair: harmless as long as no head position shows it.

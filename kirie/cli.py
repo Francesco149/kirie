@@ -14,7 +14,7 @@ def main():
     p = s.add_parser("check", help="every gate, on the cels and on the exported model"); p.add_argument("name"); p.add_argument("--cels", action="store_true")
     p = s.add_parser("fix", help="send every failing cel back to the painter with a ticket, until nothing fails"); p.add_argument("name"); p.add_argument("--rounds", type=int, default=3); p.add_argument("--painter")
     p = s.add_parser("view", help="look at the model in the browser: pointer, camera, microphone"); p.add_argument("name"); p.add_argument("--port", type=int, default=8641); p.add_argument("--no-open", action="store_true")
-    p = s.add_parser("sabotage", help="break a good character on purpose and see whether the gates notice"); p.add_argument("name"); p.add_argument("--workers", type=int, default=5)
+    p = s.add_parser("sabotage", help="break a good character on purpose and see whether the gates notice"); p.add_argument("name"); p.add_argument("--workers", type=int, default=5); p.add_argument("--only", nargs="+", default=(), help="these faults alone, by name")
     p = s.add_parser("sheet", help="pictures and a film of the exported model, to look at"); p.add_argument("name"); p.add_argument("--no-film", action="store_true")
     p = s.add_parser("review", help="a blind review of the sheets by a fresh pair of eyes"); p.add_argument("name")
     p = s.add_parser("story", help="how this character was made, every picture of the run in order, as one page"); p.add_argument("name"); p.add_argument("--no-open", action="store_true")
@@ -25,6 +25,7 @@ def main():
     s.add_parser("setup", help="fetch and build the rig backend (once)")
     p = s.add_parser("psd", help="the cels as a layered Photoshop file"); p.add_argument("name")
     p = s.add_parser("best", help="try every picture of a part that was already painted, keep the best"); p.add_argument("name"); p.add_argument("parts", nargs="+")
+    p = s.add_parser("rigdiff", help="what differs between two built models: which points, in which pose, how far"); p.add_argument("a", help="a run, a model's folder or a .model3.json"); p.add_argument("b"); p.add_argument("--px", type=float, default=.2, help="what counts as the same, in master pixels"); p.add_argument("--json", help="write it to this file as well")
     for n in ("paint", "fix", "check", "best"): s.choices[n].add_argument("--sheet", choices=("body", "legs", "back"), help="the parts of one sheet of the whole figure")
     a, rest = ap.parse_known_args()
     if rest and a.cmd != "draw": ap.error(f"unrecognized arguments: {' '.join(rest)}")
@@ -59,7 +60,7 @@ def main():
         view.serve(Cast(a.name), a.port, not a.no_open)
     elif a.cmd == "sabotage":
         from . import sabotage
-        sys.exit(0 if sabotage.run(Cast(a.name), a.workers) else 1)
+        sys.exit(0 if sabotage.run(Cast(a.name), a.workers, a.only) else 1)
     elif a.cmd == "sheet":
         from . import sheets
         sheets.make(Cast(a.name), not a.no_film)
@@ -79,6 +80,9 @@ def main():
     elif a.cmd == "grid":
         from . import start
         start.grid(Cast(a.name), a.picture)
+    elif a.cmd == "rigdiff":
+        from . import rigdiff
+        sys.exit(0 if rigdiff.run(a.a, a.b, a.px, a.json) else 1)
     elif a.cmd == "review":
         from . import review
         review.run(Cast(a.name))
@@ -99,10 +103,10 @@ def main():
     elif a.cmd == "check":
         import json
         from . import face, gates, gates_model
-        c = Cast(a.name, a.sheet); gates.solve_order(c); f = None if a.sheet else face.measure(c); R = gates.Report(); C = gates.check_cels(c, R, f); gates.check_chest(c, R, f)
+        c = Cast(a.name, a.sheet); gates.solve_order(c); f = None if a.sheet else face.measure(c); R = gates.Report(); C = gates.check_cels(c, R, f); gates.check_chest(c, R, f); far = {}
         for q in c.sheets():
-            gates.solve_order(q); S = gates.Report(); gates.check_cels(q, S, None); R.rows += [{**r, "part": f"{q.sheet}/{r['part']}"} for r in S.rows]      # the cels of a whole figure's sheets
-        if not a.cels and not a.sheet and (c.run / "model/export").exists(): gates_model.check_model(c, f, R, C)
+            gates.solve_order(q); S = gates.Report(); far[q.sheet] = gates.check_cels(q, S, None); R.rows += [{**r, "part": f"{q.sheet}/{r['part']}"} for r in S.rows]      # the cels of a whole figure's sheets
+        if not a.cels and not a.sheet and (c.run / "model/export").exists(): gates_model.check_model(c, f, R, C, far)
         gates.show(R); (c.run / "report.json").write_text(json.dumps(R.rows, indent=1)); sys.exit(1 if R.bad() else 0)
 
 
