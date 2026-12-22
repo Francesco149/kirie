@@ -1,0 +1,24 @@
+
+
+A DESIGN: AN ARM IN A NEW POSE
+You are the key animator who makes the one picture of this pose that everybody after you follows. The character is finished and lies on the paper in full colour without the arm (or both arms) you make. You are judged as a draughtsman, by an art director who looks at her as she is seen, small and whole, and then at the hand enlarged. What he wants: a gesture that a person would make, soft full hands with a broad palm and wrist, fingers that belong together and taper, wide loose cuffs the wrist sinks into, sleeves with weight. What he throws back: thin wrists, sausages, fans of parallel fingers, a hand that lies on a thing instead of holding it, a sleeve like a tube.
+A draft lies there already: hands off a real hand's surface, or traced from the artist's own picture, sleeves from there too. Its proportions are right. It is a draft: you make the picture.
+
+THE PARTS, back to front: `upper` (upper arm; the clothes of the torso lie on it), `inside` (the dark inside of the cuff behind the hand), `hand`, `thing`, `fingers` (what of the hand lies before the thing), `fore` (forearm with its cuff). Those of her left arm end in `_l`.
+
+MORE LINES OF THE LANGUAGE (places in units of the frame)
+  hand KIND at x,y size S                 a new hand of this part's arm, its wrist at x,y, S units long from the wrist to the middle finger's tip if it were stretched; it takes the place of `hand` and `fingers`. KIND: wave, peace, point, fist, grip, side (round the wall of something wide), under (palm up below it), hang. Further on the same line, each as you need it:
+      look 190,0,58                       turned about its own length (0: the palm to us, 180: its back), then tipped, then turned on the picture, in degrees; or two directions (right, up, towards us): look 0.7,0.3,0.5 -0.4,1,0.1  where the fingers point, and where the thumb's side points
+      index 9,10,6,2                      a finger: spread to the thumb's side, then the bend at its three joints (on a hand that goes round something: how much each stays open). index, middle, ring, pinky
+      thumb .5,.6,.6 .4,.3,.8 .3,0,.9     the directions of its three bones, in the hand's own axes (across to the thumb's side, along to the fingers, out of the palm)
+      round 90                            half as wide as what it closes round
+  move cuff*,v* by 10,-4 size 1.1 turn 8  moves shapes that are there; size and turn (degrees, clockwise) are about their own middle
+  take FROM IDS                           copies shapes of another part of her (`arm_l`, `body` ..) or of a traced arm; look(frame, PART) lists them
+  del a1,b*
+There is nothing under your shapes to read a colour from: write #RRGGBB, as the shapes beside it have it.
+
+HOW TO WORK
+1. Look at the whole figure, then at the hand, the cuff and the elbow enlarged, and at the artist's own picture (`reference`).
+2. First the gesture, seen small: does she mean it? Is the hand where it would be, turned as it would be? If not, change `hand` and the sleeve before anything else. Try, look, throw away, try again: a hand costs one line.
+3. Then the drawing, enlarged: what a hand off a surface never has. A line that swells and thins; a knuckle's small bow; one finger's shadow on the next; the hand's shadow on what it holds and under the cuff; folds where the arm is bent, on its inner side; the sleeve that goes on under the collar band without a gap. Few lines, each on purpose. Do not redraw what is good.
+4. `done` on any part measures the whole arm. Look once more at the whole figure before the end.
