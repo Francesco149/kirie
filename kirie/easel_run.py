@@ -29,6 +29,7 @@ def main():
     a = ap.parse_args(); kind, model, effort = a.by.split(":"); parts = a.parts.split(","); c = Cast(a.run); c = Cast(str(c.run.resolve())); d = a.dir or f"draw_{model}-{effort}{'-raw' if a.raw else ''}"; D = c.run / d; D.mkdir(exist_ok=True)
     from PIL import Image
     if a.seed: [shutil.copy(f, D / f.name) for f in (c.run / a.seed).glob("*.txt") if a.mend or f.stem not in parts]
+    [(D / f"{p}.txt").unlink(missing_ok=True) for p in parts if not a.mend]                # (what an earlier session left here is not this one's beginning)
     size = Image.open(c.master).size; brief = (ROOT / "prompts/easel.txt").read_text(); ask = None if a.whole or a.arms else task(c, parts, size, a.mend, a.say)
     if a.whole: from . import easel_whole as tall; brief, ask, tools = tall.brief(c, parts, d, a.mend, a.say, brief)
     elif a.arms: from . import easel_arms; brief, ask, tools = easel_arms.brief(c, a.arms, parts, d, a.mend, a.say, brief)

@@ -172,6 +172,8 @@ At the end code goes over the ink (`Traced.settle`): an outline takes its place 
 
 `python -m kirie.easel NAME --arms peace --dir draw/arms --sabotage peace_palm` breaks a part in the ways these are for. On the inside of a cuff the first set catches only the large faults: a few pixels of it show.
 
+**A design that changed.** Put the new picture in the old one's place, take away the drawings of what is another now (`draw/arms/HAND_*.txt`), and call it with `--finish`: the lines that still lie near the new design are moved onto it, what does not pass goes to a drawer, what is missing is drawn.
+
 **What it takes.** Suzu, six designs (five poses, one of them with two arms, and the hanging arms): 33 parts, about $24 with Opus medium and high, 25 to 60 cents for most parts and $1 to $1.80 for fingers with a cup. About an hour. Look at every hand enlarged beside the design; what is left is a matter of `--ask`.
 
 ### Without a design
