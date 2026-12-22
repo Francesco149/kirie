@@ -82,12 +82,13 @@ def _limb(q, far, B, m, add, P, phys, S, size, poses):
         m.warp(f"Carry{s}", None, _rect(a, box, .25), 12, 6, X, lambda p, g: A.carry(g, B, p["ParamBodyAngleX"], p["ParamBodyAngleY"], p["ParamBodyAngleZ"], p["ParamBreath"]))
         shoulder = ({f"ParamArm{s}A": (-30, 0, 30), "ParamSwingArms": (-1, 0, 1), **({"ParamSwingArmsTip": (-1, 0, 1)} if A.side > 0 else {})}, lambda p: -A.side * (26 if p[f"ParamArm{s}A"] > 0 else 5) * far_ * p[f"ParamArm{s}A"] / 30 - 4 * (late(p["ParamSwingArms"], p["ParamSwingArmsTip"])[0] if A.side > 0 else p["ParamSwingArms"])); m.rotation(f"Shoulder{s}", f"Carry{s}", A.S, *shoulder)
         elbow = ({f"ParamArm{s}B": (-30, 0, 30), "ParamSwingArmsTip": (-1, 0, 1)}, lambda p: -A.side * ((30 if p[f"ParamArm{s}B"] > 0 else 8) * p[f"ParamArm{s}B"] / 30 + 5 * p["ParamSwingArmsTip"] * A.side * (.75 if A.side > 0 else 1))); hangs = poses.hang(q[-1], A, f"Shoulder{s}", shoulder, elbow, cel(c, q), far[q][1])      # (arms.py: with poses, what the arm hangs on can switch it off)
+        loose = pt.get("drape", True) and A.hangs(a[..., 3], box); swung = {f"ParamArm{s}B": (-30, 0, 15, 30), f"ParamHand{s}": (-10, 0, 10), "ParamSwingArmsTip": (-1, 0, 1), **({f"ParamArm{s}A": (-30, 0, 30)} if loose else {})}
         def fn(p, V):
             e, h, t = p[f"ParamArm{s}B"] / 30, p[f"ParamHand{s}"] / 10, p["ParamSwingArmsTip"] * A.side * (.75 if A.side > 0 else 1)
-            if pt.get("drape"):
-                return A.drape(V, (22 if e > 0 else 8) * e + 3 * t, 12 * h + 2 * t, 6 * t)
+            if loose: return A.hang(V, (22 if e > 0 else 8) * e + 3 * t, 12 * h + 2 * t, 6 * t, (26 if p[f"ParamArm{s}A"] > 0 else 5) * far_ * p[f"ParamArm{s}A"] / 30)
+            if pt.get("drape"): return A.drape(V, (22 if e > 0 else 8) * e + 3 * t, 12 * h + 2 * t, 6 * t)      # (a panel beside the hand, not below it)
             return A.bend(V, (30 if e > 0 else 8) * e + 5 * t, 16 * h + 4 * t)
-        add(id, a, box, hangs, 50, {f"ParamArm{s}B": (-30, 0, 15, 30), f"ParamHand{s}": (-10, 0, 10), "ParamSwingArmsTip": (-1, 0, 1)}, fn); c.rigged = {**getattr(c, "rigged", {}), q: lambda o_: add(id + "Over", *scaled(cel(c, o_), far[o_][1], S), hangs, 50, {f"ParamArm{s}B": (-30, 0, 15, 30), f"ParamHand{s}": (-10, 0, 10), "ParamSwingArmsTip": (-1, 0, 1)}, fn)}; poses.uppers(q[-1]); return A
+        add(id, a, box, hangs, 50, swung, fn); c.rigged = {**getattr(c, "rigged", {}), q: lambda o_: add(id + "Over", *scaled(cel(c, o_), far[o_][1], S), hangs, 50, swung, fn)}; poses.uppers(q[-1]); return A
     if not sp: add(id, a, box, "Breath", 80, {}, lambda p, V: fit(V)); return
     n1, n2 = f"ParamSwing{id}", f"ParamSwing{id}Tip"; P(n1, -1, 1); P(n2, -1, 1); x0, y0, x1, y1 = _rect(a, box, 0); L = long = y1 - y0; amp = np.radians(sp.get("amount", .75 * _amount(L, R)))
     if sp.get("root") == "waist":                                                         # cloth that hangs from a waistband all the way round: it sways, and the side it swings to flares while the other one closes
@@ -414,7 +415,7 @@ def build(cast, f, out, atlas=4096):
         section("HairTucked", T[below])
         return lambda: section("HairFront", T[~below])
 
-    made, hats = {}, {}; poses = arms.Rig(cast, B, m, P, S)
+    made, hats = {}, {}; poses = arms.Rig(cast, B, m, P, S, phys)
     if poses.poses and not {f"arm_{p.side}" for p in poses.poses} <= set(far): raise ValueError("[arms] needs the whole figure (kirie whole): an upper body has no arm that could go")
     for k in cast.order:
         if cast.parts[k].get("shape") == "hat": _solid(cast, H, k, None, None, tex, (W_, H_), hats); H.cover = hats[k].cover()
@@ -543,7 +544,7 @@ def build(cast, f, out, atlas=4096):
     owner = {"HairBack": "hair_back", "Body": "body", "Neck": "body", "Head": "head", "EarR": "head", "EarL": "head", "FarCheekR": "head", "FarCheekL": "head", "HairFront": "hair_front", "HairTucked": "hair_front", **{"".join(w.title() for w in k.split("_")): k for k in cast.order}}; owner |= {n + c: k for k, n in NAMES.items() for c in "LR"}
     if far: owner = {i: q for i, q in owner.items() if i not in ("Body", "Neck")}
     mine = {"Body": "body", "Neck": "body", **{"".join(w.title() for w in q.split("_")): q for q in far if q != "body"}} if far else {}
-    (m.out / "parts.json").write_text(json.dumps(dict(cels={i: owner[i] for i in m.meshes if i in owner}, sheets={i: [far[q][0].sheet, q] for i, q in mine.items() if i in m.meshes}, at=m.at.tolist(), size=[m.W, m.H], drawn=drawn, meshes=m.meshes, **({"arms": poses.info} if poses.info else {})))); log = m.write(cast.t.get("name", cast.name), extra, atlas=o.get("atlas", atlas)); return m, log
+    (m.out / "parts.json").write_text(json.dumps(dict(cels={i: owner[i] for i in m.meshes if i in owner}, sheets={i: [far[q][0].sheet, q] for i, q in mine.items() if i in m.meshes}, at=m.at.tolist(), size=[m.W, m.H], drawn=drawn, meshes=m.meshes, **({"arms": poses.info} if poses.info else {}), **({"hanging": poses.hands_down} if poses.hands_down else {})))); log = m.write(cast.t.get("name", cast.name), extra, atlas=o.get("atlas", atlas)); return m, log
 
 
 FPS = 60                                                                                # the physics steps at this rate whatever the program draws at: without it a swing takes twice as long to settle at 30 frames a second as at 120

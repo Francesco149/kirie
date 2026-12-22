@@ -131,7 +131,7 @@ For `[parts.NAME]`, and for `[body.NAME]`, `[legs.NAME]`, `[back.NAME]` of the w
 |---|---|---|
 | an arm spreads too far for a tight or draped shoulder | `reach = 0.4` on `[body.arm_r]`, `[body.arm_l]` | how far `ParamArmRA`, `ParamArmLA` spread it (1 = 26 degrees) |
 | elbow or wrist bend in the wrong place (a long sleeve) | `joints = {shoulder = [x, y], elbow = [x, y], wrist = [x, y]}` on an arm | where they are, when measuring goes wrong. Left out, they are measured on the cel |
-| a wide panel below the cuff moves with the hand | `drape = true` on an arm with `joints` | it hangs from the wrist independently of the hand and follows the delayed arm weight |
+| a wide panel below the cuff moves with the hand | `drape = true` on an arm with `joints` | it hangs from the wrist independently of the hand and follows the delayed arm weight. A wide sleeve whose cloth hangs on **below** the hand needs nothing: it is found by its shape and hangs wherever the arm goes (`drape = false` stops that) |
 | a long sleeve, a cape or the back of a jacket should lie behind the legs | `behind = "legs"` on a part of the body sheet | it lies behind the legs as well. What the sheet's picture does not show cannot be traced from it: a coat that hangs down behind the legs has to stay in `keep` of the legs |
 | a skirt grows on above the hem of the sweater | `ends = "body"` on a part of a sheet | it comes out from under that part. Its side then runs in one line from the end of the hem to its own corner, and nothing grows on above it |
 | the legs show beside a skirt | `tucked = true` on `[legs.legs]` | above the corners of the skirt they show only between its edges (a slit), never beside it |
@@ -253,7 +253,7 @@ A whole figure can have more arms than the ones that hang. A **pose** is an arm 
 
 ```toml
 [arms.hold]                      # a pose. The arm as it hangs is always there and needs no entry
-side = "r"                       # HER right, the picture's left; or "l"
+side = "r"                       # HER right, the picture's left; "l"; or "both": two hands on one thing (below)
 elbow = [0.085, 0.876]           # where they come to lie on the master, for whoever draws it
 wrist = [0.272, 0.690]
 part = "her right arm raised in front of her chest, the forearm up"
@@ -272,7 +272,17 @@ holds = "cup"
 [things.cup]
 part = "a tall clear cup with a thick straw"
 upright = 1.0                    # 1: it stays upright and the wrist gives way (a drink). 0: it goes with the hand (a wand, a phone)
+swing = {part = "a small star charm on a ribbon", root = [0.46, 0.33], amount = 16, length = 6}      # what hangs from it. root: from the place it is held at, to the right and up, in shares of its width and height
+size = [0.66, 1.15]              # these four are only for `kirie draw --arms`: width and height in half face widths,
+grip = 0.46                      # how far below its top it is held, as a share of its height,
+narrow = 0.88                    # how wide it is at its foot, as a share of its top,
+colours = ["#E3B98F"]            # colours it has and she has not
 ```
+
+**Two hands on one thing.** `side = "both"`: elbow and wrist are those of her right arm, the left one is its mirror image; the hand has to hold a thing with `upright = 1`, and cannot change in this pose. The thing goes with her chest, both hands are one piece with it, both arms reach for their hand. One switch, `ParamPose_NAME`; `ParamArmRX` and
+`ParamArmRY` lead it. Such a pose goes before every pose of one arm.
+
+**Another hand on the arm that hangs.** `hands = ["open"]` in `[body.arm_r]`: the same `ParamHandR_open` then works with the arm down. It needs `hang_r` and `own_r` (below); `kirie draw --arms` makes them from a drawn arm.
 
 The rig reads nothing but these files, whoever made them. Each picture is an RGBA cel, cropped as you like, with a json of the same name beside it. `at` is where its corner lies and `px` how large one of its pixels is; all places are master pixels. Hands and things may lie anywhere, they are laid on by their joints.
 
@@ -283,18 +293,21 @@ The rig reads nothing but these files, whoever made them. Each picture is an RGB
 | `hands/HAND/palm.png` | `W`, `dir`, `width`, `side`; `grip`, `axis` if it holds something | wrist; direction of the forearm it is drawn for, `[x, y]`; width of the palm; the place and direction of what it holds. The wrist goes on under the cuff by a quarter of its width, no further |
 | `hands/HAND/fingers.png` | | only what lies over the thing |
 | `things/THING.png` | `grip`, `axis` | complete, also where the hand covers it; the direction is that of its upper end |
+| `things/THING_swing.png` | `root` | what hangs from it, only with `swing` |
+| `POSE/upper_l.png`, `fore_l.png` | as above | only for `side = "both"`, if the left arm is not the mirror image of the right |
+| `hang_r/upper.png`, `fore.png`, `hands/own_r/palm.png` | as above | her hanging arm without its hand, and that hand; only with `hands` in `[body.arm_r]` |
 
-`kirie/arms.py` checks them and says what is missing. Its `cut()` makes the two pieces with their joint from an arm drawn in one. `examples/suzu/arms.toml` and `arms.py` are a character with stand-ins made that way, to try all this before anything is drawn.
+`kirie/arms.py` checks them and says what is missing. Its `cut()` makes the two pieces with their joint from an arm drawn in one. `examples/suzu/arms.toml` and `arms.py` are a character with stand-ins made that way, to try all this before anything is drawn; `examples/suzu/arms_drawn.toml` is one for `kirie draw NAME --arms` ([DRAW.md](DRAW.md)), where a language model draws all of these files.
 
 | Parameter | |
 |---|---|
 | `ParamPoseR_NAME`, `ParamPoseL_NAME` | 0 to 1: the arm goes to its pose. Up to the middle it is the hanging arm that moves, from there the drawn one. Of two on one side the later one in the file wins; going from one to the other needs no stop between |
-| `ParamHandR_NAME`, `ParamHandL_NAME` | 0 to 1: this hand instead of the pose's own, changed in a flick of the wrist |
+| `ParamHandR_NAME`, `ParamHandL_NAME` | 0 to 1: this hand instead of the pose's own, changed in a flick of the wrist. If one of the two holds something, the arm dips on the way and the thing fades: give it half a second |
+| `ParamPose_NAME` | 0 to 1: a pose for both arms |
 | `ParamArmRX`, `ParamArmRY` (`L`) | -1 to 1: leads the hand, to the picture's right and up. Shoulder and elbow follow |
 | `ParamArmRA`, `RB`, `ParamHandR` (`L`) | shoulder, elbow, wrist by hand, as on the hanging arm |
 
 The two meshes of the first hand of a side are always called `HandR_palm` and `HandR_fingers`: in VTube Studio an item of your own can be put between them.
-A thing held in both hands has no rig yet. The hanging hand cannot change: raise the arm first.
 
 ## How to find the parts
 

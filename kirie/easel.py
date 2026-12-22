@@ -413,11 +413,11 @@ def serve(make, log=None, tools=TOOLS):
 
 
 def main():
-    ap = argparse.ArgumentParser(prog="kirie.easel", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("--raw", action="store_true", help="shapes stay where the model puts them"); ap.add_argument("--order"); ap.add_argument("--log"); ap.add_argument("--dir", default="draw"); ap.add_argument("--check", nargs="?", const="*"); ap.add_argument("--export", action="store_true"); ap.add_argument("--sabotage", metavar="PART"); ap.add_argument("--whole", action="store_true", help="the tall paper of the whole figure (easel_whole.py)")
-    a = ap.parse_args(); whole = a.whole and __import__("kirie.easel_whole", fromlist=["Tall"]); make = lambda: whole.Tall(a.run, a.raw, a.dir) if whole else Board(a.run, a.order.split(",")[::-1] if a.order else None, a.raw, a.dir)
-    if not (a.sabotage or a.export or a.check): return serve(make, a.log, whole.TOOLS if whole else TOOLS)
+    ap = argparse.ArgumentParser(prog="kirie.easel", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("--raw", action="store_true", help="shapes stay where the model puts them"); ap.add_argument("--order"); ap.add_argument("--log"); ap.add_argument("--dir", default="draw"); ap.add_argument("--check", nargs="?", const="*"); ap.add_argument("--export", action="store_true"); ap.add_argument("--sabotage", metavar="PART"); ap.add_argument("--whole", action="store_true", help="the tall paper of the whole figure (easel_whole.py)"); ap.add_argument("--arms", metavar="SCENE", help="an arm in another pose with its hand (easel_arms.py)")
+    a = ap.parse_args(); whole = a.whole and __import__("kirie.easel_whole", fromlist=["Tall"]); mod = __import__("kirie.easel_arms", fromlist=["Raised"]) if a.arms else whole; make = lambda: mod.Raised(a.run, a.arms, a.dir) if a.arms else whole.Tall(a.run, a.raw, a.dir) if whole else Board(a.run, a.order.split(",")[::-1] if a.order else None, a.raw, a.dir)
+    if not (a.sabotage or a.export or a.check): return serve(make, a.log, mod.TOOLS if mod else TOOLS)
     B = make()
-    if a.sabotage: sys.exit(0 if (whole.sabotage if whole else sabotage)(B, a.sabotage) else 1)
+    if a.sabotage: sys.exit(0 if (mod.sabotage if mod else sabotage)(B, a.sabotage) else 1)
     if a.export: B.export(B.cast.cels)
     elif a.check:
         for p in [p for p in B.order[::-1] if p in B.layers] if a.check == "*" else [a.check]: print(B.done(p, "looked at by hand")[0])

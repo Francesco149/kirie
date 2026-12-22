@@ -9,6 +9,7 @@ kirie draw NAME --fix                                                           
 kirie draw NAME --ask tails "frame 600,560,300: the thin lock ends in a box; it should grow out of the tail"   # one change, in words: a minute, twenty cents
 kirie draw NAME --only bows,bell --by claude:opus:low --by2 claude:opus:medium            # these parts, by these hands
 kirie draw NAME --whole                                                                   # the whole figure down to the soles: see below
+kirie draw NAME --arms                                                                    # arms in other poses, hands, things to hold: see below
 python -m kirie.easel_run NAME hair_front --by claude:opus:medium --seed draw             # one part, on top of what is in runs/NAME/draw
 python -m kirie.easel NAME --check                                                        # the easel's gates, by hand
 python -m kirie.easel_sheet NAME hair_front out.jpg DIR...                                # several drawings of a part side by side, with their cost
@@ -123,6 +124,39 @@ The cels go to `body/cels` and `legs/cels` with the numbers the rig asks for (`s
 
 **What it takes.** Suzu (black skirt, stockings, laced shoes) on her drawn upper body: 38 minutes and $12.40 with Opus medium and high, both reviews included; two asked changes afterwards 25 cents each. Without the reviews all her parts were there after 30 minutes. Kasumi (a kimono with camellias) under a **painted**
 upper body, traced instead of taken: 46 minutes, $10, no review. The hand and the legs are as good as the mannequin's: a better hand in `prompts/hand.txt` helps every character after it.
+
+## Arms, hands, things to hold
+
+`kirie draw NAME --arms` draws what [CAST.md](CAST.md) "Arms in other poses" lets the character file ask for: every pose's upper arm and forearm, every hand, every thing. It writes the files the rig reads, joints included; then `kirie rig NAME`. It needs a finished whole figure. If that was drawn, her own sleeve can be
+taken from; if it was painted, only the guide is there. `examples/suzu/arms_drawn.toml` is a character file for it.
+
+```sh
+kirie draw NAME --arms                                            # arms and things first, then the hands; then two blind reviews with their mends
+kirie draw NAME --arms hold,peace,tea                             # these poses, hands and things, drawn anew, no review
+kirie draw NAME --arms --ask peace_palm "frame 900,1700,700: the thumb is too long"      # one change; the parts are POSE_upper, POSE_fore, HAND_palm, HAND_fingers, THING, THING_swing
+kirie draw NAME --arms --finish --reviews 1                       # one more review of what is there
+kirie draw NAME --arms --export                                   # only write the files for the rig
+python -m kirie.easel NAME --arms hold --dir draw/arms --check    # the gates of one scene (a pose, or POSE:HAND), by hand; --sabotage PART
+```
+
+**What the drawer has.** The finished figure lies pale on the paper, without the arm that is drawn anew. On it, in blue:
+
+- the bones and the joint at the elbow, from `elbow` and `wrist` in the character file and the shoulder of her hanging arm;
+- `own`: her hanging arm as shapes, cut at the elbow and laid into the pose. So line, pattern, width and cuff are hers from the start, and what is left to draw is the bend: folds, shadows, weight;
+- a **hand with the right bones** (`kirie/hands.py`): palm and digits with the lengths of a grown hand, bent at their joints in three dimensions, turned to the viewer and flattened to outlines, with the nails where they show. Seven kinds: `grip`, `cradle` (one of two hands round something wide), `peace`,
+  `open`, `fist`, `point`, `pinch`. `[hands.X] kind = "..."` if the name does not say it. For something to hold the fingers are bent round its width.
+
+A pose for both arms is drawn on her right side, the other is its mirror image. A hand is drawn in the pose that comes with it, over the thing it holds and in the cuff it comes out of.
+
+**The gates**, besides `ink` and `palette` of the whole figure:
+
+| | Limit | Catches |
+|---|---|---|
+| sleeve | .72 to 1.35 of her own sleeve's width at four places; at the elbow .82 to 1.2 of the joint; 93 % of the round end; cuff .8 to 1.25, ending within .14 of a hand of the wrist; 45 % of the pattern's lines; three folds of its own on the inner side of a bent elbow | an arm that does not meet its other half, another sleeve, a pattern left out, a bent pipe |
+| hand | each digit .76 to 1.28 of the guide's length, .66 to 1.42 of its thickness, 45 % of it in the guide's place; none twice, none covered; nails where they show; the whole .86 to 1.16; the wrist goes on under the cuff | a finger missing, a stump, a sausage, a paw, a bare wrist, fingers on the wrong side of the thing |
+| thing | .84 to 1.18 of the guide's width where it is held, 80 % of its height without a hole, on the axis; what swings begins at its `root` | a cup that is too thin for the hand, or ends where the hand covers it |
+
+**What it takes.** Suzu: three poses (one for both arms), four hands, two things and a charm. 14 parts by Opus medium in 29 minutes and $7.30, the charm and one asked change $1, two reviews with their mends by Opus high 45 minutes and $12.60 (on a machine busy with other work). Hands and sleeves passed the gates at the first try; what the reviews found (23 faults a viewer would see in the first round, 17 in the second) no gate sees: a nail that sits crooked, fingers without joints, a pattern that breaks off. The gates measure, they do not see: look at every hand enlarged.
 
 ## Who draws, and what it costs
 

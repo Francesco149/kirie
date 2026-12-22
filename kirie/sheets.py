@@ -104,6 +104,7 @@ def _arms(S, info, params):
     """arms.jpg: a row for each pose: how it comes (the two pictures at the change side by side), and where its hand can be led; then its other hands, and the body turned and leaning"""
     P = []
     for q in info.values():
+        if q.get("both") and q["side"] == "l": continue
         C, k = q["side"].upper(), q["param"]; up = {k: 1}; P += [{k: .25}, {k: .499}, {k: .501}, {k: .75}, up, {**up, f"ParamArm{C}X": 1, f"ParamArm{C}Y": 1}, {**up, f"ParamArm{C}X": -1, f"ParamArm{C}Y": -1}, {**up, f"ParamArm{C}Y": 1}, {**up, B + "X": 10}, {**up, B + "X": -10, B + "Z": -10}]; more = [{**up, o["param"]: 1} for h, o in q["hands"].items() if h != q["hand"]]; P += more[:5] + [up] * (-len(more[:5]) % 5 if more else 0)
     S(P, "fit", 480, 5, "arms", {i for q in info.values() for i in (q["own"], q["upper"], q["fore"], *q["go"], *(v for o in q["hands"].values() for n, v in o.items() if n in ("palm", "thing", "fingers")))} | {"Head", "HairFront"})
 

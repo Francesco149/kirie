@@ -16,6 +16,8 @@ function dump() {
   for (let d = 0; d < n; d++) f[k++] = I.drawableRenderOrder[d];
   rows.push(Buffer.from(f.buffer));
 }
+// a clip that moves her eyelids or her breath itself does not get the player's own blinking and breathing on top
+if (clip) for (const [id, e] of [["ParamEyeLOpen", "eyeBlink"], ["ParamBreath", "breath"]]) if (clip.frames.some((f) => id in f) && m.effectAvailable(e)) m.setEffect(e, false);
 const read = []; const at = (id) => P.ids.indexOf(id);
 for (const pose of poses) {
   if (clip) { for (const [k, v] of Object.entries(pose)) I.parameterValues[at(k)] = v; m.animator.physics?.evaluate?.(1 / clip.fps); for (const [k, v] of Object.entries(pose)) m.setParameter(k, v); m.update(1 / clip.fps); read.push(Object.fromEntries([...outputs].map((o) => [o, I.parameterValues[at(o)]]))); }

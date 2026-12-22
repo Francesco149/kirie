@@ -1,0 +1,70 @@
+# Suzu with arms, hands and things that a language model draws. Goes to the end of the cast.toml of a figure drawn whole; then `kirie draw NAME --arms`, `kirie rig NAME`.
+# With `hands = ["open"]` in [body.arm_r] the hanging hand can change too.
+
+[arms.hold]
+side = "r"
+elbow = [0.120, 0.833]
+wrist = [0.290, 0.645]
+part = "her right arm raised in front of her chest, the forearm up, a drink in the hand"
+hand = "grip"
+hands = ["peace"]
+over = "hair"
+depth = [0.0, 0.3, 0.8]
+reach = [0.25, 0.7, 1.0, 0.4]
+
+[arms.raised]
+side = "r"
+elbow = [0.040, 0.790]
+wrist = [0.180, 0.535]
+part = "her right arm with the elbow out and the hand raised beside her cheek"
+hand = "peace"
+hands = ["open"]
+over = "hair"
+depth = [0.0, 0.1, 0.4]
+reach = [0.3, 0.3]
+way = "in"
+
+[arms.mug]
+side = "both"
+elbow = [0.105, 0.827]
+wrist = [0.384, 0.712]
+part = "both arms bent before her chest, both hands round one mug"
+hand = "cradle"
+hands = []
+over = "hair"
+depth = [0.0, 0.3, 0.7]
+reach = [0.35, 0.35, 0.9, 0.3]
+
+[hands.grip]
+side = "r"
+part = "her right hand closed round a cup, seen from the side of the fingers, nails painted black"
+holds = "tea"
+
+[hands.peace]
+side = "r"
+part = "her right hand making a peace sign, the palm to us, nails painted black"
+
+[hands.open]
+side = "r"
+part = "her right hand open, the palm to us"
+
+[hands.cradle]
+side = "r"
+part = "her right hand on one side of a mug that both hands hold, the fingers on its front, nails painted black"
+holds = "mug"
+
+[things.tea]
+part = "a tall clear plastic cup of bubble tea: milk tea with a soft gradient of two flat tones, a heap of round black pearls at the bottom, two or three ice cubes under the surface, a flat clear lid with a rim, and one thick lilac straw with a darker stripe that stands up out of the lid and leans a little to the right; one long flat light down the left side of the cup"
+upright = 1.0
+size = [0.66, 1.15]
+grip = 0.46
+swing = {part = "a small golden star charm on a short black ribbon tied in a tiny bow", root = [0.46, 0.33], amount = 16, length = 6}
+colours = ["#E3B98F", "#C9966B", "#F6E3CC", "#2A1C1E", "#EAF2F5", "#CFDDE4"]
+
+[things.mug]
+part = "a big round black mug with a wide lilac rim inside, a simple white cat face with pink cheeks on its front, and a heap of white whipped cream with two pink marshmallows above the rim"
+upright = 1.0
+size = [1.30, 1.10]
+grip = 0.60
+narrow = 0.94
+colours = ["#FFFFFF", "#F4EFF6", "#F3A6C0", "#D9D0E2"]
