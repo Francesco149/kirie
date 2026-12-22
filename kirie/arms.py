@@ -33,6 +33,7 @@ HUB = .6                                                                        
 DIP, FADE, DROP = .55, .34, 1.15                                                           # a hand with something in it changes: how far the arm dips on its way to the hub; over how much of the way the thing goes; how far below its place, in half face widths, a thing for two hands is taken up
 FLICK = 15.0                                                                            # degrees the wrist turns while a hand changes
 OVER = ("body", "hair", "head")
+PIECES = ("palm", "turn", "thing", "straw", "front", "swing", "fingers")                  # what a hand and what it holds are made of, back to front
 POP = ((0, .9), (.18, 1.03), (.34, 1.06), (.55, 1.02), (.8, 1), (1, 1))                  # how large a thing is that pops into the hand, from the moment the pose's own drawing is there to the end of the switch: nearly whole at once, a little too large, settled
 
 
@@ -51,12 +52,12 @@ class Hand:
 
 @dataclass
 class Thing:
-    name: str; pic: Pic; grip: np.ndarray; axis: np.ndarray; upright: float; swing: Pic | None = None; hang: dict = field(default_factory=dict); same: str | None = None; comes: str | None = None
+    name: str; pic: Pic; grip: np.ndarray; axis: np.ndarray; upright: float; swing: Pic | None = None; hang: dict = field(default_factory=dict); same: str | None = None; comes: str | None = None; straw: Pic | None = None; front: Pic | None = None; lean: float = 0.0; picture: str = ""
 
 
 @dataclass
 class Pose:
-    name: str; side: str; upper: Pic; fore: Pic; S: np.ndarray; E: np.ndarray; W: np.ndarray; hand: str; over: str; depth: tuple; reach: tuple; way: str | None; hands: list = field(default_factory=list); both: bool = False; lay: object = None; cuff: Pic | None = None; free: bool = False; via: object = None; via_name: str | None = None
+    name: str; side: str; upper: Pic; fore: Pic; S: np.ndarray; E: np.ndarray; W: np.ndarray; hand: str; over: str; depth: tuple; reach: tuple; way: str | None; hands: list = field(default_factory=list); both: bool = False; lay: object = None; cuff: Pic | None = None; free: bool = False; via: object = None; via_name: str | None = None; turn: str | None = None
     key = property(lambda s: s.name + "_l" if s.both and s.side == "l" else s.name)
 
 
@@ -84,15 +85,21 @@ def load(cast):
     """-> (poses in the order of the character file, hands, things), all empty without [arms]"""
     T = cast.t; d = cast.run / "arms"; poses, hands, things = [], {}, {}
     if not T.get("arms"): return poses, hands, things
-    for n, t in T.get("things", {}).items(): p = _pic(d / "things" / f"{n}.png", ("grip", "axis")); things[n] = Thing(n, p, np.array(p.j["grip"], float), _unit(p.j["axis"]), float(t.get("upright", 0)), _pic(d / "things" / f"{n}_swing.png", ("root",)) if t.get("swing") else None, t.get("swing") or {}, t.get("same"), t.get("comes"))
+    for n, t in T.get("things", {}).items():
+        m = t.get("is") or n; f = lambda k, need=(): _pic(d / "things" / f"{m}_{k}.png", need) if (d / "things" / f"{m}_{k}.png").exists() else None
+        if m not in T["things"] or T["things"][m].get("is"): raise Bad(f"[things.{n}] is = {m!r}: that is no thing with a picture of its own")
+        p = _pic(d / "things" / f"{m}.png", ("grip", "axis")); things[n] = Thing(n, p, np.array(p.j["grip"], float), _unit(p.j["axis"]), float(t.get("upright", 0)), _pic(d / "things" / f"{m}_swing.png", ("root",)) if t.get("swing") else None, t.get("swing") or {}, t.get("is") or t.get("same"), t.get("comes"), f("straw", ("foot", "tip")), f("front"), picture=m)
+        if things[n].straw: things[n].lean = float(t["lean"]) if "lean" in t else _leans(things[n], d / "things" / f"{n}.json") if m != n else 0.0
     for n, t in things.items():
         if t.comes not in (None, "pop", "fade"): raise Bad(f"[things.{n}] comes = {t.comes!r}: \"pop\" or \"fade\"")
     for n, t in T.get("hands", {}).items():
         q = d / "hands" / n; holds = t.get("holds"); p = _pic(q / "palm.png", ("W", "dir", "width", *(("grip", "axis") if holds else ())))
         if holds and holds not in things: raise Bad(f"[hands.{n}] holds {holds!r}, and there is no [things.{holds}]")
         hands[n] = Hand(n, p, _pic(q / "fingers.png") if (q / "fingers.png").exists() else None, np.array(p.j["W"], float), _unit(p.j["dir"]), float(p.j["width"]), p.j.get("side", t.get("side", "r")), np.array(p.j["grip"], float) if holds else None, _unit(p.j["axis"]) if holds else None, holds)
+    turns = {t.get("turn") for t in T["arms"].values()}
     for n, t in T["arms"].items():
         s = t.get("side", "r")
+        if (h := t.get("turn")) and (h not in hands or hands[h].holds or s == "both" or T["hands"].get(t.get("hand"), {}).get("holds")): raise Bad(f"[arms.{n}] turn = {h!r}: a hand of [hands] that holds nothing, for a pose of one arm that holds nothing")
         if s not in ("r", "l", "both"): raise Bad(f"[arms.{n}] side = {s!r}: \"r\", \"l\" or \"both\"")
         if (h := t.get("hand")) not in hands: raise Bad(f"[arms.{n}] hand = {h!r}, and there is no [hands.{h}]")
         if (o := t.get("over", "hair")) not in OVER: raise Bad(f"[arms.{n}] over = {o!r}: one of {', '.join(OVER)}")
@@ -105,16 +112,23 @@ def load(cast):
         for s_, u, f in ((s, u, f),) if s != "both" else (("r", u, f), ("l", *g)):
             E = np.array(f.j["E"], float)
             if np.hypot(*(E - u.j["E"])) > 3: raise Bad(f"arms/{n}: upper arm and forearm do not name the same elbow")
-            poses.append(Pose(n, s_, u, f, np.array(u.j["S"], float), E, np.array(f.j["W"], float), h if s_ == "r" or s != "both" else hl, o, *rest, [h if s_ == "r" or s != "both" else hl] + ([] if s == "both" else [k for k in t.get("hands", [k for k in hands if k != h and not _two(T, k)]) if k != h]), s == "both", cuff=next((_pic(c) if k else _mirror(_pic(c), x) for k, c in ((1, d / n / ("cuff_l.png" if s == "both" and s_ == "l" else "cuff.png")), *(((0, d / n / "cuff.png"),) if s == "both" and s_ == "l" and not (d / n / "fore_l.png").exists() else ())) if c.exists()), None), free=bool(f.j.get("free") and u.j.get("free"))))
+            poses.append(Pose(n, s_, u, f, np.array(u.j["S"], float), E, np.array(f.j["W"], float), h if s_ == "r" or s != "both" else hl, o, *rest, [h if s_ == "r" or s != "both" else hl] + ([] if s == "both" else [k for k in t.get("hands", [k for k in hands if k != h and not _two(T, k) and k not in turns]) if k != h]), s == "both", cuff=next((_pic(c) if k else _mirror(_pic(c), x) for k, c in ((1, d / n / ("cuff_l.png" if s == "both" and s_ == "l" else "cuff.png")), *(((0, d / n / "cuff.png"),) if s == "both" and s_ == "l" and not (d / n / "fore_l.png").exists() else ())) if c.exists()), None), free=bool(f.j.get("free") and u.j.get("free")), turn=t.get("turn")))
     for t in things.values(): t.comes = t.comes or ("pop" if any(p.free for p in poses) else "fade")      # (figures with a round joint were made with the fade, and stay as they are)
     names = {n: t.get("via", "mid" if "mid" in T["arms"] and n != "mid" else None) or None for n, t in T["arms"].items()}; mids = {p.name: p for p in poses if p.name in names.values()}
     for p in (poses := [p for p in poses if p.name not in mids]):
         if (v := names[p.name]) and v not in mids: raise Bad(f"[arms.{p.name}] via = {v!r}, and there is no [arms.{v}]")
         if v and not (p.free and mids[v].free): raise Bad(f"[arms.{p.name}] via = {v!r}: only for arms without a round joint")
         if v: p.via, p.via_name = _side(mids[v], p), v
+        if p.turn and not p.free: raise Bad(f"[arms.{p.name}] turn: only for arms without a round joint")
     for p in [*poses, *(p.via for p in poses if p.via)]: p.free and _inked(p)
     if any(p.free for p in poses): hands = {n: _tuck(h) for n, h in hands.items()}
     return sorted(poses, key=lambda p: p.both), hands, things                              # (of two poses that are on the later one is seen: one for both arms goes before all others)
+
+
+def _leans(t, f):
+    """a thing that is another one's picture: how its straw leans in its own drawing, against that picture's"""
+    if not f.exists() or "straw" not in (j := json.loads(f.read_text())): return 0.0
+    a = lambda foot, tip, axis: ang(np.subtract(tip, foot)) - ang(axis); return wrap(a(*j["straw"][:2], j["axis"]) - a(t.straw.j["foot"], t.straw.j["tip"], t.axis))
 
 
 def _two(T, hand): return any(t.get("side") == "both" and hand in (t.get("hand"), t.get("hand_l")) for t in T.get("arms", {}).values())
@@ -230,6 +244,12 @@ def sides(p, A, B, n=41):
     for i, t in enumerate(np.linspace(0, 1, n)):
         for k, sg in enumerate((-1, 1)): c = ((A + t * (B - A) + sg * u[:, None] * nrm - [x, y]) / q).astype(int); ok = (c >= 0).all(1) & (c[:, 0] < a.shape[1]) & (c[:, 1] < a.shape[0]); on = np.zeros(len(u), bool); on[ok] = a[c[ok, 1], c[ok, 0]]; o[i, k] = u[np.argmin(on)] if not on.all() else u[-1]
     return nd.gaussian_filter1d(o, 2.0, axis=0, mode="nearest")
+
+
+def tilt(V, foot, tip, axis, d):
+    """a straw leans over by d degrees: what of it looks out of the lid turns about the hole; what stands below it, seen through the cup, goes the other way and ends at the height it did, at the drink"""
+    if not d: return V
+    a = tip - foot; L = np.hypot(*a); X = V - foot; n = np.array([-axis[1], axis[0]]); t0 = np.radians(wrap(ang(a) - ang(axis))); w = ss(0, .14, X @ a / L / L)[:, None]; return V + w * (rot(X, d) - X) + (1 - w) * np.outer(X @ axis * (np.tan(t0 + np.radians(d)) - np.tan(t0)), n)
 
 
 def fill(V, A, B, own, other, w):
@@ -354,7 +374,7 @@ class Rig:
         def draw():
             for h in H.values(): self._lay(h, "palm")
             self.mesh(f"Fore{n}", p.fore.a, p.fore.box, flesh, move=(XY, lambda q, V: pull(V, E, W, led(q)[3])))
-            for h in H.values(): self._lay(h, "thing"); self._lay(h, "swing"); self._lay(h, "fingers")
+            for h in H.values(): self._held(h); self._lay(h, "fingers")
         self.late.append((p.over, 1, draw)); self._tell(p, A, mid, r, long, H, n)
 
     level = 40.0                                                                        # degrees a wrist gives way for a thing that stays upright, in a switch
@@ -369,7 +389,7 @@ class Rig:
     def same(self, p, o): return False                                                      # (arms_free.py: one thing in two poses)
 
     def _tell(self, p, A, mid, r, long, H, n, **more):
-        C = p.side.upper(); S, E, W = p.S, p.E, p.W; self.info[p.key] = dict(side=p.side, S=S.tolist(), E=E.tolist(), W=W.tolist(), hang=[A.S.tolist(), mid.tolist(), A.Wr.tolist()], radius=r, long=[float(v) for v in long], reach=list(p.reach), depth=list(p.depth), over=p.over, param=self.param(p), **({"same": t.same or t.name} if (t := self.things.get(self.hands[p.hand].holds)) else {}), upper=f"Arm{n}_upper", fore=f"Fore{n}", go=[f"Go{n}_upper", f"Go{n}_fore"], own="Arm" + C, hand=p.hand, hands={h: dict(v["ids"], param=f"ParamHand{C}_{h}", thing_name=self.hands[h].holds, upright=self.things[self.hands[h].holds].upright if self.hands[h].holds else 0, grip=v["grip"].tolist() if v["grip"] is not None else None, axis=v["axis"].tolist() if v["axis"] is not None else None) for h, v in H.items()}, **more)
+        C = p.side.upper(); S, E, W = p.S, p.E, p.W; self.info[p.key] = dict(side=p.side, S=S.tolist(), E=E.tolist(), W=W.tolist(), hang=[A.S.tolist(), mid.tolist(), A.Wr.tolist()], radius=r, long=[float(v) for v in long], reach=list(p.reach), depth=list(p.depth), over=p.over, param=self.param(p), **({"same": t.same or t.name} if (t := self.things.get(self.hands[p.hand].holds)) else {}), upper=f"Arm{n}_upper", fore=f"Fore{n}", go=[f"Go{n}_upper", f"Go{n}_fore"], own="Arm" + C, hand=p.hand, hands={h: dict(v["ids"], param=f"ParamHand{C}_{h}", thing_name=self.hands[h].holds, upright=self.things[self.hands[h].holds].upright if self.hands[h].holds else 0, grip=v["grip"].tolist() if v["grip"] is not None else None, axis=v["axis"].tolist() if v["axis"] is not None else None, **({"straw_at": [v["stands"][0].tolist(), tilt(v["stands"][1][None], *v["stands"], v["lean"][1]({x: float(x == self.param(p)) for x in v["lean"][0]}))[0].tolist()]} if v["stands"] else {})) for h, v in H.items()}, **more)
 
     def _hand(self, p, h, j, turns, first, also=()):
         """one hand at the end of one forearm: laid on by its wrist and the direction it is drawn for; what it holds stands upright if it should, and the wrist gives way for it"""
@@ -383,7 +403,7 @@ class Rig:
         if h.name != p.hand: j = self._turn(f"Has{n}", j, W, {k + h.name: ON}, lambda q: dict(angle=out * FLICK * float(np.clip((1 - q[k + h.name]) / .5, 0, 1)), opacity=float(q[k + h.name] >= .5)))
         for o in p.hands[1:] if h.name == p.hand else p.hands[p.hands.index(h.name) + 1:]: j = self._turn(f"Has{n}_not_{o}", j, W, {k + o: ON}, lambda q, o=k + o: dict(angle=out * FLICK * float(np.clip(q[o] / .5, 0, 1)), opacity=float(q[o] < .5)))
         put = lambda V: W + rot((np.asarray(V, float) - h.W) * [flip, 1], base); L = {"palm": (h.palm, put), **({"fingers": (h.fingers, put)} if h.fingers else {})}
-        if t: grip = put(h.grip); turn = ang(axis) - ang(t.axis); L["thing"] = (t.pic, lambda V: grip + rot(np.asarray(V, float) - t.grip, turn)); T_ = L["thing"][1]
+        if t: grip = put(h.grip); turn = ang(axis) - ang(t.axis); L["thing"] = (t.pic, lambda V: grip + rot(np.asarray(V, float) - t.grip, turn)); T_ = L["thing"][1]; L.update({q: (x, T_) for q, x in (("straw", t.straw), ("front", t.front)) if x})
         if t and t.swing: L["swing"] = (t.swing, T_)
         own = {}
         if t:                                                                              # what is held does not come and go from one frame to the next
@@ -400,7 +420,9 @@ class Rig:
                     self.P(x, -1, 1); C_ = "R" if p.both else C
                     if self.phys is not None: self.phys.hang(f"Held_{t.name}", [(f"ParamArm{C_}X", 60, "X"), (self.param(p), 30, "X"), ("ParamBodyAngleX", 40, "X"), ("ParamBodyAngleZ", 40, "Angle")], (x,), float(t.swing.a.shape[0] * t.swing.box[2]), t.hang.get("length"))
                 own["swing"] = self._turn(f"Swing{n}", i, at, {x: (-1, 0, 1)}, lambda q: float(t.hang.get("amount", 14)) * q[x])
-        return dict(parent=j, own=own, L=L, ids={q: f"Hand{C}_{q}{tag}" for q in L}, grip=grip, axis=axis, tex={q: f"{'Thing_' + t.name + ('_swing' if q == 'swing' else '') if q in ('thing', 'swing') else 'Hand_' + h.name + '_' + q}" for q in L})
+        if t and t.straw: own.update(straw=i, front=i)
+        stands = [T_(np.array(t.straw.j[k], float)) for k in ("foot", "tip")] + [axis] if t and t.straw else None      # (the straw is a piece of its own: it leans about the hole of the lid)
+        return dict(parent=j, own=own, stands=stands, lean=({}, lambda q: t.lean) if stands else None, L=L, ids={q: f"Hand{C}_{q}{tag}" for q in L}, grip=grip, axis=axis, tex={q: f"{'Thing_' + t.picture + ('' if q == 'thing' else '_' + q) if q in ('thing', 'swing', 'straw', 'front') else 'Hand_' + h.name + '_' + q}" for q in L})
 
     def _both(self, p, A, mid, hub, later, r, long):
         """one arm of a pose for both. What they hold goes with her chest and is led by ParamArmRX and RY; both hands are one piece with it; each arm reaches for its hand, wherever that is"""
@@ -428,13 +450,17 @@ class Rig:
         H = {p.hand: self._hand(p, h, pair["at"], {}, False)}; pair[p.side] = (H[p.hand], lambda: self.mesh(f"Fore{n}", p.fore.a, p.fore.box, fore, move=(main, lambda q, V: pull(V, E, W, led(q)[3]))))
         if len(pair) == 3:
             def draw():
-                S_ = [pair[s] for s in "rl"]; [self._lay(h, "palm") for h, _ in S_]; [f() for _, f in S_]; self._lay(S_[0][0], "thing"); self._lay(S_[0][0], "swing"); [self._lay(h, "fingers") for h, _ in S_]
+                S_ = [pair[s] for s in "rl"]; [self._lay(h, "palm") for h, _ in S_]; [f() for _, f in S_]; self._held(S_[0][0]); [self._lay(h, "fingers") for h, _ in S_]
             self.late.append((p.over, 1, draw))
         self._tell(p, A, mid, r, long, H, n, both=p.name, lead="R")
-        if p.side == "l": self.info[p.key]["hands"][p.hand] |= {q: v for q, v in self.info[p.name]["hands"][p.hand].items() if q in ("thing", "swing")}      # (there is one thing: her right hand has it)
+        if p.side == "l": self.info[p.key]["hands"][p.hand] |= {q: v for q, v in self.info[p.name]["hands"][p.hand].items() if q in ("thing", "straw", "front", "swing")}      # (there is one thing: her right hand has it)
 
     def _lay(self, h, q):
-        if q in h["L"]: pic, put = h["L"][q]; self.mesh(h["ids"][q], pic.a, pic.box, h["own"].get(q, h["parent"]), h["tex"][q], put)
+        if q in h["L"]: pic, put = h["L"][q]; self.mesh(h["ids"][q], pic.a, pic.box, h["own"].get(q, h["parent"]), h["tex"][q], put, *(((h["lean"][0], lambda p, V: tilt(V, *h["stands"], h["lean"][1](p))), 40) if q == "straw" else ()))
+
+    def _held(self, h):
+        """the thing: whole, its straw in it, what of its lid lies before the straw, what hangs from it"""
+        for q in ("thing", "straw", "front", "swing"): self._lay(h, q)
 
     def mesh(self, id, a, box, parent, tex=None, put=None, move=None, step=None):
         """a stiff piece: few points, no keys (but move: (axes, fn(params, points)). One picture is packed once, however many poses show it"""

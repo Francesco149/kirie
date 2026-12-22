@@ -4,6 +4,7 @@ import json, re, shutil, subprocess
 import cv2
 import numpy as np
 from PIL import Image
+from .arms import PIECES
 from .gates_model import body_poses, poses
 from .look import Shot, sheet
 
@@ -106,7 +107,7 @@ def _arms(S, info, params):
     for q in info.values():
         if q.get("both") and q["side"] == "l": continue
         C, k = q["side"].upper(), q["param"]; up = {k: 1}; a, b = q["via"]["at"] if q.get("via") else (.25, .5); P += ([{k: a}, {k: b - .001}, {k: b + .001}, {k: .75}] if not q.get("via") else [{k: a - .002}, {k: a + .002}, {k: b - .002}, {k: b + .002}]) + [up, {**up, f"ParamArm{C}X": 1, f"ParamArm{C}Y": 1}, {**up, f"ParamArm{C}X": -1, f"ParamArm{C}Y": -1}, {**up, f"ParamArm{C}Y": 1}, {**up, B + "X": 10}, {**up, B + "X": -10, B + "Z": -10}]; more = [{**up, o["param"]: 1} for h, o in q["hands"].items() if h != q["hand"]]; P += more[:5] + [up] * (-len(more[:5]) % 5 if more else 0)
-    S(P, "fit", 480, 5, "arms", {i for q in info.values() for i in (q["own"], q["upper"], q["fore"], *q["go"], *(q["via"][x] for x in ("upper", "fore", "palm") if q.get("via")), *(v for o in q["hands"].values() for n, v in o.items() if n in ("palm", "thing", "fingers")))} | {"Head", "HairFront"})
+    S(P, "fit", 480, 5, "arms", {i for q in info.values() for i in (q["own"], q["upper"], q["fore"], *q["go"], *(q["via"][x] for x in ("upper", "fore", "palm") if q.get("via")), *(v for o in q["hands"].values() for n, v in o.items() if n in PIECES))} | {"Head", "HairFront"})
 
 
 def make(cast, with_film=True):

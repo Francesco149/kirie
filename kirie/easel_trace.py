@@ -32,13 +32,19 @@ from .rig import cel
 
 LIM = dict(swing=9.0, swell=.10, same=11.0, slip=45, hole=2600, turn=(-20, 20), gap=.015, tuck=.25, under=.15, inside=.05, behind=.02, thin=(.55, .95), pair=14.0)
 LIMS = tall.easel.LIM
+LID = .8                                                                                # how much of the lid's plastic one sees before the straw that stands behind it
 HAND = "palm|thumb|index|middle|ring|pinky|nail|wrist|hand|web|mid_|g[0-9]"
 
 
 def design(cast, pose): f = cast.run / "arms/design" / f"{pose}.png"; return f if f.exists() else None
 
 
-def poses(cast): return [p for p in cast.t.get("arms", {}) if design(cast, p)] + (["hang"] if design(cast, "hang") and "hang" not in cast.t.get("arms", {}) else [])
+def poses(cast): return [p for p in (*cast.t.get("arms", {}), *turning(cast.t)) if design(cast, p)] + (["hang"] if design(cast, "hang") and "hang" not in cast.t.get("arms", {}) else [])
+
+
+def turning(T):
+    """hands half way through turning over ([arms.POSE] turn = "HAND"): a design of its own, of which only the hand is new; the sleeve is that pose's -> {hand: pose}"""
+    return {t["turn"]: p for p, t in T.get("arms", {}).items() if t.get("turn") and t["turn"] not in T["arms"]}
 
 
 # -- the design on the paper ---------------------------------------------------------------------------------------------
@@ -139,7 +145,7 @@ def rough(P, W, corner_at, line):
 class Traced(Tall):
     beside = 0                                                                             # (beside a hand lies the finished figure, which the design has a little otherwise)
     def __init__(self, run, scene, dir="draw/arms"):
-        super().__init__(run, raw=False, dir="draw/whole"); c = self.cast; self.scene = self.pose = P = scene; self.dir = c.run / dir; self.dir.mkdir(exist_ok=True, parents=True); T = c.t; self.hang = P == "hang"; a = self.arm = T.get("arms", {}).get(P, {}) if not self.hang else {"side": "both"}; H = T.get("hands", {}); self.both = a.get("side") == "both"; self.side = "l" if a.get("side") == "l" else "r"
+        super().__init__(run, raw=False, dir="draw/whole"); c = self.cast; self.scene = self.pose = P = scene; self.dir = c.run / dir; self.dir.mkdir(exist_ok=True, parents=True); T = c.t; self.hang = P == "hang"; self.host = turning(T).get(P); a = self.arm = {"side": "both"} if self.hang else dict(T["arms"][self.host], hand=P) if self.host else T.get("arms", {}).get(P, {}); H = T.get("hands", {}); self.both = a.get("side") == "both"; self.side = "l" if a.get("side") == "l" else "r"
         self.sides_ = ("r", "l") if self.both and (self.hang or a.get("hand_l")) else (self.side,); own = lambda s, k: a.get(f"{k}_l") if self.both and s == "l" else a.get(k); tag = lambda s: "_l" if self.both and s == "l" else ""; self.hand = {s: own(s, "hand") for s in self.sides_}; self.held = None if self.hang else H[self.hand[self.sides_[0]]].get("holds"); size = np.array([self.W0, self.H0], float); o = np.array([self.ox, 0.0])
         self.J = {}
         for s in self.sides_:                                                              # shoulder of the arm that hangs; elbow and wrist read off the design
@@ -158,6 +164,7 @@ class Traced(Tall):
                 g2.append([add(f"{h}_palm", s, f"the HAND: {H[h]['part']}" + (f". Here: all of it that is not on `{h}_fingers` yet: back of the hand or palm, heel, wrist, what looks out behind the {self.held}" if self.held else ". All of it"), (f"Under `{h}_fingers` the hand goes on by a finger's width or more, plain skin. " if self.held else "") + f"Under the cuff the wrist goes on by {int(.22 * self.man.hand)} pixels or more, as wide as it is, towards {at(j['E'])}", "no sleeve, no cuff"), add(f"{P}_cuff{q}", s, "what is seen of the INSIDE of the cuff, behind the hand: the far rim of its opening and the dark cloth inside it, often only a small dark corner on both sides of the wrist", "It is one piece, the whole opening: it goes on behind the wrist from the one side to the other, and under the near rim of the forearm's cuff by 40 pixels", "no hand, nothing of the outside of the cuff but its far rim")])
                 g3.append([add(f"{P}_upper{q}", s, f"the UPPER ARM of {where(s)} in its sleeve: what is seen of it behind and beside the forearm", f"Under the forearm it goes on as the cloth of a bent arm would: past the elbow at {at(j['E'])} by nearly half its width, ending there in a full soft bow, closed with ink, which nowhere looks out from behind the forearm. At its top it goes on under the collar band of the sweater, up to its shoulder at {at(j['S'])} and a little beyond, closed there in a smooth round cap", "no forearm, no collar band", "It is a whole sleeve, wide enough to belong to the forearm, also where little of it is seen")])
             G = [[g0]] if g0 else []; G += [g1, g2 + g3]
+        if self.host: p = f"{P}_palm"; self.names, self.of, G = {p: self.side}, {p: p}, [[[p]]]
         self.waves = G; gone = {f"arm_{s}" for s in self.sides_} | ({"arm_l"} if self.both else set()); self.was = {p: self.layers.get(p) for p in ("arm_r", "arm_l")}
         # the design, in the paper's pixels and her colours
         D = np.asarray(Image.open(design(c, P)).convert("RGB")); f = 3; q = (self.W // f, self.H // f); C = np.empty((q[1], q[0], 3), np.float32); C[:] = self.bg
@@ -171,7 +178,8 @@ class Traced(Tall):
         self.M = np.asarray(Image.open(keep)); self.empty = self._empty(); x0, y0, s = self.frame_all(); part = self.M[int(max(y0, 0)):int(y0 + s), int(max(x0, 0)):int(x0 + s)]; self.wide = self.line; M, self.M = self.M, part; self.line = self._line(cv2.cvtColor(part, cv2.COLOR_RGB2GRAY))[0]; self.M = M; self.snap = Snap(lab(self.M), self.ink, self.line); self.refs.clear(); m = part[::4, ::4].reshape(-1, 3).astype(np.float32); self.hers = [np.array(s.color, float) for p, L in self.layers.items() for s in L.shapes if s.closed and s.color is not None]; self.named = [*self.named, *[v for v, sh in self._palette(m[np.abs(m - self.bg).max(-1) > 10], 80) if sh > 5e-5]]
         # what lies on the paper
         i = min(self.order.index(p) for p in gone); up = [p for p in self.names if "_upper" in p or self.hang][::-1]; self.order = [p for p in self.order if p not in gone]; self.order[i:i] = up; self.figure = [p for p in self.order if p in self.layers and p not in gone]; self.order += [p for p in self.names if p not in up][::-1]; self.layers = {p: L for p, L in self.layers.items() if p in self.figure}; self.mine_ = {p: None for p in self.names}
-        for p in self.names:
+        if self.host: self.order[i:i] = [f"{self.host}_upper"]; self.order[-1:-1] = [f"{self.host}_cuff"]; self.order.append(f"{self.host}_fore")      # (the sleeve is there: the hand comes out of its cuff)
+        for p in [*self.names, *([f"{self.host}_{k}" for k in ("upper", "cuff", "fore")] if self.host else [])]:
             if (g := self.dir / f"{p}.txt").exists(): self.layers[p] = Layer(p); self.layers[p].shapes = [tall.parse(l) for l in g.read_text().splitlines() if l.strip()]
         self.said = {}
 
@@ -351,7 +359,7 @@ class Traced(Tall):
             A = self.arm_of(L); n = [n for n, S_ in zip(("the hand (palm, thumb, index ..)", "the inside of the cuff (cuff_in..)"), (A[1], A[2])) if not S_]; ids = [q.id for q in L.shapes if q.kind == "fill"]; first = next((i for i, q in enumerate(ids) if re.match(HAND, q)), None); self.said["pieces"] = 3 - len(n)
             if n: say(W, 1400, f"names: there is no {' and no '.join(n)}: the arm is taken apart by these names")
             elif not (max(i for i, q in enumerate(ids) if q.startswith("cuff_in")) < first < max([i for i, q in enumerate(ids) if q.startswith("cuff") and not q.startswith("cuff_in")], default=-1)): say(W, 1400, "names: back to front they are cuff_in.., the hand, cuff..: the hand comes out of the cuff")
-        if all(have(p) for p in self.names):
+        if all(have(p) for p in self.names) and not self.host:                             # (round a hand that turns over the sleeve is another picture's, and may lie a little otherwise)
             U = [u for u in self.uncovered() if u[1] == part]; self.said["cover"] = sum(u[0] for u in U); X += [(u[0], u[2], u[3]) for u in U[:4]]
         X += self.palette(part)
         if frame is None: return X
@@ -490,16 +498,31 @@ class Traced(Tall):
             if have(p): (self.dir / f"{p}.svg").write_text(self.layers[p].svg((self.W, self.H)))
         if self.hang: return self._hang(save, made)
         held = {}
-        if self.held and have(self.held): g, x = self.holds(); held = dict(grip=g - o, axis=x); t = self.cast.t["things"][self.held]; save(f"things/{self.held}.png", self.layers[self.held], **held, **({"straw": np.array(t["straw"], float)} if "straw" in t else {}))
+        if self.held and have(self.held): g, x = self.holds(); held = dict(grip=g - o, axis=x); t = self.cast.t["things"][self.held]; self._thing(save, held, {"straw": np.array(t["straw"], float)} if "straw" in t else {}, o)
         for s in self.sides_:
             q = "_l" if self.both and s == "l" else ""; j = {k: v - o for k, v in self.J[s].items()}; h = self.hand[s]; v = _unit(j["W"] - j["E"])
             if have(p := f"{P}_upper{q}"): save(f"{P}/upper{q}.png", self.layers[p], S=j["S"], E=j["E"], free=True)
             if have(p := f"{P}_fore{q}"): save(f"{P}/fore{q}.png", self.layers[p], E=j["E"], W=j["W"], free=True)
             if have(p := f"{P}_cuff{q}"): save(f"{P}/cuff{q}.png", self.layers[p], E=j["E"], W=j["W"])
             if have(p := f"{h}_palm"): wide = max(self.across(p, self.J[s]["W"] + t * v, v) for t in range(40, 520, 40)); save(f"hands/{h}/palm.png", self.layers[p], W=j["W"], dir=v, width=wide, wrist=self.across(p, self.J[s]["W"], v), side=s, **({"view": w} if (w := self.cast.t["hands"][h].get("view")) else {}), **held)
-            if have(p := f"{h}_fingers"): save(f"hands/{h}/fingers.png", self.layers[p])
+            if have(p := f"{h}_fingers"): save(f"hands/{h}/fingers.png", self._shaded(p, held, o))
             else: (d / f"hands/{h}/fingers.png").unlink(missing_ok=True)
         return made
+
+    def _thing(self, save, held, straw, o):
+        """what is held, taken apart by the names of its shapes: straw.. is a cel of its own, that can lean; of lid.. what lies before the hole (below lid_slit, the front of that hole) comes once more, over the straw; shadow.. are those of her fingers and go with them"""
+        n = self.held; S = self.layers[n].shapes; K = lambda f: (lambda q: (setattr(q, "shapes", [s for s in S if f(s)]), q)[1])(Layer("t")); stem, slit = lambda s: s.id.startswith("straw"), next((s for s in S if s.id == "lid_slit"), None); save(f"things/{n}.png", K(lambda s: not stem(s) and not s.id.startswith("shadow")), **held, **straw)
+        for k in ("straw", "front"): (self.cast.run / f"arms/things/{n}_{k}.png").unlink(missing_ok=True)
+        if not any(map(stem, S)) or not straw or slit is None: return
+        save(f"things/{n}_straw.png", K(stem), foot=straw["straw"][0], tip=straw["straw"][1]); a, at = self._raster(K(lambda s: s.id.startswith("lid"))); P = slit.curve(2.0)[0]; P = P[np.argsort(P[:, 0])]; yy, xx = np.mgrid[:a.shape[0], :a.shape[1]]; low = yy + at[1] > np.interp(xx + at[0], P[:, 0], P[:, 1]) - max(slit.width) / 2; dark = np.clip((130 - a[..., :3].max(-1)) / 60.0, 0, 1); a[..., 3] = (a[..., 3] * low * (LID + (1 - LID) * dark)).round(); save(f"things/{n}_front.png", (a, at))
+
+    def _shaded(self, part, held, o):
+        """the fingers' part with the shadows they throw on what they hold, as far as that reaches: on the picture that is shown there (`is`), not on the one that was drawn here"""
+        S = [s for s in self.layers[self.held].shapes if s.id.startswith("shadow")] if self.held in self.layers else []
+        if not S: return self.layers[part]
+        big = lambda L: max((q for q in L if q.kind == "fill"), key=lambda q: float(np.prod(np.ptp(q.P, 0)))).curve(3.0)[0]; m = self.cast.t["things"][self.held].get("is"); P = big(self.layers[self.held].shapes); f = self.dir / f"{m}.txt"; g = self.cast.run / f"arms/things/{m}.json"
+        if m and f.exists() and g.exists(): j = json.loads(g.read_text()); P = held["grip"] + o + rot(big([tall.parse(l) for l in f.read_text().splitlines() if l.strip()]) - (np.array(j["grip"]) + o), ang(held["axis"]) - ang(j["axis"]))
+        L, K = Layer("f"), Layer("s"); L.shapes = [*[Shape(f"{s.id}_", "fill", s.P, s.corner, s.color) for s in S], *self.layers[part].shapes]; K.shapes = L.shapes[:len(S)]; a, at = self._raster(L); size = a.shape[1::-1]; c, al = self.layers[part].render(at, 1.0, size, 2); d, sh = K.render(at, 1.0, size, 2); z = np.zeros(a.shape[:2], np.uint8); cv2.fillPoly(z, [np.round((P - at) * 16).astype(np.int32)], 255, cv2.LINE_AA, 4); w = (cv2.erode(z, np.ones((3, 3), np.uint8), iterations=int(self.outline / 2)) / 255.0)[..., None]; c = c + (1 - al[..., None]) * d * w; al = al + (1 - al) * sh * w[..., 0]; return np.dstack([np.where(al[..., None] > 1e-3, c / np.maximum(al[..., None], 1e-3), 0), al * 255]).round().clip(0, 255).astype(np.uint8), at
 
     def _hang(self, save, made):
         """the hanging arms: the body sheet's own (easel_whole.py draws them from its folder and writes the sheet), and, for a hand that can change there, the arm in pieces"""
@@ -596,7 +619,7 @@ def run(a, c, S):
             with ThreadPoolExecutor(3) as ex: list(ex.map(lambda g: draw(scene, g), [g for g in w if g]))
         for n in range(1):                                                                 # the finished arm: what no part was asked for goes to the part it lies next to
             todo = {}
-            for _, p, f, w in board(scene).uncovered(): todo.setdefault(p, []).append(f"- frame {Board._f(f)}: {w}")
+            for _, p, f, w in (lambda B: [] if B.host else B.uncovered())(board(scene)): todo.setdefault(p, []).append(f"- frame {Board._f(f)}: {w}")
             if not todo: break
             for p, w in todo.items(): print(f"            the whole: {p}: {'; '.join(w[:3])}", flush=True); z = session(scene, [p], a.by2 or a.by, say="\n".join(w[:6]), tag=f"_w{n + 1}"); z and keep(scene, [p], z)
     try:
