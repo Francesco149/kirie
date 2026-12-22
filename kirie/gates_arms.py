@@ -61,7 +61,8 @@ def rest(cast, m3, info, r, R):
         f = cast.run / f"arms/design/{n.removesuffix('_l')}.png"
         if not q.get("free") or not f.exists() or n.endswith("_l") and info.get(n[:-2]): continue
         j = json.loads(f.with_suffix(".json").read_text()); S = Shot(m3, [{q["param"]: 1}]); both = [q] + [z for z in info.values() if z is not q and z.get("both") and z.get("both") == q.get("both")]; mine = {i for z in both for i in _pieces(z)}; z = np.concatenate([S.points(0, i) for i in mine if S.op[0, S.ids.index(i)] > 0]); box = (*(z.min(0) - 5), *(z.max(0) + 5)); w = 700; seen = None
-        for i, a in S.layers(0, box, w): k = a[..., 3]; seen = np.zeros_like(k) if seen is None else seen; seen = np.maximum(seen * (1 - k), k * (i in mine))
+        odd = {z["hands"][z["hand"]].get("thing") for z in both if (cast.t.get("things", {}).get(z["hands"][z["hand"]].get("thing_name")) or {}).get("same")}      # (the same cup as in another picture has that one's colours, not this one's)
+        for i, a in S.layers(0, box, w): k = a[..., 3]; seen = np.zeros_like(k) if seen is None else seen; seen = np.maximum(seen * (1 - k), k * (i in mine - odd))
         im = np.asarray(Image.open(f).convert("RGB").crop([int(round((box[i] - j["at"][i % 2]) / j["px"])) for i in range(4)]).resize(seen.shape[::-1], Image.BOX)).astype(float); d = np.abs(ndi(S.draw(0, box, w, smooth=2)) - ndi(im)).max(-1); m = nd.binary_erosion(seen > .5, iterations=2); v = 100 * float((d[m] > 60).mean()); ok = v <= LIM["arm_rest"]; R.add("rest", f"arm {n}", round(v, 2), LIM["arm_rest"], ok, note="" if ok else "per cent of the arm that are not what the design shows there")
 
 
@@ -74,16 +75,18 @@ def _notch(S, k, ids, box, r, w=300):
     L = [a[..., 3] for _, a in S.layers(k, box, w, only=set(ids))]; m = np.pad(np.max(L, 0) > .5, 40); q = (box[2] - box[0]) / w / r; n = max(1, int(.10 / q)); y, x = np.ogrid[-n:n + 1, -n:n + 1]; full = nd.binary_closing(m, x * x + y * y <= n * n); return float((nd.binary_fill_holes(full) & ~m).sum()) * q * q
 
 
-def _folded(S, k, id, D, j):
-    """the share of a mesh that lies on its face"""
-    T = S.T[S.ids.index(id)]; f = lambda P: (lambda a, b, c: (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1]))(*(P[T[:, i]] for i in range(3))); a, b = f(D.points(j, id)), f(S.points(k, id)); return float(np.abs(a)[a * b < 0].sum() / max(np.abs(a).sum(), 1e-9))
+def _folded(S, k, id, D, j, over=None):
+    """the share of a mesh that lies on its face; of what the forearm over it leaves to be seen"""
+    T = S.T[S.ids.index(id)]; f = lambda P: (lambda a, b, c: (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1]))(*(P[T[:, i]] for i in range(3))); a, b = f(D.points(j, id)), f(S.points(k, id))
+    if over: P = S.points(k, id); c = P[T].mean(1); z = np.r_[P, S.points(k, over)]; box = (*(z.min(0) - 20), *(z.max(0) + 20)); w = 260; A = S.layers(k, box, w, only={over}); m = A[0][1][..., 3]; i = ((c - box[:2]) * w / (box[2] - box[0])).astype(int); a = a * (m[i[:, 1].clip(0, m.shape[0] - 1), i[:, 0].clip(0, w - 1)] < .5); total = np.abs(f(D.points(j, id))).sum(); return float(np.abs(a)[a * b < 0].sum() / max(total, 1e-9))
+    return float(np.abs(a)[a * b < 0].sum() / max(np.abs(a).sum(), 1e-9))
 
 
 def bends(m3, info, r, R):
     """an arm that bends by one field: no hole and no cleft opens in it, and it does not fold over itself. In the reach of its pose, and on its way there (where it has more to do, for a few frames)"""
     for n, q in info.items():
         if not q.get("free"): continue
-        k = q["param"]; near = poses_of(q); way = [{k: v} for v in (.5011, .6, .72, .86)]; S = Shot(m3, [{k: 1}, *near, *way]); ids = (q["upper"], q["fore"]); size = lambda S, i, ids: (lambda z: (*(z.min(0) - 20), *(z.max(0) + 20)))(np.concatenate([S.points(i, x) for x in ids])); base = _notch(S, 0, ids, size(S, 0, ids), r); H = [_notch(S, i, ids, size(S, i, ids), r) - base for i in range(1, S.n)]; F = [max(_folded(S, i, x, S, 0) for x in ids) for i in range(1, S.n)]; G = Shot(m3, [{}, *({k: v} for v in (.05, .15, .25, .35, .45, .4989))]); g0 = _notch(G, 1, q["go"], size(G, 1, q["go"]), r); Hg = [_notch(G, i, q["go"], size(G, i, q["go"]), r) - g0 for i in range(1, G.n)]; Fg = [max(_folded(G, i, x, G, 0) for x in q["go"]) for i in range(1, G.n)]; a = len(near); P = [*near, *way, *({k: v} for v in (.05, .15, .25, .35, .45, .4989))]
+        k = q["param"]; near = poses_of(q); way = [{k: v} for v in (.5011, .6, .72, .86)]; S = Shot(m3, [{k: 1}, *near, *way]); ids = (q["upper"], q["fore"]); size = lambda S, i, ids: (lambda z: (*(z.min(0) - 20), *(z.max(0) + 20)))(np.concatenate([S.points(i, x) for x in ids])); base = _notch(S, 0, ids, size(S, 0, ids), r); H = [_notch(S, i, ids, size(S, i, ids), r) - base for i in range(1, S.n)]; F = [max(_folded(S, i, x, S, 0, over=ids[1] if x == ids[0] else None) for x in ids) for i in range(1, S.n)]; G = Shot(m3, [{}, *({k: v} for v in (.05, .15, .25, .35, .45, .4989))]); g0 = _notch(G, 1, q["go"], size(G, 1, q["go"]), r); Hg = [_notch(G, i, q["go"], size(G, i, q["go"]), r) - g0 for i in range(1, G.n)]; Fg = [max(_folded(G, i, x, G, 0) for x in q["go"]) for i in range(1, G.n)]; a = len(near); P = [*near, *way, *({k: v} for v in (.05, .15, .25, .35, .45, .4989))]
         H, F = H + Hg, F + Fg; i = int(np.argmax(H)); ok = H[i] <= LIM["arm_hole"]; R.add("hole", f"arm {n}", round(max(H[i], 0.0), 3), LIM["arm_hole"], ok, note="" if ok else f"the sleeve opens at {say(P[i])}, in half face widths squared")
         i, j = int(np.argmax(F[:a])), a + int(np.argmax(F[a:])); lim = LIM["arm_fold"]; ok = F[i] <= lim[0] and F[j] <= lim[1]; R.add("elbow", n, [round(F[i], 3), round(F[j], 3)], lim, ok, note="" if ok else f"this share of the cloth lies on its face at {say(P[i if F[i] > lim[0] else j])}")
 
@@ -179,6 +182,7 @@ def moving(m3, info, r, R, S0):
             if set(p) <= {q["param"], f"ParamArm{C}X", f"ParamArm{C}Y", BX} and p[q["param"]] == 1: t = np.radians(21) * p.get(BX, 0) / 10; want = W - S_ + far(p) + [(q["depth"][2] - q["depth"][0]) * r * np.sin(t) - (W - S_)[0] * (1 - np.cos(t)), 0]; worst = max(worst, (float(np.hypot(*(wrist[k] - sh[k] - want))) / r, k))
         ok = worst[0] <= LIM["lead"]; q.get("both") or R.add("lead", n, round(worst[0], 3), LIM["lead"], ok, note="" if ok else f"the hand is not where it was led, in half face widths, at {say(L.P[worst[1]])}")
         for id, stay in ((q["upper"], 0), (q["fore"], 0)):
+            if free and id == q["upper"]: continue                                       # (pushed together behind the forearm, where nobody sees it: `elbow` judges what is seen of it)
             s = [strain(S.points(0, id), S.points(k, id), S.T[S.ids.index(id)]) for k in range(1, len(T) + 1)]; a, b = max(float(np.percentile(v[0][v[2]], 99)) for v in s), min(float(np.percentile(np.abs(v[1][v[2]]), 1)) for v in s); ok = a <= LIM["stretch"] and b >= LIM["squash"]; R.add("stretch", id, [round(a, 2), round(b, 2)], [LIM["stretch"], LIM["squash"]], ok, note="" if ok else "an arm that is led becomes rubber")
         # what lies over what
         mine = {q["upper"], q["fore"], *([q["cuff"]] if q.get("cuff") else []), *(v for h in q["hands"].values() for k, v in h.items() if k in ("palm", "thing", "swing", "fingers"))} | ({i for z in info.values() if z.get("both") == q["both"] for i in (z["upper"], z["fore"], *([z["cuff"]] if z.get("cuff") else []), *(v for k, v in z["hands"][z["hand"]].items() if k in ("palm", "thing", "swing", "fingers")))} if q.get("both") else set()); front = mine - {z["upper"] for z in info.values()}; worst = (0.0, 0, ""); body = {i for i in S.ids if i.startswith(("Body", "Neck", "Bell", "Skirt", "Legs", "Arm", "Go"))} | set(S0["body"])

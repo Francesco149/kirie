@@ -67,6 +67,11 @@ Only where the character file has `[arms]`. `joint` and `hand` look at the files
 | `through` | the share of forearm, hand and thing that is covered by something they should lie over | an arm that goes behind her hair |
 | `through` `under` | the longest edge of a skirt, a torso, a leg that runs along the hanging arm's outline just inside it, in half face widths. By its shape: on black cloth ink cannot be told from paint, and `bare` sees nothing there | a cel that ends where the arm hung: a hole as soon as it goes up |
 | `grip` | how far the thing moves in the palm; how much of it can be seen, how much the fingers cover; by how many degrees it tips where it should stand upright | a cup that slides, floats or spills |
+| `size` | arms without a round joint: the hand's length (wrist to farthest fingertip) in her head's height, the palm's width, the wrist's and the cuff's in the hand's length. A hand round a thing: only wrist and cuff, and only whether they are too thin | thin hands, wrists like stalks, cuffs that fit like a ring |
+| `rest` `arm POSE` | the posed arm on the figure against its design picture: per cent of the arm's pixels with another colour (6 at most) | a piece out of place, a gap, a missing part |
+| `hole` `arm POSE` | arms without a round joint: how much of the sleeve is holes and clefts when it bends and on its way, in half face widths squared, above what it has at rest | upper arm and forearm that come apart |
+| `elbow` on such an arm | the share of the cloth that lies on its face: in the reach of the pose, and on the way there | a bend so sharp that the cloth folds over itself |
+| `switch` `POSE+POSE THING` | one thing in two poses: its least opacity on the way, and how far it jumps when the hands change | a cup that blinks |
 | `cloth` | on any figure with wide sleeves: how far the cloth below the hand leaves the vertical when the arm is spread and bent, in degrees (20 at most) | a sleeve that bends like a hook |
 | `bare`, `stretch` | as above, with the arms up | what was never drawn under the arm; an arm like rubber |
 
@@ -76,9 +81,12 @@ cels.
 `rig/core-check.mjs` loads the file in Live2D's own Cubism Core (their library, from their server, under their licence) and compares every
 point with ours.
 
+**Where the limits of `size` come from.** A reviewer measured a reference picture of a soft, chubby figure (hand .46 to .56 of the head, wrist .33 to .46 and cuff .58 to .85 of the hand). Pictures that were then approved by eye have .59 to .61, .27 to .32 and .54 to .59, measured from the wrist joint, which lies inside the cuff. The limits hold both
+(.46 to .62, .26 to .46, .40 to .85; palm .45 to .62). A slim or a small figure needs its own: `[arm_size]`.
+
 ## Can they be trusted?
 
-`kirie sabotage NAME` breaks a good character on purpose, one fault at a time (19 of the cels, 27 of the rig, 17 of arms in other poses; a few need long hair, a whole figure, something worn on the head or a raised arm), and looks whether the gate meant for it fails. Every gate has at least one. `--only FAULT...` tries single ones. It has been worth
+`kirie sabotage NAME` breaks a good character on purpose, one fault at a time (19 of the cels, 27 of the rig, 22 of arms in other poses; a few need long hair, a whole figure, something worn on the head or a raised arm), and looks whether the gate meant for it fails. Every gate has at least one. `--only FAULT...` tries single ones. It has been worth
 its time: the first run missed three faults. Two were repaired by a later step before any gate saw them. The third was a real blind spot: a
 clean cut counted as "inked" because dark strands cross it.
 

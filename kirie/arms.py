@@ -160,12 +160,12 @@ def wrap(a): return (a + 180) % 360 - 180
 def rot(P, deg): a = np.radians(deg); P = np.asarray(P, float); return np.stack([P[..., 0] * np.cos(a) - P[..., 1] * np.sin(a), P[..., 0] * np.sin(a) + P[..., 1] * np.cos(a)], -1)      # + is clockwise on the picture, as in a rotation deformer
 
 
-def lead(S, E, W, T, long):
+def lead(S, E, W, T, long, wrist=None):
     """the hand goes from W to T -> degrees at the shoulder, degrees at the elbow, and how long upper arm and forearm are then, as shares of what is drawn. An arm that comes up before her does not turn like the hands of a clock: the elbow comes forward, so its upper arm is seen shorter and
-    the forearm longer. Of all elbows that reach T this is the one that turns and stretches least. long: the hanging arm's bones; nothing is ever seen longer than they are"""
-    a, b = np.hypot(*(E - S)), np.hypot(*(W - E)); w = np.array([25.0, .30, .16]); top = np.log([max(1.06 * long[0] / a, 1.0), max(1.06 * long[1] / b, 1.0)])
+    the forearm longer. Of all elbows that reach T this is the one that turns and stretches least. long: the hanging arm's bones; nothing is ever seen longer than they are. wrist: the hand does not turn with the forearm (it is one piece with what both hold), so the forearm keeps its direction as well as it can, to so many degrees, and the elbow goes up instead"""
+    a, b = np.hypot(*(E - S)), np.hypot(*(W - E)); w = np.array([25.0 if wrist is None else 60.0, .30, .16]); top = np.log([max(1.06 * long[0] / a, 1.0), max(1.06 * long[1] / b, 1.0)])
     def off(e): v, u = e - S, T - e; return np.array([wrap(ang(v) - ang(E - S)), np.log(max(np.hypot(*v), 1) / a), np.log(max(np.hypot(*u), 1) / b)])
-    def cost(e): q = off(e); return ((q / w) ** 2).sum() + 900 * (np.clip(q[1:] - top, 0, None) ** 2).sum() + 900 * (np.clip(np.log([.62, .72]) - q[1:], 0, None) ** 2).sum()
+    def cost(e): q = off(e); return ((q / w) ** 2).sum() + (0 if wrist is None else (wrap(ang(T - e) - ang(W - E)) / wrist) ** 2) + 900 * (np.clip(q[1:] - top, 0, None) ** 2).sum() + 900 * (np.clip(np.log([.62, .72]) - q[1:], 0, None) ** 2).sum()
     e = minimize(cost, E + .3 * (T - W), method="Nelder-Mead", options=dict(xatol=.05, fatol=1e-9, maxiter=900)).x; q = off(e); return q[0], wrap(ang(T - e) - ang(W - E) - q[0]), float(np.exp(q[1])), float(np.exp(q[2]))
 
 
@@ -174,9 +174,9 @@ def fold(S, E, W, T):
     a, b = np.hypot(*(E - S)), np.hypot(*(W - E)); d = T - S; r = float(np.clip(np.hypot(*d), abs(a - b) + 1, a + b - 1)); c = np.degrees(np.arccos(np.clip((a * a + r * r - b * b) / (2 * a * r), -1, 1))); q = np.sign((W - S)[0] * (E - S)[1] - (W - S)[1] * (E - S)[0]) or 1; e = S + a * np.array([np.cos(np.radians(ang(d) + q * c)), np.sin(np.radians(ang(d) + q * c))]); s = wrap(ang(e - S) - ang(E - S)); return s, wrap(ang(S + d / np.hypot(*d) * r - e) - ang(W - E) - s)
 
 
-def pull(V, A, B, k):
+def pull(V, A, B, k, lo=.12, wide=.66):
     """a stiff piece on the bone A > B seen longer or shorter: only its middle gives, both joints keep their shape"""
-    L = np.hypot(*(B - A)); u = (B - A) / L; return V + np.outer((k - 1) * L * np.clip(((V - A) @ u / L - .12) / .66, 0, 1), u)
+    L = np.hypot(*(B - A)); u = (B - A) / L; return V + np.outer((k - 1) * L * np.clip(((V - A) @ u / L - lo) / wide, 0, 1), u)
 
 
 def sides(p, A, B, n=41):
