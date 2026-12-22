@@ -355,6 +355,7 @@ class Tall(Board):
         x, y, s = frame; return [q for q in X if x < q[1][0] + q[1][2] / 2 < x + s and y < q[1][1] + q[1][2] / 2 < y + s] if s < 3000 else X
 
     def gate(self, part):
+        if isinstance(self.layers.get(part), Painted): return dict(found=100.0, false=0.0, colour=100.0, blob=0, bare=0), [], []      # (it was judged where it was painted)
         S, B, E = super().gate(part)
         if part not in self.mine_: return S, B, E
         X = self.extra(part); S.update(self.said, new=len(X)); return S, B, [(f, w) for _, f, w in X] + E
@@ -386,7 +387,7 @@ class Tall(Board):
         r = [round(float(v), 5) for v in (*E / [self.W0, self.H0], *W / [self.W0, self.H0], 2 * ext / 1.5 / self.W0)]; return dict(elbow=r[:2], wrist=r[2:4], wide=[r[4], 0])
 
     def export(self, cels=None):
-        """the parts as the cels of two sheets, at the master's own scale, with the pictures and the numbers the rest of kirie asks of a sheet (whole.py)"""
+        """the parts as the cels of two sheets, at the master's own scale or a little smaller, with the pictures and the numbers the rest of kirie asks of a sheet (whole.py)"""
         run, m, ox = self.cast.run, self.man, self.ox; old = {p: copy.deepcopy(self.layers[p]) for p in self.mine_ if p in self.layers}
         for p in list(self.mine_)[::-1]:
             if p in self.layers and any(len(s.P) and s.P[:, 1].min() < self.H0 - 200 for s in self.layers[p].shapes): self.ink_all(p)
@@ -394,14 +395,14 @@ class Tall(Board):
         for sh in ("body", "legs"):
             P = [p for p, c in self.mine_.items() if c.sheet == sh and p in self.layers and self.layers[p].shapes]
             if not P: continue
-            Q = np.vstack([s.curve(8.0)[0] for p in P for s in self.layers[p].shapes if len(s.P)]); pad = 6 * self.line; x0, x1 = np.floor(Q[:, 0].min() - pad), np.ceil(Q[:, 0].max() + pad); y0, y1 = np.floor(max(mouth - .12 * m.R, Q[:, 1].min() - pad) if sh == "body" else Q[:, 1].min() - pad), np.ceil(Q[:, 1].max() + pad); w, h = int(x1 - x0), int(y1 - y0)
+            Q = np.vstack([s.curve(8.0)[0] for p in P for s in self.layers[p].shapes if len(s.P)]); pad = 6 * self.line; x0, x1 = np.floor(Q[:, 0].min() - pad), np.ceil(Q[:, 0].max() + pad); y0, y1 = np.floor(max(mouth - .12 * m.R, Q[:, 1].min() - pad) if sh == "body" else Q[:, 1].min() - pad), np.ceil(Q[:, 1].max() + pad); px = round(max(1.0, (y1 - y0) / 5300 / (self.cast.opt("texture_scale", .75) / .75)), 5); w, h = int((x1 - x0) / px), int((y1 - y0) / px)      # (a cel goes on one page of the atlas)
             d = run / sh; (d / "cels").mkdir(parents=True, exist_ok=True); (d / "order.json").unlink(missing_ok=True); [f.unlink() for f in (d / "cels").glob("*.*") if f.is_file()]; C = np.empty((h, w, 3), np.float32); C[:] = self.bg
             if sh == "body":                                                               # (this sheet's picture shows the legs behind too)
-                for p in [p for p, c in self.mine_.items() if c.sheet == "legs" and p in self.layers]: c, a = self.layers[p].render((x0, y0), 1.0, (w, h), 1); C = C * (1 - a[..., None]) + c
+                for p in [p for p, c in self.mine_.items() if c.sheet == "legs" and p in self.layers]: c, a = self.layers[p].render((x0, y0), px, (w, h), 1); C = C * (1 - a[..., None]) + c
             for p in P:
-                c, a = self.layers[p].render((x0, y0), 1.0, (w, h), 2); C = C * (1 - a[..., None]) + c; o = np.dstack([np.where(a[..., None] > 1e-3, c / np.maximum(a[..., None], 1e-3), 0), a * 255]).round().clip(0, 255).astype(np.uint8); Image.fromarray(o, "RGBA").save(d / f"cels/{p}.png"); (d / f"cels/{p}.json").write_text(json.dumps(dict(source=f"{self.dir.relative_to(run)}/{p}.txt", drawn=True, place=dict(regions=0, drift=None, fitted=False)))); (self.dir / f"{p}.svg").write_text(self.layers[p].svg((self.W, self.H)))
-            for p in [p for p in self.order if sh == "body" and self.cast.parts[p].get("on") == "body" and p in self.layers]: c, a = self.layers[p].render((x0, y0), 1.0, (w, h), 1); C = C * (1 - a[..., None]) + c      # and what hangs on her
-            Image.fromarray(C.round().clip(0, 255).astype(np.uint8)).save(d / "master.png"); S[sh] = dict(at=[float(x0 - ox), float(y0)], px=1.0, size=[w, h], aspect="3:4" if sh == "body" else "9:16"); (d / "sheet.json").write_text(json.dumps(S[sh]))
+                c, a = self.layers[p].render((x0, y0), px, (w, h), 2); C = C * (1 - a[..., None]) + c; o = np.dstack([np.where(a[..., None] > 1e-3, c / np.maximum(a[..., None], 1e-3), 0), a * 255]).round().clip(0, 255).astype(np.uint8); Image.fromarray(o, "RGBA").save(d / f"cels/{p}.png"); (d / f"cels/{p}.json").write_text(json.dumps(dict(source=f"{self.dir.relative_to(run)}/{p}.txt", drawn=True, place=dict(regions=0, drift=None, fitted=False)))); (self.dir / f"{p}.svg").write_text(self.layers[p].svg((self.W, self.H)))
+            for p in [p for p in self.order if sh == "body" and self.cast.parts[p].get("on") == "body" and p in self.layers]: c, a = self.layers[p].render((x0, y0), px, (w, h), 1); C = C * (1 - a[..., None]) + c      # and what hangs on her
+            Image.fromarray(C.round().clip(0, 255).astype(np.uint8)).save(d / "master.png"); S[sh] = dict(at=[float(x0 - ox), float(y0)], px=px, size=[w, h], aspect="3:4" if sh == "body" else "9:16"); (d / "sheet.json").write_text(json.dumps(S[sh]))
         k = 2.0; w, h = int(self.W / k), int(self.H / k); C = np.empty((h, w, 3), np.float32); C[:] = self.bg
         for p in self.order:
             if p in self.layers and p not in self.new:
