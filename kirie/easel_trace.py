@@ -79,9 +79,9 @@ def _even(Q, sigma, run):
     return o
 
 
-def calm(s, snap, line, hidden=None, inside=1.0, dark_=None):
+def calm(s, snap, line, hidden=None, inside=1.0, dark_=None, shy=None):
     """the outline round a part, once more, from its clean side. What lies beside the part (black hair, a dark gap) runs into the ink and makes the line seem thicker there and further out. So the place comes from the edge between paint
-    and ink on the part's own side, the width from where the other side is light, and both run calmly from corner to corner. -> share of it that was read. inside: for an open line, on which side of it the part lies; dark_: fn(places) -> bool, where the part itself is dark (a nail), so that its paint says nothing"""
+    and ink on the part's own side, the width from where the other side is light, and both run calmly from corner to corner. -> share of it that was read. inside: for an open line, on which side of it the part lies; dark_: fn(places) -> bool, where the part itself is dark (a nail), so that its paint says nothing; shy: where only a line that lies there almost exactly counts"""
     B = pieces(s.P, s.corner, s.closed); st = 2.0; S, u = sample(B, st); S, u = (S[:-1], u[:-1]) if s.closed else (S, u); n = len(S)
     if n < 16: return 0.0
     T = (np.roll(S, -3, 0) - np.roll(S, 3, 0)) if s.closed else np.gradient(S, axis=0); N = np.c_[-T[:, 1], T[:, 0]] / np.maximum(np.hypot(*T.T), 1e-9)[:, None]
@@ -92,8 +92,11 @@ def calm(s, snap, line, hidden=None, inside=1.0, dark_=None):
         """from the darkest place to one side: where the ink ends, and how light it is beyond"""
         i = np.clip(c0[:, None] + sg * np.arange(0, int(2.4 * line / q)), 0, len(off) - 1); d = np.take_along_axis(D, i, 1); top = np.minimum(np.maximum.accumulate(d, 1)[:, -1], 70); th = .5 * top + .5 * D[row, c0]; over = d > th[:, None]; j = np.maximum(over.argmax(1), 1); a, b = d[row, j - 1], d[row, j]; return off[c0] + sg * (j - 1 + np.clip((th - a) / np.maximum(b - a, 1e-6), 0, 1)) * q, over.any(1) & (top > 22), top
     (ein, hin, _), (eout, hout, light) = edge(-1), edge(1); ok &= hin
+    ok0 = D[row, c0] < 16
+    if hidden is not None: ok0 &= ~hidden(S)
     if dark_ is not None: ok &= ~nd.binary_dilation(dark_(S - 1.3 * line * N) | dark_(S - .8 * line * N), iterations=3)
     if hidden is not None: ok &= ~hidden(S)
+    if shy is not None: ok &= ~shy(S) | (np.abs((ein + eout) / 2) < .4 * line)
     wrap = "wrap" if s.closed else "nearest"; ok &= np.abs(ein - nd.median_filter(ein, int(5 * line / st) | 1, mode=wrap)) < .45 * line; ok = nd.binary_opening(ok, iterations=3); cor = np.zeros(n, bool); at = np.searchsorted(u, np.flatnonzero(s.corner)); cor[at[at < n]] = True; by = nd.binary_dilation(np.tile(cor, 3), iterations=max(2, int(.8 * line / st)))[n:2 * n] if cor.any() else cor; good = ok & ~by
     if good.mean() < .1: return float(good.mean())
     w = eout - ein; fair = good & hout & (light > 40) & (w > .3 * line) & (w < 2.2 * line); x = np.arange(n)
@@ -102,12 +105,13 @@ def calm(s, snap, line, hidden=None, inside=1.0, dark_=None):
     for i in range(0, n, 4):
         d = np.abs(z - i); d = np.minimum(d, n - d) if s.closed else d; k = d < reach
         if k.sum() > 10: W[i:i + 4] = np.percentile(w[z[k]], 35)
-    W = nd.gaussian_filter1d(np.clip(W, .7 * typ, 1.3 * typ), 3 * line / st, mode=wrap); z = np.flatnonzero(good); old = 0.0; e = np.interp(x, np.r_[z - n, z, z + n], np.tile(ein[z], 3)) if s.closed else np.interp(x, z, ein[z]); gap = nd.distance_transform_edt(~np.tile(good, 3))[n:2 * n] * st if s.closed else nd.distance_transform_edt(~good) * st if not good.all() else np.zeros(n)
-    d = (e + W / 2) * np.exp(-np.maximum(gap - 4 * line, 0) / (3 * line)); Q = S + N * d[:, None]; soft = max(4.0, 1.5 * line / st); g = nd.gaussian_filter1d(Q, 3.0, axis=0, mode=wrap); V = (np.roll(g, -1, 0) - g)[:n if s.closed else n - 1]; th = np.unwrap(np.arctan2(V[:, 1], V[:, 0])); k = max(3, int(.6 * line / st)); turn = np.zeros(n)      # a corner the drawer did not mark: the way turns by more than a bump could
-    i = np.arange(k, len(th) - k); turn[i] = np.abs(th[i + k] - th[i - k]); peak = (turn > np.radians(75)) & (turn == nd.maximum_filter1d(turn, 8 * k + 1)); peak &= ~nd.binary_dilation(cor, iterations=5 * k) if cor.any() else True; cor |= peak
+    W = nd.gaussian_filter1d(np.clip(W, .7 * typ, 1.3 * typ), 3 * line / st, mode=wrap); dim = ok0 & hout & (light > 40) & ~by & ~good if dark_ is not None else np.zeros(n, bool); dim &= dark_(S - 1.3 * line * N) if dim.any() else True; ein = np.where(dim, eout - W, ein); good = nd.binary_opening(good | dim, iterations=2); z = np.flatnonzero(good); e = np.interp(x, np.r_[z - n, z, z + n], np.tile(ein[z], 3)) if s.closed else np.interp(x, z, ein[z]); gap = nd.distance_transform_edt(~np.tile(good, 3))[n:2 * n] * st if s.closed else nd.distance_transform_edt(~good) * st if not good.all() else np.zeros(n)
+    d = (e + W / 2) * np.exp(-np.maximum(gap - 4 * line, 0) / (3 * line)); Q = S + N * d[:, None]; soft = max(4.0, 1.5 * line / st); g = nd.gaussian_filter1d(Q, 3.0, axis=0, mode=wrap); V = (np.roll(g, -1, 0) - g)[:n if s.closed else n - 1]; th = np.unwrap(np.arctan2(V[:, 1], V[:, 0])); k = max(3, int(.6 * line / st)); turn = np.zeros(n)      # a hairpin or a corner that the drawer did not mark: the way turns by more than a bump could, and there it is smoothed less
+    i = np.arange(k, len(th) - k); turn[i] = np.abs(th[i + k] - th[i - k]); peak = (turn > np.radians(75)) & (turn == nd.maximum_filter1d(turn, 8 * k + 1)); peak &= ~nd.binary_dilation(cor, iterations=5 * k) if cor.any() else True; tight = nd.gaussian_filter1d(np.tile(peak, 3).astype(float), soft, mode="nearest")[n:2 * n] if s.closed else nd.gaussian_filter1d(peak.astype(float), soft); tight = np.clip(tight / max(1 / (soft * 2.507), 1e-6) * 1.6, 0, 1)[:, None]; light_ = nd.gaussian_filter1d(Q, 2.5, axis=0, mode=wrap)
     for run in _runs(cor, n, s.closed):
         if run is None: Q = _even(Q, soft, None)
         else: Q[run] = _even(Q[run], soft, run)
+    light_ = np.where(cor[:, None], Q, light_); Q = Q * (1 - tight) + light_ * tight
     m = len(s.P); U = np.r_[u, m] if s.closed else u; QQ = np.vstack([Q, Q[:1]]) if s.closed else Q; WW = np.r_[W, W[0]] if s.closed else W; f = lambda v: np.c_[np.interp(v, U, QQ[:, 0]), np.interp(v, U, QQ[:, 1])]; cu = [float(u[i]) for i in np.flatnonzero(cor)]; ends = [] if s.closed else [0.0, float(m - 1)]; many = max(3, int(n * st / 90)); keep = sorted({*cu, *ends, *[float(u[int(i)]) for i in np.linspace(0, n - 1, many + 1)[:-1] if not cu or np.abs(np.array(cu) - u[int(i)]).min() > .25]}); tip = {*cu}
     for _ in range(5):                                                                     # as few points as carry it
         cn = [k in tip for k in keep]; C, cv_ = sample(pieces(f(np.array(keep)), cn, s.closed), st); kk = np.array(keep + [keep[0] + m]) if s.closed else np.array(keep); v = np.interp(cv_, np.arange(len(kk)), kk); er = np.hypot(*(C - f(v % m if s.closed else v)).T); new = []
@@ -217,15 +221,40 @@ class Traced(Tall):
 
     def calm(self, part):
         """every outer line of a part from its clean side. What the drawer wrote is kept as it is and comes back: this is done to a copy, once, when a part is judged and when it is exported"""
-        raw = self.layers[part]; L = self.layers[part] = copy.deepcopy(raw); hid = self.hidden(part); K = [np.float32(s.curve(4.0)[0]) for s in L.shapes if s.closed and s.color is not None and max(s.color) < 70]; black = (lambda P: np.array([any(cv2.pointPolygonTest(k, (float(x), float(y)), False) > 0 for k in K) for x, y in P], bool)) if K else None
+        raw = self.layers[part]; L = self.layers[part] = copy.deepcopy(raw); f = f"{self.hand.get(self.names[part])}_fingers"; own = self.layers.pop(f, None) if part.endswith("_palm") else None; hid = self.hidden(part)      # (under its own fingers' part the design still shows this hand)
+        if own is not None: self.layers[f] = own
+        shy = None
+        if own is not None: shy = self.hidden(part)
+        K = [np.float32(s.curve(4.0)[0]) for s in L.shapes if s.closed and s.color is not None and max(s.color) < 70]; black = (lambda P: np.array([any(cv2.pointPolygonTest(k, (float(x), float(y)), False) > 0 for k in K) for x, y in P], bool)) if K else None
         for s, side in self.outer(part):
             if self.hang and s.kind == "fill" and s.P[:, 1].min() < self.H0 - 400: continue      # (the sleeve of an arm that hangs is the master's)
             if s.kind == "fill" and s.color is not None and max(s.color) < 110: self._dark(s, L)
-            else: calm(s, self.snap, self.line, hid, side, black)
+            else:
+                calm(s, self.snap, self.line, hid, side, black, shy)
+                if s.kind == "ink": self._ends(s, L, side)
         for s in L.shapes:
             if s.kind == "edge" and s.span and (b := L[s.on[0]]) is not None and getattr(b, "remap", None): a, i = b.remap; s.span = tuple(float(np.interp(v, a, i)) for v in s.span)
         for s in L.shapes: s.__dict__.pop("remap", None)
+        out = {s.id for s, _ in self.outer(part)}; fills = []
+        for s in L.shapes:                                                                 # a line inside ends at the outline: its round end does not look out beyond it
+            if s.kind == "fill": fills.append((s, np.float32(s.curve(4.0)[0])))
+            elif s.kind == "ink" and not s.on and s.id not in out and len(s.P) > 1:
+                S = s.curve(4.0)[0]
+                for g, k in fills[::-1]:
+                    e = np.array([cv2.pointPolygonTest(k, (float(x), float(y)), True) for x, y in S])
+                    if (e > -.6 * self.line).mean() > .97: s.on = (g.id,) if np.median(e) > .8 * self.line else (); break      # (one that runs along the rim is an outline)
         return raw
+
+    def _ends(self, s, L, side):
+        """an outline that ends on the rim of its part meets the outline of the next part there: at full width. Only an end that runs into the form gets thin"""
+        paint = Layer("p"); paint.shapes = [q for q in L.shapes if q.kind == "fill"]; S, _ = s.curve(3.0); w = np.array(s.width, float); full = float(np.median(w)); x = np.linspace(0, float(np.hypot(*np.diff(S, axis=0).T).sum()), len(w))
+        for a, b, d in ((S[0], S[min(9, len(S) - 1)], x), (S[-1], S[max(-10, -len(S))], x[-1] - x)):
+            v = _unit(b - a); n = np.array([-v[1], v[0]]); on = self._painted(paint, np.array([b + 1.2 * self.line * n, b - 1.2 * self.line * n]))
+            if on[0] != on[1]: w = np.where(d < 6 * self.line, np.maximum(w, full), w)
+        s.width = [float(v) for v in w]
+
+    @staticmethod
+    def _painted(L, P): lo = P.min(0) - 6; k = 1.0; a = L.render(lo, k, tuple(int(v) for v in np.ceil(P.max(0) + 6 - lo) + 1), 1)[1] > .5; q = (P - lo).astype(int); return a[q[:, 1], q[:, 0]]
 
     def _dark(self, s, L):
         """a dark shape (a nail, a black mug) says nothing about where its ink begins: its outline only runs calmly from corner to corner, in one width"""
@@ -367,6 +396,21 @@ class Traced(Tall):
                 if all(np.linalg.norm(lab(np.float32([[q]]))[0, 0] - l) > 5 for _, l in self.main): self.main.append((tuple(float(v) for v in q), lab(np.float32([[q]]))[0, 0]))
         l = lab(np.float32([[c]]))[0, 0]; q, d = min(((q, float(np.linalg.norm(l - m))) for q, m in self.main), key=lambda z: z[1]); return q if d < near else c
 
+    def _seam(self, s):
+        """where the fingers' part ends on the hand, its paint may lie over half of the hand's outline: that piece of the line is drawn on it too"""
+        f, p = (f"{self.hand[s]}_{k}" for k in ("fingers", "palm"))
+        if not all(q in self.layers and self.layers[q].shapes for q in (f, p)): return
+        F, L = self.layers[f], self.layers[p]; fills = [q for q in F.shapes if q.kind == "fill"]; G = Layer("f"); G.shapes = fills; n = 0; I = Layer("i"); I.shapes = [*[Shape(q.id, q.kind, q.P, q.corner, q.color, alpha=0.0) for q in fills], *[q for q in F.shapes if q.kind in ("edge", "ink")]]
+        for a_, b_ in zip(I.shapes, fills): a_.rimw = b_.rimw
+        for q, _ in self.outer(p):
+            for P, W in [(lambda c: (c[0], q.widths(c[1])))(q.curve(2.0))] if q.kind == "ink" else [L.rim(e, q, 2.0) for e in L.shapes if e.kind == "edge" and e.on[0] == q.id]:
+                if len(P) < 4: continue
+                lo, hi = P.min(0) - 40, P.max(0) + 40; a = G.render(lo, 1.0, tuple(int(v) for v in np.ceil(hi - lo) + 1), 1)[1] > .5; i = (P - lo).astype(int); d = nd.distance_transform_edt(np.pad(a, 1))[1:-1, 1:-1][i[:, 1], i[:, 0]]; o = _far(a)[i[:, 1], i[:, 0]]; X = P.clip(0, [self.W - 1, self.H - 1]).astype(int); mine = I.render(lo, 1.0, a.shape[::-1], 1)[1][i[:, 1], i[:, 0]] > .5; ink = np.linalg.norm(lab(self.M[X[:, 1], X[:, 0]][None].astype(np.float32))[0] - self.snap.ink, axis=1) < 22; z = nd.binary_closing((d < 1.6 * self.line) & (o < .7 * self.line) & ink & ~mine, iterations=4); l, m = nd.label(z)
+                for k in range(1, m + 1):
+                    j = np.flatnonzero(l == k)
+                    if len(j) * 2 < 2 * self.line or not (o[max(j[0] - 6, 0):j[-1] + 7] > 0).any(): continue
+                    j = np.arange(max(j[0] - 4, 0), min(j[-1] + 5, len(P))); c = P[j]; r = max(2, len(c) // 10); c, w = c[::r], W[j][::r]; g = max(fills, key=lambda b: sum(cv2.pointPolygonTest(np.float32(b.curve(4.0)[0]), (float(x), float(y)), False) >= 0 for x, y in c)); F.shapes.append(Shape(f"seam{n}", "ink", c, [False] * len(c), self.ink, (g.id,), [float(v) for v in w])); n += 1
+
     def settle(self):
         """the last hand on the ink: every line once more along the design's own, and a hand's outline as thin beside the sleeve's as an artist has it (an enlarged picture has it too thick): .7 of it, the lines inside half of that"""
         self.inked = {}
@@ -378,6 +422,7 @@ class Traced(Tall):
                 old = copy.deepcopy(self.layers[p]); S0 = Board.gate(self, p)[0]; reink(self.layers[p], self.snap, self.hidden(p), {s.id for s, _ in self.outer(p)}); S = Board.gate(self, p)[0]
                 if S["blob"] > max(LIMS["blob"], S0["blob"]) or S["colour"] < S0["colour"] - .5: self.layers[p] = old
             self.calm(p)
+        for s in self.sides_ if self.held else []: self._seam(s)
         for p in [p for p in self.names if p in self.layers and self.layers[p].shapes]:
             L = self.layers[p]; S = self.arm_of(L)[1] if self.hang else L.shapes if re.search("_(palm|fingers)$", p) else []
             if not S: continue
