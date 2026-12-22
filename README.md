@@ -135,5 +135,7 @@ The code is MIT. The rig is written by [Mochi Maker](https://github.com/waifucav
 The viewer's face tracking is MediaPipe (Apache 2.0), loaded by the page. `rig/core-check.mjs` loads Live2D's own Cubism Core from their server under
 their licence; nothing of it is in this repository. Live2D and Cubism are trademarks of Live2D Inc.; this project has no connection with them.
 
+The hand that a language model starts from (`kirie/data/hand.npz`) is a piece of the [MakeHuman](https://github.com/makehumancommunity/makehuman) base mesh, released as CC0 by its authors.
+
 The characters in `examples/` were made for this repository and are MIT as well. Yours belong to whoever made them: use pictures you made, commissioned
 or may use.

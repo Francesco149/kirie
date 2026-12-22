@@ -12,6 +12,7 @@ A painter is picked by name in kirie.toml / private/kirie.local.toml ([painter.<
   openai       OpenAI's images API (kind = "openai", model = "gpt-image-2.6-sunburst", key_env = "OPENAI_API_KEY")
   command      any program: {prompt_file} {refs} {out} {size} {aspect} {seed} are filled in (a ComfyUI client, your own script)
   comfy        local models through ComfyUI (kind = "comfy", servers = ["http://127.0.0.1:8188"]): the parts are peeled off step by step (peel.py, docs/LOCAL.md)
+  codex        the image tool of OpenAI's Codex CLI, signed in with a ChatGPT account (kind = "codex", model = the language model that calls it): usage of the subscription, no key. About 1.5 megapixels, so for designs (`kirie design`), not for parts
   manual       writes the prompt and waits for you to save the picture (a chat window works)
 
 Which one is used: `default_painter`, or with "auto" (the default) the first one on this machine that can be used (doctor.py). A second one,
@@ -21,7 +22,7 @@ printed, logged or stored with a picture.
 Results are cached by what was asked (prompt, reference pixels, model, settings, take), so a rerun is free and a changed
 prompt is a new picture. Spend is counted and capped per run.
 """
-import base64, hashlib, io, json, os, pathlib, runpy, shutil, subprocess, threading, time, tomllib, urllib.error, urllib.request, uuid
+import base64, hashlib, io, json, os, pathlib, runpy, shutil, subprocess, tempfile, threading, time, tomllib, urllib.error, urllib.request, uuid
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 _lock = threading.Lock()
@@ -70,6 +71,9 @@ def usable(spec):
         try: return subprocess.run([*c, "account", "status", "--json"], capture_output=True, text=True, timeout=40).returncode == 0
         except Exception: return False                                                    # noqa: BLE001
     if k == "comfy": from . import comfy; return any(_answers(comfy, m if isinstance(m, str) else m["url"]) for m in spec.get("servers", []))
+    if k == "codex":
+        try: return bool(shutil.which(spec.get("cmd", ["codex"])[0])) and subprocess.run([*spec.get("cmd", ["codex"]), "login", "status"], capture_output=True, timeout=40).returncode == 0
+        except Exception: return False                                                    # noqa: BLE001
     return k == "manual" or (k == "command" and bool(shutil.which(spec["cmd"][0])))
 
 
@@ -264,6 +268,15 @@ class Painter:
         fill = dict(prompt_file=str(pf), out=str(out), size=size, aspect=aspect, seed=str(1000 + take), transparent=str(int(transparent)))
         a = [x for t in self.spec["cmd"] for x in (refs if t == "{refs}" else [t.format(**fill)])]
         subprocess.run(a, check=True, timeout=1200)
+
+    def _codex(self, prompt, refs, out, size, aspect, transparent, take):
+        w, h = (int(v) for v in aspect.split(":")); n = [f"{i + 1}.png" for i in range(len(refs))]; say = "Use your built-in image generation tool" + (f" to EDIT the first attached picture ({n[0]}); the others are references for what the instruction says" if refs else "") + f". Ask it for the largest size in {'portrait' if h > w else 'landscape' if w > h else 'square'} format {aspect} and for high quality{', with a transparent background' if transparent else ''}. One picture; then copy it to ./out.png in the current folder, unchanged, and stop. Do not draw with code. If you have no image tool, say so and stop. The instruction for the picture:\n\n"
+        with tempfile.TemporaryDirectory() as t:
+            t = pathlib.Path(t); I = []
+            for f, r in zip(n, refs): shutil.copy(r, t / f); I += ["-i", str(t / f)]
+            r = subprocess.run([*self.spec.get("cmd", ["codex"]), "exec", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "-s", "workspace-write", "-m", self.spec["model"], "-c", f'model_reasoning_effort="{self.spec.get("effort", "low")}"', *I, "-"], input=say + prompt, cwd=t, capture_output=True, text=True, timeout=900)
+            if not (t / "out.png").exists(): raise RuntimeError("codex made no picture: " + (r.stdout or r.stderr)[-300:].strip())
+            self._save((t / "out.png").read_bytes(), out)
 
     def draws(self):
         """the server with the model for the first drawing, if this painter is local and has one"""

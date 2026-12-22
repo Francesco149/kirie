@@ -127,7 +127,7 @@ upper body, traced instead of taken: 46 minutes, $10, no review. The hand and th
 
 ## Arms, hands, things to hold
 
-`kirie draw NAME --arms` draws what [CAST.md](CAST.md) "Arms in other poses" lets the character file ask for: every pose's upper arm and forearm, every hand, every thing. It writes the files the rig reads, joints included; then `kirie rig NAME`. It needs a finished whole figure. If that was drawn, her own sleeve can be
+`kirie draw NAME --arms` draws what [CAST.md](CAST.md) "Arms in other poses" lets the character file ask for: every pose's upper arm and forearm, every hand, every thing. **A pose with a design picture is traced from it; that is what looks good.** Without one the model draws on a guide of bones ([below](#without-a-design)): correct in its measures, stiff as a gesture. It writes the files the rig reads, joints included; then `kirie rig NAME`. It needs a finished whole figure. If that was drawn, her own sleeve can be
 taken from; if it was painted, only the guide is there. `examples/suzu/arms_drawn.toml` is a character file for it.
 
 ```sh
@@ -136,8 +136,43 @@ kirie draw NAME --arms hold,peace,tea                             # these poses,
 kirie draw NAME --arms --ask peace_palm "frame 900,1700,700: the thumb is too long"      # one change; the parts are POSE_upper, POSE_fore, HAND_palm, HAND_fingers, THING, THING_swing
 kirie draw NAME --arms --finish --reviews 1                       # one more review of what is there
 kirie draw NAME --arms --export                                   # only write the files for the rig
+kirie draw NAME --arms mug --finish                               # traced poses: what is there and passes stays, the rest is mended or drawn
 python -m kirie.easel NAME --arms hold --dir draw/arms --check    # the gates of one scene (a pose, or POSE:HAND), by hand; --sabotage PART
 ```
+
+### From a design picture
+
+**The design** is one picture of her whole figure in the pose, as she stands in the rig: `runs/NAME/arms/design/POSE.png`, one for each `[arms.POSE]`, and `hang.png` for the two arms that hang. Judge it as a picture, at the size at which she is seen, before anything is taken apart: gesture, proportion and line come from it. It may come from `kirie design NAME POSE` (an image model), an artist, a chat window, your own hand.
+
+How to frame it:
+
+- the finished figure, unchanged but for the arm: same place, same size, upright. Small differences elsewhere do no harm, they are not taken over. A sweater whose collar the design lifts with the arm stays where the figure has it;
+- any size and any window. `POSE.json` beside it says where it lies: `{"at": [x, y], "px": 1.08}`, its corner and the size of its pixel in master pixels. Without the file kirie finds the place by what did not change, and writes it;
+- a hand 400 pixels long or more, or enlarge it first (a network for line art; `kirie design` does). Elbow and wrist inside the picture;
+- flat colours and ink. They need not be hers exactly: the design's flat colours are paired with the figure's where both show the same, and every pixel is turned into her palette.
+
+In the character file `elbow` and `wrist` are read off the design: the joints **inside** the cloth, the wrist just under the near rim of the cuff. A pose for both arms whose arms differ has `elbow_l`, `wrist_l` and `hand_l` too. What is held in two poses differently (a straw that leans to her lips) is two things.
+
+The easel then works as it does for a face: the drawer sees the design, lines are moved onto it, each part is measured against it. Parts, front to back: `HAND_fingers` (what lies over the thing), the thing, `POSE_fore` (with the near rim of the cuff), `HAND_palm`, `POSE_cuff` (the inside of the cuff behind the hand), `POSE_upper`; `_l` for a left arm of its own. For `hang`: `arm_r` and `arm_l` of the body sheet, of which only what lies below the master's edge is new.
+
+At the end code goes over the ink (`Traced.settle`): an outline takes its place from its clean side, the edge between paint and ink on the part itself, and its width from where the other side is light, for black hair beside a finger runs into the line. It then goes calmly from corner to corner. A hand's outline is at most .7 of the sleeve's.
+
+| Gate, besides lines, colour, patches and edges | Limit | Catches |
+|---|---|---|
+| cover | nothing larger than about 50 x 50 pixels | a place of the arm that nobody drew (asked once, of the finished arm) |
+| elbow | 90 % of a circle about the joint; no gap when the forearm turns by 20 degrees either way | an upper arm that ends where the forearm covers it, or below its shoulder |
+| wrist | a fourth of its width under the cuff | a hand that ends in the open when it turns |
+| inside | one piece | the inside of a cuff drawn as two corners |
+| behind | 2 % | a cup with holes where the fingers lie |
+| seam | 6 % | a hand that does not go on under its fingers |
+| bumpy | 9 degrees to and fro on 100 pixels; the width swings by 10 % | an outline pushed about by what lies beside it |
+| palette | as above | a colour that neither she nor the design has |
+
+`python -m kirie.easel NAME --arms peace --dir draw/arms --sabotage peace_palm` breaks a part in the ways these are for. On the inside of a cuff the first set catches only the large faults: a few pixels of it show.
+
+**What it takes.** Suzu, six designs (five poses, one of them with two arms, and the hanging arms): 33 parts, about $24 with Opus medium and high, 25 to 60 cents for most parts and $1 to $1.80 for fingers with a cup. About an hour. Look at every hand enlarged beside the design; what is left is a matter of `--ask`.
+
+### Without a design
 
 **What the drawer has.** The finished figure lies pale on the paper, without the arm that is drawn anew. On it, in blue:
 
@@ -157,6 +192,53 @@ A pose for both arms is drawn on her right side, the other is its mirror image. 
 | thing | .84 to 1.18 of the guide's width where it is held, 80 % of its height without a hole, on the axis; what swings begins at its `root` | a cup that is too thin for the hand, or ends where the hand covers it |
 
 **What it takes.** Suzu: three poses (one for both arms), four hands, two things and a charm. 14 parts by Opus medium in 29 minutes and $7.30, the charm and one asked change $1, two reviews with their mends by Opus high 45 minutes and $12.60 (on a machine busy with other work). Hands and sleeves passed the gates at the first try; what the reviews found (23 faults a viewer would see in the first round, 17 in the second) no gate sees: a nail that sits crooked, fingers without joints, a pattern that breaks off. The gates measure, they do not see: look at every hand enlarged.
+
+### A picture of the pose first
+
+An arm that is drawn part by part is right in its measures and easily lifeless. Better: one picture of the pose on her whole figure, judged as a picture, then its parts traced (`arms/design/POSE.png`). It may come from an artist, from an image model, or from here (`kirie/easel_design.py`):
+
+```
+kirie draw NAME --arms --ref                      # trace the arms that ref.png shows, as [traces.*] names them: hand, cuff, sleeve
+kirie draw NAME --arms --design POSE --draft      # lay them into the pose: seconds, no model
+kirie draw NAME --arms --design POSE              # a session goes over the draft, a judge looks, his faults are mended (--say "WORDS": what to change; --tag X: beside what is there)
+python -m kirie.easel_design NAME --sabotage POSE # does each measure notice what it is for
+```
+
+1. **Her own picture** nearly always shows a hand or two. Traced on the easel, turned, mirrored and scaled, they are the artist's own hands in a new pose. A hand that rests on a table edge is a hand that holds a cup.
+2. **A real hand's surface** for every other gesture (`kirie/handmesh.py`, 25 KB, from the CC0 base mesh of MakeHuman): bent at its joints, closed round a thing of a given width, made `soft`, `average` or `slim`, and taken down as fills and swelling ink lines. Kinds: `wave`, `peace`, `point`, `fist`, `grip`, `side`, `under`, `hang`. The guide of the parts (`hands.py`) comes off it too.
+3. **The session** turns the draft into a drawing: knuckles, shadows of the fingers on the thing, the cuff's opening, folds. It may write `hand KIND at x,y size S look .. index ..` and see another hand at once.
+
+```toml
+[traces.raised_fore]                # raised_upper, raised_inside, raised_hand, raised_fore: one arm, back to front; places in pixels of ref.png
+part = "the forearm of the sleeve with its ribbed cuff .."
+box = [0, 940, 900]                 # the window it lies in
+side = "r"
+elbow = [188, 1678]
+wrist = [453, 1045]
+hand = [383, -173]                  # from the wrist to the longest fingertip
+[traces.rest_hand]                  # a hand alone can be laid too
+part = "the resting hand .."
+box = [1340, 2010, 400]
+side = "l"
+wrist = [1395, 2075]
+tips = [1625, 2275]
+
+[designs.tea]                       # places as shares of the master
+say = "she holds a tall cup in front of her right collarbone, relaxed"
+hand = "rest"                       # a trace, or a kind of handmesh.py
+behind = ["thumb", "nail_thumb"]    # shapes of that hand which lie behind what it holds
+holds = "tea"                       # [things.tea], drawn in draw/things/tea.txt
+at = [0.384, 0.593]                 # its middle
+elbow = [0.133, 0.795]
+wrist = [0.280, 0.578]
+tips = [0.428, 0.596]
+cuff = 14                           # degrees the cuff is turned with the hand
+wide = 1.2                          # the sleeve wider than its trace, where the forearm comes towards us
+[designs.mug]
+side = "both"                       # then [designs.mug.l] says the same for her left arm
+```
+
+**Measured**: hand's length to the head .46 to .58, wrist .32 to .50 of the hand, palm .42 to .64, cuff at least .56, a finger .11 to .185 thick and slimmer at its tip, ink .05 to .16 of a finger. They keep out stalks, sausages and paws; whether it is a good hand only eyes say.
 
 ## Who draws, and what it costs
 
