@@ -15,7 +15,7 @@ from .arms_free import SIZE, Free, bent, cover, onto, rim, share
 from .pose import ss
 
 FIRST, SECOND, BOTH = .34, .64, .27                                                     # where on the switch the drawing between comes, where it goes; where it comes for a thing in both hands
-COMES, HANDS, LAST = (.24, .36), .43, .878                                              # with the hanging arm's twin: from where to where the drawing between fades in over it; where the first of several hands takes over, where the pose's own does
+COMES, HANDS, LAST = (.24, .36), .51, .91                                               # with the hanging arm's twin: from where to where the drawing between fades in over it; where the first of several hands takes over (past the middle: there every way shows the one relaxed hand), where the pose's own does
 BEND = 57.0                                                                             # so far a drawing may be bent from what it was drawn for
 WRIST = 12.0, 40.0                                                                      # degrees the hanging hand turns in its wrist (it is one picture with its cuff), degrees the hand of the drawing between does
 SINK = .42                                                                              # how far below its place, in half face widths, a thing for two hands is taken up
@@ -148,7 +148,7 @@ class Via(Free):
 
     def lining(self, k, a, move):
         """a cuff's inside comes with the hand when the sleeve is whole: before that it would shine through"""
-        ax, fn = move; return {**ax, k: tuple(sorted({*ax[k], 0, a - .0005, a}))}, lambda q, V: (fn(q, V), float(q[k] >= a))
+        ax, fn = move; return {**ax, k: tuple(sorted({*ax[k], 0, a - .0005, a}))}, lambda q, V: (fn(q, V), float(q[k] >= a - 1e-6))
 
     # -- hands in steps ---------------------------------------------------------------------------------------------------
     def chain(self, p):
@@ -170,7 +170,7 @@ class Via(Free):
             if any(q[x] > .2 for x in same): return i == last
             for x, c in B.items():
                 if q[x] > soon: return last - sum(v <= q[x] + 1e-9 for v in c) <= i <= last - sum(v < q[x] - 1e-9 for v in c)
-            return sum(v < q[k] - 1e-9 for v in C) <= i <= sum(v <= q[k] + 1e-9 for v in C) and (i > 0 or q[k] >= a)
+            return sum(v < q[k] - 1e-9 for v in C) <= i <= sum(v <= q[k] + 1e-9 for v in C) and (i > 0 or q[k] >= a - 1e-6)
         def axes(i):
             near = [v for v in (C[i - 1] if i else a, C[i] if i < last else 1) if v < 1]; o = {k: tuple(sorted({0, 1, *(round(v + d, 6) for v in near for d in (-e, 0, e))})), **{x: (0, .2, .201, 1) for x in same}}
             for x, c in B.items(): o[x] = tuple(sorted({0, 1, soon, soon + e, *(round(v + d, 6) for j, v in enumerate(c) if last - j - 1 in (i, i - 1) for d in (-e, 0, e))}))
@@ -189,7 +189,8 @@ class Via(Free):
 
     def giving(self, p, i, far, put_u):
         """how a hand of the chain gives towards the one before it and the one after it -> (axes, fn(params, points)). put_u: (its wrist, which way it points, 1 or -1: turned over)"""
-        k = self.param(p); N, L, Z, C, F = self.chain(p); last = len(N) - 1; W, u, flip = put_u; v = np.array([-u[1], u[0]]) * flip; before = F[i - 1][1] if i else None; after = F[i][0] if i < last else None; lo, hi = C[i - 1] if i else self.end(p), C[i] if i < last else 1.0; memo = {}
+        k = self.param(p); N, L, Z, C, F = self.chain(p); last = len(N) - 1; W, u, flip = put_u; v = np.array([-u[1], u[0]]) * flip; before = F[i - 1][1] if i else None; after = F[i][0] if i < last else None; lo, hi = C[i - 1] if i else self.end(p), C[i] if i < last else 1.0 if not self.hands[p.hand].holds else C[-1] + .1;      # (round a thing it has closed soon)
+        memo = {}
         def f(g, V):
             if g is None: return 0 * V
             q = id(g), V.shape, V.tobytes()
@@ -211,7 +212,7 @@ class Via(Free):
 
     def wrists(self, p, h, back, by, near, both_, others, twin):
         if not self.chained(p): return super().wrists(p, h, back, by, near, both_, others, twin)
-        k = self.param(p); far = [o for o in others if o not in twin]; way = lambda q: float(np.clip((1 - q[k]) / .5, 0, 1)); fn, own, size = self.drift(p, near, way, back, far, self.leant(p)); K, O_ = self.grid(p); return [("chain", {k: K, **{self.param(o): O_ for o in far}}, lambda q: (lambda a, z: dict(angle=own + a, scale=size * z))(*fn(q)))]
+        k = self.param(p); far = [o for o in others if o not in twin]; way = lambda q: float(np.clip((1 - q[k]) / .5, 0, 1)); fn, own, size = self.drift(p, near, way, back, far, self.leant(p)); K, O_ = self.grid(p); T = [self.param(o) for o in twin]; still = lambda q: float(np.prod([1 - min(1, 4 * q[x]) for x in T])); return [("chain", {k: K, **{self.param(o): O_ for o in far}, **{x: (0, .25, 1) for x in T}}, lambda q: (lambda a, z, w: dict(angle=w * (own + a), scale=(size * z) ** w))(*fn(q), still(q)))]      # (with the same thing in the other pose's hand the two meet by that thing)
 
     def leant(self, p):
         """how far a pose's own hand is turned against its forearm, for what it holds to stand as it should"""
@@ -361,6 +362,7 @@ class Via(Free):
         tex = f"{C}_{m.hand}"; self.skin(f"Arm{n}_upper", m.upper.a, m.upper.box, (u, N[1], N[2]), lambda V: share(V, S, E, W, r, "upper"), f"Via{tex}_upper", 0, (mu, None, None), put=m.lay)
         j = self._turn(f"Wrist{n}_at", N[2], W, {**ax, **{x: ox for _, x, *_ in low}}, lambda q: dict(angle=0.0, at=E + ln(q, 1) * (W - E))); j = self._turn(f"Wrist{n}", j, W, {f"ParamHand{C}": (-10, 0, 10)}, lambda q: 16.0 * (1 if C == "R" else -1) * q[f"ParamHand{C}"] / 10); j = self._turn(f"Wrist{n}_meets", j, W, ax, lambda q: dict(angle=first[1] * come(q) + turn * out(q), scale=first[3] ** come(q) * z ** out(q)))
         for o, x, d, l, t, z_, g in low: j = self._turn(f"Wrist{n}_to_{o.name}", j, W, {x: ox}, lambda q, x=x, t=t, z_=z_: dict(angle=t * ramp(q[x]), scale=z_ ** ramp(q[x])))
+        if a1 < a: j = self._turn(f"Wrist{n}_on", j, W, {k: (0, a - .0005, a, 1)}, lambda q: dict(angle=0.0, opacity=float(q[k] >= a - 1e-6)))
         H = arms.Rig._hand(self, m, self.hands[m.hand], j, {}, False); fore, cuff = f"Fore{n}", f"Cuff{n}" if m.cuff else None
         def draw():
             if m.cuff: self.mesh(cuff, m.cuff.a, m.cuff.box, N[2], f"Via{tex}_cuff", move=mf if a1 == a else self.lining(k, a, mf))

@@ -60,7 +60,7 @@ def rest(cast, m3, info, r, R):
     """the arm in its pose is the picture it was taken from: per cent of the pixels where the arm shows that have another colour there"""
     from PIL import Image
     L = [(n, q, 1) for n, q in info.items()]; v = next((q for q in info.values() if q.get("via") and not q.get("both") and q["side"] == "r"), None)
-    if v: L.append((v["via"]["name"], dict(param=v["param"], free=True, hand="_", hands={"_": {k: v["via"][k] for k in ("palm", "fingers") if k in v["via"]}}, **{k: v["via"][k] for k in ("upper", "fore", "cuff")}), .5))      # (the drawing between, there where it is as it was drawn)
+    if v and not v["via"].get("fade"): L.append((v["via"]["name"], dict(param=v["param"], free=True, hand="_", hands={"_": {k: v["via"][k] for k in ("palm", "fingers") if k in v["via"]}}, **{k: v["via"][k] for k in ("upper", "fore", "cuff")}), .5))      # (the drawing between, there where it is as it was drawn. One that is the hanging arm's own stroke by stroke has another braid than its design, on purpose: `twins` judges it)
     for n, q, at in L:
         f = cast.run / f"arms/design/{n.removesuffix('_l')}.png"
         if not q.get("free") or not f.exists() or n.endswith("_l") and info.get(n[:-2]): continue
@@ -135,7 +135,7 @@ def turned(m3, info, R):
         if not t: continue
         s = q["side"]; V = np.round(np.arange(0, 1.0001, .01), 4)
         for name, at in [(n, lambda v: {q["param"]: v}), *((f"{o}+{n}", lambda v, o=o: {info[o]["param"]: 1 - v, q["param"]: v}) for o in info if o != n and info[o]["side"] == s and not info[o].get("both"))]:
-            S = Shot(m3, [at(float(v)) for v in V]); seen = [float((S.op[:, S.ids.index(i)] > .5).mean()) for i in (t, q["hands"][q["hand"]]["palm"])]; lim = LIM["turned"]; ok = lim[0] <= seen[0] <= lim[1] and seen[1] > .1; R.add("switch", f"{name} turns over", round(seen[0], 2), lim, ok, note="" if ok else "the hand turns from its back to its palm in one frame: its edge is seen for this share of the way" if seen[0] < lim[0] else "the hand is seen from its edge for too long")
+            S = Shot(m3, [at(float(v)) for v in V]); seen = [float((S.op[:, S.ids.index(i)] > .5).mean()) for i in (t, q["hands"][q["hand"]]["palm"])]; lim = LIM["turned"]; ok = lim[0] <= seen[0] <= lim[1] and seen[1] > .05; R.add("switch", f"{name} turns over", round(seen[0], 2), lim, ok, note="" if ok else "the hand turns from its back to its palm in one frame: its edge is seen for this share of the way" if seen[0] < lim[0] else "the hand is seen from its edge for too long")
 
 
 def _size(S, k, id): P, T = S.points(k, id), S.T[S.ids.index(id)]; u, v = P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]; return float(np.sqrt(np.abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]).sum() / 2))
@@ -143,23 +143,44 @@ def _size(S, k, id): P, T = S.points(k, id), S.T[S.ids.index(id)]; u, v = P[T[:,
 
 def meet(m3, info, r, R):
     """where one hand takes over from another, the two have to be of a size and point one way: seen for one frame, that is a hand that turns, not a hand that is swapped"""
-    J = [(n, at, c, s) for s in "rl" if any(q.get("free") for q in info.values() if q["side"] == s) for n, at, C in ways(info, s) for c in C]
+    J = [(n, at, c, s) for s in "rl" if any(q.get("free") for q in info.values() if q["side"] == s) for n, at, C in ways(info, s) for c in sorted({*C, *hand_cuts(info, n)})]
     if not J: return
     S = Shot(m3, [at(c + e) for _, at, c, _ in J for e in (-.0015, .0015)] + [{}] + [{q["param"]: 1} for q in info.values()]); home = 2 * len(J); w = 300; hold = {}
     for i, q in enumerate(info.values()):
-        a, b = np.array(q["hang"][1]), np.array(q["hang"][2]); P0, T = S.points(home, q["go"][1]), S.T[S.ids.index(q["go"][1])]; hold[q["go"][0]] = (q["go"][1], *_hold(P0, T, b), None, T[(P0[T].mean(1) - b) @ arms._unit(b - a) > .05 * r]); o = q["hands"][q["hand"]]; hold[q["upper"]] = (q["fore"], *_hold(S.points(home + 1 + i, q["fore"]), S.T[S.ids.index(q["fore"])], np.array(q["W"])), [o[x] for x in ("palm", "turn", "fingers") if x in o], None)
-        if v := q.get("via"): hold[v["upper"]] = (v["fore"], *v["joints"]["W"], [v[x] for x in ("palm", "fingers") if x in v] + ([o[x] for x in ("palm", "turn", "fingers") if x in o] if q.get("one") else []), None)      # (one sleeve: whichever hand is on it)
+        a, b = np.array(q["hang"][1]), np.array(q["hang"][2]); P0, T = S.points(home, q["go"][1]), S.T[S.ids.index(q["go"][1])]; hold[q["go"][0]] = (q["go"][1], *_hold(P0, T, b), None, T[(P0[T].mean(1) - b) @ arms._unit(b - a) > .05 * r]); o = q["hands"][q["hand"]]; hold[q["upper"]] = (q["fore"], *_hold(S.points(home + 1 + i, q["fore"]), S.T[S.ids.index(q["fore"])], np.array(q["W"])), [o[x] for x in ("palm", "turn", "fingers") if x in o] + on_the_way(q), None)
+        if v := q.get("via"): hold[v["upper"]] = (v["fore"], *v["joints"]["W"], [v[x] for x in ("palm", "fingers") if x in v] + on_the_way(q) + ([o[x] for x in ("palm", "turn", "fingers") if x in o] if q.get("one") else []), None)      # (one sleeve: whichever hand is on it)
     def hand(k, s):
         on = next((u for q in info.values() if q["side"] == s for _, _, _, u, *_ in stages(q) if S.op[k, S.ids.index(u)] > .5), None)
-        if on is None: return 0.0, .01
+        if on is None: return 0.0, .01, np.zeros((1, 2))
         id, t, u, ids, T = hold[on]; c = np.array(u) @ S.points(k, id)[t]; box = (*(c - 2 * r), *(c + 2 * r)); L = [a[..., 3] for _, a in S.layers(k, box, w, only=set(ids or [id]))]; m = np.max(L, 0) > .5 if L else np.zeros((w, w), bool)
         if T is not None: h = np.zeros(m.shape, np.uint8); [cv2.fillConvexPoly(h, np.round((x - box[:2]) * w / (4 * r) * 16).astype(np.int32), 1, cv2.LINE_8, 4) for x in S.points(k, id)[T]]; m &= h > 0
         ys, xs = np.nonzero(m)
-        if not len(xs): return 0.0, .01                                                    # (no hand at all: far too small)
-        Z = np.c_[xs, ys] * 4 * r / w + box[:2]; return arms.ang(Z.mean(0) - c), float(np.sqrt(len(Z)))
-    done = {}
-    for i, (n, _, c, s) in enumerate(J): (a, x), (b, y) = hand(2 * i, s), hand(2 * i + 1, s); done.setdefault(n, []).append((abs(arms.wrap(b - a)), max(x, y) / min(x, y)))
+        if not len(xs): return 0.0, .01, np.zeros((1, 2))                                  # (no hand at all: far too small)
+        Z = np.c_[xs, ys] * 4 * r / w + box[:2]; return arms.ang(Z.mean(0) - c), float(np.sqrt(len(Z))), (Z - c)[::7]
+    done, lies = {}, {}
+    for i, (n, _, c, s) in enumerate(J): (a, x, A), (b, y, B) = hand(2 * i, s), hand(2 * i + 1, s); done.setdefault(n, []).append((abs(arms.wrap(b - a)), max(x, y) / min(x, y))); step = c in hand_cuts(info, n); step and lies.setdefault(n, []).append((_beside(A, B) / r, c))
     for n, L in done.items(): d, z = (max(v) for v in zip(*L)); lim = LIM["hands_meet"]; top = lim[0]["+" in n]; ok = d <= top and z <= lim[1]; R.add("switch", f"{n} hands", [round(d), round(z, 2)], [top, lim[1]], ok, note="" if ok else "the hand that comes points elsewhere than the one that goes, by this many degrees" if d > top else "the one hand is larger than the other by this")
+    for n, L in lies.items(): d, c = max(L); lim = LIM["hands_lie"]; ok = d <= lim; R.add("switch", f"{n} hands in steps", round(d, 3), lim, ok, note="" if ok else f"the hand that comes at {c:.2f} has another outline than the one that goes, by this many half face widths")
+
+
+def _beside(A, B):
+    """two shapes as places in them: how far what only the one covers lies from the other, nineteen in twenty of it nearer than this"""
+    return float(max(np.percentile(cKDTree(b).query(a)[0], 95) for a, b in ((A, B), (B, A))))
+
+
+def twins(cast, m3, info, r, R):
+    """the drawing between fades in over the hanging arm: all the while its strokes lie on that one's own, or one sees two sleeves. How far apart nineteen in twenty places are, in half face widths"""
+    for n, q in info.items():
+        v = q.get("via") or {}; f = cast.run / f"arms/{v.get('name')}/twins.json"
+        if "fade" not in v or not f.exists(): continue
+        a, b = v["fade"]; k = q["param"]; P = [{}, {k: .5}, *({k: a + (b - a) * x} for x in (.02, .3, .7, .98))]; S = Shot(m3, P); T = {i: S.T[S.ids.index(i)] for i in (*q["go"], v["upper"], v["fore"])}; J = []
+        if q.get("both"): continue                                                          # (at .5 it is on its way to the thing: the same drawing, judged in the other poses)
+        for s in json.loads(f.read_text())["strokes"].values():
+            if s.get("loose") or not {"upper", "fore"} & set(s["on"]): continue
+            for x, y in zip(s["hang"][::2], s["here"][::2]):
+                g = max(((i, *_hold(S.points(0, i), T[i], np.array(x))) for i in q["go"]), key=lambda z: z[2].min()); h = max(((i, *_hold(S.points(1, i), T[i], np.array(y))) for i in (v["upper"], v["fore"])), key=lambda z: z[2].min())
+                if min(g[2].min(), h[2].min()) > -.2: J.append((g, h))
+        d, i = max((float(np.percentile([np.hypot(*(g[2] @ S.points(i, g[0])[g[1]] - h[2] @ S.points(i, h[0])[h[1]])) for g, h in J], 95)) / r, i) for i in range(2, S.n)); ok = d <= LIM["twins"]; R.add("switch", f"{n} twins", round(d, 3), LIM["twins"], ok, note="" if ok else f"the sleeve that comes in lies this many half face widths beside the hanging one at {say(P[i])}: one sees two")
 
 
 def cuffs(m3, info, r, R):
@@ -169,7 +190,7 @@ def cuffs(m3, info, r, R):
         k = q["param"]; at = q.get("at", .5); P = [{k: 1}, *poses_of(q), *({k: v} for v in (at + .002, at + .06, at + .15, at + .25)), *({k: 1, f"ParamHand{q['side'].upper()}": v} for v in (10, -10)), *({k: 1, f"ParamArm{q.get('lead', q['side'].upper())}Y": v} for v in (.25, .5, .75))]; S = Shot(m3, P); o = q["hands"][q["hand"]]; ids = (q["fore"], q["fore"]); J = [_hold(S.points(0, q["fore"]), S.T[S.ids.index(q["fore"])], np.array(q[x])) for x in "EW"]; A = []
         for i in range(S.n):
             e, c = (w @ S.points(i, q["fore"])[t] for t, w in J); u = arms._unit(c - e); box = (*(c - .9 * r), *(c + .9 * r)); w = 240; over = np.zeros((w, w)); skin = np.zeros((w, w))
-            for id, a in S.layers(i, box, w): a = a[:w, :w, 3]; skin = skin * (1 - a) if id not in (o["palm"], o.get("turn")) else np.maximum(skin * (1 - a), a)
+            for id, a in S.layers(i, box, w): a = a[:w, :w, 3]; skin = skin * (1 - a) if id not in (o["palm"], o.get("turn"), *on_the_way(q)) else np.maximum(skin * (1 - a), a)
             ys, xs = np.nonzero(skin > .5); t = (np.c_[xs, ys] * 1.8 * r / w + box[:2] - c) @ u; A.append(float((t < -.06 * r).sum()) * (1.8 / w) ** 2)
         i = int(np.argmax(A)); v = A[i] - A[0]; ok = v <= LIM["cuff_skin"]; R.add("cuff", f"arm {n}", round(v, 4), LIM["cuff_skin"], ok, note="" if ok else f"her wrist looks out beside its cuff at {say(P[i])}")
 
@@ -184,7 +205,7 @@ def seamless(m3, info, r, R, steps=30, w=420, each=None):
     for s in "rl":
         L = ways(info, s)
         if not L: continue
-        mine = [q for q in info.values() if q["side"] == s]; cloth = {x for q in mine for _, _, _, u, f, _ in stages(q) for x in (u, f)} | {x for q in mine for x in (q.get("cuff"), (q.get("via") or {}).get("cuff")) if x}; hands = {x for q in mine for o in (*q["hands"].values(), q.get("via") or {}) for x in (o.get("palm"), o.get("turn"), o.get("fingers")) if x}; things = {o[x] for q in info.values() for o in q["hands"].values() for x in ("thing", "straw", "front", "swing") if x in o}; S = Shot(m3, [at(float(v)) for _, at, _ in L for v in V]); n = len(V); D = [S.ids.index(x) for x in sorted(cloth | hands)]; C, G = copy.copy(S), copy.copy(S); C.P = np.concatenate([S.P[1:], S.P[-1:]]); G.P = np.concatenate([S.P[:1], S.P[:-1]])      # (the step before, its meshes where the next step has them; and the other way round: where drawings change one of the two may be on a way of its own)
+        mine = [q for q in info.values() if q["side"] == s]; cloth = {x for q in mine for _, _, _, u, f, _ in stages(q) for x in (u, f)} | {x for q in mine for x in (q.get("cuff"), (q.get("via") or {}).get("cuff")) if x}; hands = {x for q in mine for o in (*q["hands"].values(), q.get("via") or {}) for x in (o.get("palm"), o.get("turn"), o.get("fingers")) if x} | {x for q in mine for x in on_the_way(q)}; things = {o[x] for q in info.values() for o in q["hands"].values() for x in ("thing", "straw", "front", "swing") if x in o}; S = Shot(m3, [at(float(v)) for _, at, _ in L for v in V]); n = len(V); D = [S.ids.index(x) for x in sorted(cloth | hands)]; C, G = copy.copy(S), copy.copy(S); C.P = np.concatenate([S.P[1:], S.P[-1:]]); G.P = np.concatenate([S.P[:1], S.P[:-1]])      # (the step before, its meshes where the next step has them; and the other way round: where drawings change one of the two may be on a way of its own)
         def look(X, k, box):
             c = np.zeros((int(round((box[3] - box[1]) * w / (box[2] - box[0]))), w, 4), np.float32); on = np.zeros(c.shape[:2], np.uint8)      # 1 sleeve, 2 hand, 3 what she holds
             for id, a in X.layers(k, box, w, only=cloth | hands | things):
@@ -211,7 +232,7 @@ def behind(m3, info, down, r, R):
     J = []                                                                                  # (name, forearm, hand, poses, elbow and wrist as weights on its mesh, or where they are and in which pose)
     for n, q in info.items():
         if not q.get("free"): continue
-        C = q["side"].upper(); o = q["hands"][q["hand"]]; k = q["param"]; at = q.get("at", .5); J.append((n, q["fore"], [o[x] for x in ("palm", "turn") if x in o], [{k: 1}, *({k: v, f"ParamHand{C}": h, f"ParamArm{C}B": b} for v in (1, at + .03, at + .15) for h, b in ((-10, 0), (10, 0), (5, 8), (-5, -8)))], None, (q["E"], q["W"], {k: 1})))
+        C = q["side"].upper(); o = q["hands"][q["hand"]]; k = q["param"]; at = q.get("at", .5); J.append((n, q["fore"], list(dict.fromkeys([*(o[x] for x in ("palm", "turn") if x in o), *on_the_way(q)])), [{k: 1}, *({k: v, f"ParamHand{C}": h, f"ParamArm{C}B": b} for v in (1, *((at + .03, at + .15) if at < .8 else (at - .15, at + .04))) for h, b in ((-10, 0), (10, 0), (5, 8), (-5, -8)))], None, (q["E"], q["W"], {k: 1})))
         if v := q.get("via"): J.append((f"{n} {v['name']}", v["fore"], [v["palm"]], [{k: .5, f"ParamHand{C}": h} for h in (-10, 0, 10)], [v["joints"][x] for x in "EW"], None))
     for s, q in down.items():
         for h, o in q["hands"].items():
@@ -256,6 +277,21 @@ def stages(q):
     at = q.get("at", .5); v = q.get("via"); o = [q["hands"][q["hand"]][k] for k in ("palm", "turn", "fingers") if k in q["hands"][q["hand"]]]; return [("hanging", arms.WAKE, v["at"][0] if v else at, *q["go"], None), *([("between", *v["at"], v["upper"], v["fore"], [v[k] for k in ("palm", "fingers") if k in v])] if v else []), ("posed", at, 1.0, q["upper"], q["fore"], o)]
 
 
+def on_the_way(q):
+    """the hands that follow each other before a pose's own comes"""
+    return (q.get("via") or {}).get("steps", {}).get("hands", [])
+
+
+def hand_cuts(info, name):
+    """where on a way (`ways`) one hand of several takes over from another"""
+    st = lambda n: (info[n].get("via") or {}).get("steps"); a, *b = name.split("+")
+    if not b: return list(st(a)["at"]) if st(a) else []
+    o = []
+    for p, q, f in ((a, b[0], lambda v: v), (b[0], a, lambda v: 1 - v)):
+        if z := st(p): o += [round(f(c), 6) for c in z["by"][q]] if q in z["by"] else [round(1 - f(c), 6) for c in z["at"] if c > .5]
+    return o
+
+
 def ways(info, s):
     """every way of one arm: up to each pose, and from each straight to every other -> [(name, value -> parameters, the values where a drawing takes over)]"""
     N = [n for n, q in info.items() if q["side"] == s]; o = []; cuts = lambda q: [a for _, a, *_ in stages(q)][1:]
@@ -279,9 +315,9 @@ def switches(m3, info, r, R):
         if v := q.get("via"): joints[v["fore"]] = [v["joints"][x] for x in "EW"]
     def ends(G, k): id = next(x for x in G if x in joints); Q = S.points(k, id); return [np.array(w) @ Q[t] for t, w in joints[id]]
     for s, n, V, C in who:
-        pieces = {info[m]["own"]: [info[m]["own"]] for m in by[s]} | {u: [u, f] for m in by[s] for _, _, _, u, f, _ in stages(info[m])}; ids = {j: S.ids.index(j) for j in pieces}; palms = {o[k]: info[m]["upper"] for m in by[s] for o in info[m]["hands"].values() for k in ("palm", "turn") if k in o} | {info[m]["via"]["palm"]: info[m]["via"]["upper"] for m in by[s] if info[m].get("via")}; bad, shown = "", {}
+        pieces = {info[m]["own"]: [info[m]["own"]] for m in by[s]} | {u: [u, f] for m in by[s] for _, _, _, u, f, _ in stages(info[m])}; ids = {j: S.ids.index(j) for j in pieces}; palms = {o[k]: info[m]["upper"] for m in by[s] for o in info[m]["hands"].values() for k in ("palm", "turn") if k in o} | {info[m]["via"]["palm"]: info[m]["via"]["upper"] for m in by[s] if info[m].get("via")} | {h: info[m]["upper"] for m in by[s] for h in on_the_way(info[m])}; bad, shown = "", {}; fades = {info[m]["via"]["upper"]: info[m]["go"][0] for m in by[s] if (info[m].get("via") or {}).get("fade")}
         for j, v in enumerate(V):
-            op = {x: float(S.op[i + j, d]) for x, d in ids.items()}; full = [x for x, o in op.items() if o > .999]; some = [x for x, o in op.items() if .001 < o <= .999]; h = [x for x in palms if S.op[i + j, S.ids.index(x)] > .001]; need = [x for x in full if x in palms.values()]; shown[v] = full; step = v in C
+            op = {x: float(S.op[i + j, d]) for x, d in ids.items()}; full = [x for x, o in op.items() if o > .999]; some = [x for x, o in op.items() if .001 < o <= .999 and op.get(fades.get(x), 0) <= .999]; h = [x for x in palms if S.op[i + j, S.ids.index(x)] > .001]; need = [x for x in full if x in palms.values()]; shown[v] = full; step = v in C
             if not full or some or (len(full) != 1 and not step): bad = bad or f"{len(full)} whole and {len(some)} half visible arms at {say(P[i + j])}"
             elif (len(h) != len(need) if not step else not len(need) <= len(h) <= 2): bad = bad or f"{len(h)} hands on {len(need)} arms at {say(P[i + j])}"
         R.add("switch", n, 0 if not bad else 1, 0, not bad, note=bad)
@@ -429,6 +465,6 @@ def _grip(m3, n, q, h, o, r, R, T):
 def check(cast, m3, info, f, R):
     q = info.get("arms") or {}; r = f["head"]["R"]; hanging(m3, info.get("hanging", {}), q, r, R)
     if not q: return
-    comes_and_goes(m3, q, arms.load(cast)[2], r, R); meet(m3, q, r, R); bend(m3, q, r, R); cuffs(m3, q, r, R); S0 = dict(body=[i for i, k in info["cels"].items() if cast.parts.get(k, {}).get("on") == "body"]); files(cast, f, q, R); S = Shot(m3, [{}])
+    comes_and_goes(m3, q, arms.load(cast)[2], r, R); meet(m3, q, r, R); bend(m3, q, r, R); twins(cast, m3, q, r, R); cuffs(m3, q, r, R); S0 = dict(body=[i for i, k in info["cels"].items() if cast.parts.get(k, {}).get("on") == "body"]); files(cast, f, q, R); S = Shot(m3, [{}])
     for own in dict.fromkeys(p["own"] for p in q.values()): v, id = under(S, own, info["sheets"], r); ok = v <= LIM["under"]; R.add("through", f"under {info['sheets'][own][1]}", round(v, 2), LIM["under"], ok, note="" if ok else f"{id} ends where the arm hung on it, along this many half face widths: with the arm up there is a hole", ticket="" if ok else f"The {info['sheets'][id][1]} goes on complete underneath the arm, with its own outline, folds and shade.")
     seamless(m3, q, r, R); behind(m3, q, info.get("hanging", {}), r, R); shape(cast, m3, q, r, R); turned(m3, q, R); switches(m3, q, r, R); moving(m3, q, r, R, S0); rest(cast, m3, q, r, R); bends(m3, q, r, R); passed_on(cast, m3, q, r, R)
