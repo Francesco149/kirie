@@ -199,12 +199,12 @@ def steps_drawn():
                 STEP_words=story.esc("\n".join(l if len(l) < 44 else l[:42] + " ..." for l in short)), STEP_says=story.esc(said), STEP_who=f"{c.t.get('name', n)}'s {story.nice(part)}, drawn by Claude Opus at medium effort" if n == SECOND else f"{c.t.get('name', n)}'s {story.nice(part)}")
 
 
-def appear(c, seconds=15, fps=30, W=720, H=960):
+def appear(c, seconds=15, fps=30, W=720):
     """a film of the drawn shapes appearing one after the other, front to back as they were drawn, the master pale underneath; at the end the model"""
     import cv2
     from kirie.draw import Layer
     from kirie.easel import Board
-    B = Board(str(c.run)); box = portrait(c); x0, y0, x1, y1 = box; k = (x1 - x0) / W; font = ImageFont.load_default(26)
+    B = Board(str(c.run)); box = portrait(c); x0, y0, x1, y1 = box; k = (x1 - x0) / W; H = round((y1 - y0) / k / 2) * 2; font = ImageFont.load_default(26)      # (the height follows the window: strokes, master and model share one scale)
     under = Image.new("RGB", (round(x1 - x0), round(y1 - y0)), tuple(int(v) for v in B.bg)); under.paste(Image.open(c.master).convert("RGB"), (-round(x0), -round(y0))); ref = np.asarray(under.resize((W, H), Image.LANCZOS)).astype(np.float32); bg = np.array(B.bg, np.float32); paper = bg + (ref - bg) * .22
     parts = [p for p in B.order[::-1] if p in B.layers and B.layers[p].shapes and p not in B.new and p != "lash_shut"]
     weight = np.array([len(B.layers[p].shapes) ** .55 for p in parts]); frames = np.maximum(8, np.round((seconds - 2.5) * fps * weight / weight.sum())).astype(int); done = {}
