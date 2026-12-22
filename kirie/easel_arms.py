@@ -189,7 +189,7 @@ class Raised(Tall):
         if got < LIM["disc"]: say(self.E, 3.2 * self.r, f"the {name} does not reach round the elbow: it covers {100 * got:.0f}% of the half circle beyond the joint (in the guide), and a gap opens when the arm bends. Let it go on in a round end about the joint")
         W = [self._across(lambda P: self.on(part, P), A + t * (B - A), v) for t in (.35, .55, .75, .9)]; Q = [a / max(b, 1) for a, b in zip(W, self.sleeve_[half])]; self.said["wide"] = round(max(Q, key=lambda q: abs(np.log(max(q, .01)))), 2)
         for t, q in zip((.35, .55, .75, .9), Q):
-            if not LIM["wide"][0] <= q <= LIM["wide"][1]: say(A + t * (B - A), 3 * self.r, f"at 500,500 the {name} is {q:.2f} times as wide as her hanging arm is there: it is the same sleeve"); break
+            if not LIM["wide"][0] * (.8 if half == "f" and t > .7 else 1) <= q <= LIM["wide"][1]: say(A + t * (B - A), 3 * self.r, f"at 500,500 the {name} is {q:.2f} times as wide as her hanging arm is there: it is the same sleeve"); break      # (a wide sleeve slides back from the cuff of a raised arm: less of it there)
         j = self._across(lambda P: self.on(part, P), self.E + (.02 if half == "f" else -.02) * np.hypot(*(B - A)) * v, v) / (2 * self.r); self.said["joint"] = round(j, 2)
         if not LIM["joint"][0] <= j <= LIM["joint"][1]: say(self.E, 3.2 * self.r, f"across the elbow the {name} is {j:.2f} times as wide as the circle of the joint: both halves meet there, both as wide as the circle")
         ink = lambda S: sum(float(np.hypot(*np.diff(s.curve(6.0)[0], axis=0).T).sum()) for s in S if s.kind == "ink"); own = [s for s in self.own.shapes if s.id.startswith(half + "_")]; base = ink(own)
@@ -228,9 +228,10 @@ class Raised(Tall):
             c = np.argwhere(mg[d]); m0 = c.mean(0); ax = np.linalg.svd((c - m0)[::max(1, len(c) // 500)], full_matrices=False)[2][0]; long = lambda z: float(np.ptp((np.argwhere(z) - m0) @ ax)); thick = lambda z: 2 * float(nd.distance_transform_edt(np.pad(z, 1)).max()); a, b = long(mm[d]) / long(mg[d]), thick(mm[d]) / thick(mg[d]); same = float((mm[d] & mg[d]).sum() / max(mg[d].sum(), 1)); twin = max((float((mm[d] & mm[e]).sum() / max(min(mm[d].sum(), mm[e].sum()), 1)) for e in mm if e not in (d, "palm", "back")), default=0); seen = show.get(d, 0) / max(sg.get(d, 1), 1); bad = [w for w, x in ((f"is {a:.2f} times as long as the guide's", not LIM["long"][0] <= a <= LIM["long"][1]), (f"is {b:.2f} times as thick as the guide's", not LIM["thick"][0] <= b <= LIM["thick"][1]), ("does not lie where the guide's does", same < LIM["over"]), ("lies on another finger, the same shape twice", twin > LIM["twin"]), ("is nearly all covered", seen < LIM["show"] and sg.get(d, 0) > 120)) if x]; good += not bad; axis[d] = (a, b)
             if bad: say(f"`{d}` " + ", ".join(bad))
         self.said["digits"] = f"{good}/{sum(d in DIGITS for d in want)}"
-        for d in [i[:-5] for i in G if i.endswith("_nail")]:
+        self.nails = [i[:-5] for i in G if i.endswith("_nail") and sg.get(i[:-5], 0) > 120 and not (self.held and i.startswith("thumb"))]      # (a thumb that goes round behind the thing has its nail there)
+        for d in self.nails:
             c = np.argwhere(mg[d + "_nail"]).mean(0)[::-1] * px + f[:2]; have = [s for s in L.shapes if s.closed and "nail" in s.id and np.hypot(*(s.P.mean(0) - c)) < 95 * self.k * 1.4]
-            if not have and (sg.get(d, 0) > 120): say(f"`{d}` has no nail: it shows here, near the tip (name it nail_{d})", self._at(*c, 360.))
+            if not have: say(f"`{d}` has no nail: it shows here, near the tip (name it nail_{d})", self._at(*c, 360.))
         if "palm" in mm:
             P = np.vstack([s.P for s in F]); Q = np.vstack([s.P for s in G.values()]); size = float(np.ptp(P @ self.dir_) / np.ptp(Q @ self.dir_)); self.said["size"] = round(size, 2); w = self.on(part, self.Wr - np.linspace(.02, LIM["wrist"], 8)[:, None] * self.man.hand * self.dir_).mean(); self.said["wrist"] = round(float(w), 2)
             if not LIM["size"][0] <= size <= LIM["size"][1]: say(f"it is {size:.2f} times as long as the guide's")
@@ -244,10 +245,10 @@ class Raised(Tall):
 
     def thing(self, part):
         t = asked(self.cast)[2][part]; out = []; w, h = self.size; g, a = self.grip, self.axis; n = np.array([-a[1], a[0]]); f = self._at(*(g + a * (float(t.get("grip", .5)) - .5) * h), 1.5 * max(w, h)); say = lambda x: out.append((100, f, f"thing: {x}")); L = self.layers[part]
-        q = self._across(lambda P: self.on(part, P), g, a) / w; self.said["held"] = round(q, 2); u = np.arange(-1.6 * h, 2.2 * h, 4.0); z = self.on(part, g + u[:, None] * a); l = float(z.sum() * 4 / h); self.said["tall"] = round(l, 2); u = np.arange(-1.2 * w, 1.2 * w, 4.0); z = np.flatnonzero(self.on(part, g + u[:, None] * n)); off = abs(float(u[z].mean())) / w if len(z) else 1; self.said["off"] = round(off, 2)
+        q = self._across(lambda P: self.on(part, P), g, a) / w; self.said["held"] = round(q, 2); u = np.arange(-1.6 * h, 2.2 * h, 4.0); z = self.on(part, g + u[:, None] * a); up = float(t.get("grip", .5)); l = float(min(z[u > 0].sum() * 4 / (up * h), z[u <= 0].sum() * 4 / ((1 - up) * h))); self.said["tall"] = round(l, 2); u = np.arange(-1.2 * w, 1.2 * w, 4.0); z = np.flatnonzero(self.on(part, g + u[:, None] * n)); off = abs(float(u[z].mean())) / w if len(z) else 1; self.said["off"] = round(off, 2)
         if not LIM["held"][0] <= q <= LIM["held"][1]: say(f"where the hand holds it, it is {q:.2f} times as wide as the guide's: the fingers are bent round that width")
         if off > .12: say("it does not stand on the guide's axis")
-        if l < LIM["tall"]: say(f"it is {l:.2f} times as tall as the guide's, or it has a hole where the hand holds it: it is complete, the hand is another part")
+        if l < LIM["tall"]: say(f"it is {l:.2f} times as tall as the guide's, above the hand or below it, or it has a hole where the hand holds it: it is complete, the hand is another part")
         if len(L.shapes) < LIM["forms"]: say(f"it is made of {len(L.shapes)} shapes: a thing in this drawing has its own light, shadow and details")
         return out
 
@@ -276,6 +277,7 @@ class Raised(Tall):
 
     def ink_gate(self, part, frame):
         """(a finger has no line where it grows out of the hand, a forearm none where it begins at the elbow, a wrist none under its cuff)"""
+        if self.layers[part].shapes and not any(s.kind in ("edge", "ink") for s in self.layers[part].shapes): return [(1000, "the outline has no ink: anywhere")]
         X = super().ink_gate(part, frame); (x, y), k = self.window(frame); keep = []
         for n, w in X:
             P = np.array([[float(v) for v in p] for p in re.findall(r"(-?\d+),(-?\d+)", w)]) * k + [x, y]; free = np.zeros(len(P), bool)
@@ -299,18 +301,24 @@ class Raised(Tall):
     def _raster(self, L, pad=14):
         Q = np.vstack([s.curve(8.0)[0] for s in L.shapes if len(s.P)]); x0, y0 = np.floor(Q.min(0) - pad); x1, y1 = np.ceil(Q.max(0) + pad); c, a = L.render((x0, y0), 1.0, (int(x1 - x0), int(y1 - y0)), 2); return np.dstack([np.where(a[..., None] > 1e-3, c / np.maximum(a[..., None], 1e-3), 0), a * 255]).round().clip(0, 255), (float(x0), float(y0))
 
+    def _round(self, a):
+        """how far the round end reaches from the elbow, by angle: at the sides of the upper arm and of the forearm as wide as each is drawn there, and evenly from one to the next, so the ink of the joint runs into both outlines without a step"""
+        K = []
+        for p, B in ((f"{self.pose}_upper", self.S), (f"{self.pose}_fore", self.Wr)):
+            v = _unit(self.E - B); n = np.array([-v[1], v[0]])
+            for sg in (-1, 1): u = np.arange(0, 1.6 * self.r, 2.0); on = self.on(p, self.E - .01 * self.r * v + sg * u[:, None] * n) if p in self.layers and self.layers[p].shapes else u < self.r; K.append((np.arctan2(*(sg * n)[::-1]), float(np.clip(u[np.argmin(on)] if not on.all() else u[-1], .8 * self.r, 1.25 * self.r))))
+        K.sort(); return np.interp(a, [k[0] for k in K], [k[1] for k in K], period=2 * np.pi)
+
     def joint(self, part):
         """one half of the arm with an end that is round about the elbow, whatever the arm does: the upper arm's with its ink, the forearm's a little smaller, without, and soft. As wide as the drawing is there, on either side"""
-        half = "u" if part.endswith("_upper") else "f"; L = self.layers[part]; a, (x0, y0) = self._raster(L); e = self.E - [x0, y0]; v = _unit(self.E - self.S) if half == "u" else _unit(self.E - self.Wr); n = np.array([-v[1], v[0]]); lw = self.outline; al = a[..., 3] > 128; base = max((s for s in L.shapes if s.kind == "fill"), key=lambda s: float(np.prod(np.ptp(s.P, 0))))
-        side = [];
-        for sg in (-1, 1): d = np.arange(0, 2 * self.r); p = (e - .01 * v + sg * d[:, None] * n).round().astype(int); ok = (p[:, 0] >= 0) & (p[:, 0] < a.shape[1]) & (p[:, 1] >= 0) & (p[:, 1] < a.shape[0]); z = np.zeros(len(d), bool); z[ok] = al[p[ok, 1], p[ok, 0]]; side.append(float(np.clip(np.argmin(z) if not z.all() else len(z), .8 * self.r, 1.25 * self.r)))
+        half = "u" if part.endswith("_upper") else "f"; L = self.layers[part]; a, (x0, y0) = self._raster(L); e = self.E - [x0, y0]; v = _unit(self.E - self.S) if half == "u" else _unit(self.E - self.Wr); lw = self.outline; base = max((s for s in L.shapes if s.kind == "fill"), key=lambda s: float(np.prod(np.ptp(s.P, 0))))
         if half == "f":                                                                    # its own paint without the line, for the round end
             q = Layer(part); q.shapes = [s for s in L.shapes if s.kind != "edge"]; c2, a2 = q.render((x0, y0), 1.0, (a.shape[1], a.shape[0]), 2); inner = np.where(a2[..., None] > 1e-3, c2 / np.maximum(a2[..., None], 1e-3), np.array(base.color, np.float32)); inner = inner * a2[..., None] + np.array(base.color, np.float32) * (1 - a2[..., None])
         else: inner = a[..., :3] * (a[..., 3:] / 255) + np.array(base.color, np.float32) * (1 - a[..., 3:] / 255)
-        yy, xx = np.mgrid[:a.shape[0], :a.shape[1]]; X, Y = xx - e[0], yy - e[1]; t, u = X * v[0] + Y * v[1], X * n[0] + Y * n[1]; d = np.hypot(X, Y); w = ss(-1, 1, u / np.maximum(d, 1e-6)); r = side[0] * (1 - w) + side[1] * w; out = a.copy(); z = t > 0
+        yy, xx = np.mgrid[:a.shape[0], :a.shape[1]]; X, Y = xx - e[0], yy - e[1]; t = X * v[0] + Y * v[1]; d = np.hypot(X, Y); r = self._round(np.arctan2(Y, X)); out = a.copy(); z = t > 0
         if half == "u": disc = np.clip(r - d + .5, 0, 1); ring = np.clip(d - (r - lw) + .5, 0, 1)[..., None]; ink = np.array(self.ink); far = d > r - 3.2 * lw; plain = np.where((far & (inner @ [.3, .59, .11] < 60))[..., None], np.array(base.color, np.float32), inner); new = np.dstack([plain * (1 - ring) + ink * ring, 255 * disc])
         else: disc = ss(1.0, .92, d / np.maximum(r - 1.1 * lw, 1)); new = np.dstack([inner, 255 * disc])
-        out[z] = new[z]; return out.round().clip(0, 255).astype(np.uint8), (x0 - self.ox, y0), side
+        out[z] = new[z]; return out.round().clip(0, 255).astype(np.uint8), (x0 - self.ox, y0)
 
     def export(self, only=None):
         """this scene's parts as the files the rig reads (docs/CAST.md), joints included"""
@@ -321,8 +329,8 @@ class Raised(Tall):
         want = lambda p: p in self.layers and self.layers[p].shapes and (only is None or p in only); held = dict(grip=self.grip - o, axis=self.axis) if self.grip is not None else {}
         for p, L in self.layers.items():
             if p in self.names and L.shapes: (self.dir / f"{p}.svg").write_text(L.svg((self.W, self.H)))
-        if want(f"{P}_upper"): a, at, _ = self.joint(f"{P}_upper"); save(f"{P}/upper.png", a, at, S=self.S - o, E=self.E - o)
-        if want(f"{P}_fore"): a, at, _ = self.joint(f"{P}_fore"); save(f"{P}/fore.png", a, at, E=self.E - o, W=self.Wr - o)
+        if want(f"{P}_upper"): a, at = self.joint(f"{P}_upper"); save(f"{P}/upper.png", a, at, S=self.S - o, E=self.E - o)
+        if want(f"{P}_fore"): a, at = self.joint(f"{P}_fore"); save(f"{P}/fore.png", a, at, E=self.E - o, W=self.Wr - o)
         if want(f"{H}_palm"):                                                              # under the cuff the wrist goes on by a quarter of its width
             a, at = self._raster(self.layers[f"{H}_palm"]); yy, xx = np.mgrid[:a.shape[0], :a.shape[1]]; t = (xx + at[0] - self.Wr[0]) * self.dir_[0] + (yy + at[1] - self.Wr[1]) * self.dir_[1]; a[..., 3] *= np.clip(t + .25 * self.width + .5, 0, 1); save(f"hands/{H}/palm.png", a.round().astype(np.uint8), np.array(at) - o, W=self.Wr - o, dir=self.dir_, width=self.width, side=self.side, **held)
         if want(f"{H}_fingers"): a, at = self._raster(self.layers[f"{H}_fingers"]); save(f"hands/{H}/fingers.png", a.round().astype(np.uint8), np.array(at) - o)
@@ -390,12 +398,12 @@ def sabotage(B, part):
     def bare_wrist(L): each(L, lambda P: P + np.outer(np.clip(.02 * B.man.hand - (P - B.Wr) @ B.dir_, 0, None), B.dir_))
     def flat(L): L.shapes = [s for s in L.shapes if s.kind in ("fill", "edge") or "nail" in s.id]
     def slim(L): u = np.array([-B.axis[1], B.axis[0]]); each(L, lambda P: along(P, B.grip, .7, u))
-    def low(L): each(L, lambda P: along(P, B.grip - B.axis * .4 * B.size[1], .55, B.axis))
+    def low(L): each(L, lambda P: along(P, B.grip + B.axis * .5 * B.size[1], .55, B.axis))
     def cut(L): b = big(L); y = [B.grip + B.axis * s for s in (.2 * B.size[1], -.2 * B.size[1])]; L.shapes = [s for s in L.shapes if s.closed or s.kind == "edge"]; [setattr(s, "P", np.where((((s.P - B.grip) @ B.axis) < 0)[:, None], s.P + np.outer(np.clip(((s.P - B.grip) @ B.axis) + .7 * B.size[1], 0, None) * 0 + np.where(((s.P - B.grip) @ B.axis) < .2 * B.size[1], .2 * B.size[1] - (s.P - B.grip) @ B.axis, 0), B.axis), s.P)) for s in L.shapes if len(s.P)]      # only what looks out above the hand
     def heavy(L): [setattr(s, "width", [q * 2.0 for q in s.width]) or (s.on and L[s.on[0]] is not None and setattr(L[s.on[0]], "rimw", None)) for s in L.shapes if s.kind in ("edge", "ink")]
     def gaudy(L): big(L).color = (30, 200, 60)
     def lineless(L): L.shapes = [s for s in L.shapes if s.kind != "edge"]
-    nail = any("nail" in s.id for s in keep.shapes); S0, _, _ = B.gate(part); print(f"{part} as it is: {'passes' if B.passes(part, S0) else 'FAILS'}  " + " ".join(f"{k} {v}" for k, v in S0.items())); norm = lambda w: re.sub(r"[-\d.]+", "", w); base = [norm(w) for _, w in B.gate(part)[2]]
+    S0, _, _ = B.gate(part); nail = bool(getattr(B, "nails", [])) and hd; print(f"{part} as it is: {'passes' if B.passes(part, S0) else 'FAILS'}  " + " ".join(f"{k} {v}" for k, v in S0.items())); norm = lambda w: re.sub(r"[-\d.]+", "", w); base = [norm(w) for _, w in B.gate(part)[2]]
     for f, gate, able in ((stops, "sleeve", sl), (thin, "sleeve", sl), (plain, "sleeve", sl and "pattern" in S0), (stiff, "sleeve", sl and "folds" in S0), (short, "sleeve", fore), (gone, "hand", hd and d0), (stump, "hand", hd and d0), (sausage, "hand", hd and d0), (twice, "hand", len(digits) > 1), (giant, "hand", hd), (nailless, "hand", hd and nail), (bare_wrist, "hand", pal), (flat, "hand", hd), (slim, "thing", th), (low, "thing", th), (cut, "thing", th), (heavy, "ink", True), (gaudy, "palette", True), (lineless, "the outline has no ink", True)):
         if not able: continue
         B.layers[part] = copy.deepcopy(keep); f(B.layers[part]); got = [w for _, w in B.gate(part)[2] if w.startswith(gate) and norm(w) not in base]; ok = bool(got); n += ok; c += 1; print(f"  {f.__name__:11} {'caught' if ok else 'MISSED'} by {gate:8.8} {got[0][:120] if got else ''}")
