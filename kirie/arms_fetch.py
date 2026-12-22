@@ -11,7 +11,7 @@ from .arms_via import Via
 from .pose import ss
 
 #      where on the switch, which way her right upper arm points (90 down, 180 out to the side), which way the forearm does, how long that is seen, degrees the thing leans
-WAY = ((.055, 121, 101, .95, 80), (.14, 110, 50, .76, 78), (.19, 111, 52, .76, 78), (.31, 152, 74, .56, 64), (.5, None, None, 1.0, 34), (.62, None, None, 1.0, 21), (.78, None, None, 1.0, 7), (.92, None, None, 1.0, 0), (1, None, None, 1.0, 0))
+WAY = ((.055, 121, 101, .95, 80), (.14, 110, 50, .80, 78), (.19, 111, 50, .80, 78), (.31, 152, 74, .56, 64), (.5, None, None, 1.0, 34), (.62, None, None, 1.0, 21), (.78, None, None, 1.0, 7), (.92, None, None, 1.0, 0), (1, None, None, 1.0, 0))
 GOES, FADE, OUT, FREE = .055, (.14, .185), .31, .38                                       # where the arm goes behind her; where the drawing between comes in, unseen; where the arm comes before her; where the curtain has let go of all of it
 CROSS = .05                                                                             # so far on another pose has to be for the thing to go the short way
 FRONT = ("Legs", "Skirt", "Body")                                                       # what hides it
@@ -59,7 +59,7 @@ class Fetch(Via):
     def giving(self, p, i, far, put_u):
         ax, fn = super().giving(p, i, far, put_u)
         if not self.fetched(p) or i < len(self.chain(p)[0]) - 1: return ax, fn
-        return {**ax, **self.crossing(p)}, lambda q, V: V + self.cross(p, q) * (fn(q, V) - V)      # (it comes whole: there is no hand before it that it has to be like)
+        X = {self.param(o): (0, CROSS, 1) for o in self.of(p.side) if o is not p and not o.both and not self.same(p, o)}; return {**ax, **X}, lambda q, V: V + min(1.0, max([0.0, *[q[x] for x in X]]) / CROSS) * (fn(q, V) - V)      # (it comes whole: there is no hand before it that it has to be like)
 
     def grown(self, p, h):
         ax, fn = super().grown(p, h)
@@ -107,5 +107,5 @@ class Fetch(Via):
         id = f"Curtain{p.side.upper()}_{p.name}"; k = self.param(p); z = -1 if p.side == "r" else 1; d = self.m.def_["BodyTurn"]; x0, y0 = d["at"]; x1, y1 = d["at"] + d["size"]; far, near = (x0, x1) if z < 0 else (x1, x0); y = np.linspace(y0, y1, 61); edge = self.outline(p.side, y) - z * .02 * self.R
         if all(n != "Curtain" for n, *_ in self.m.tex): self.m.texture("Curtain", np.full((16, 16, 4), 255, np.uint8))
         V = np.r_[np.c_[np.full(61, far), y], np.c_[np.full(61, near), y]]; T = np.array([t for i in range(60) for t in ([i, i + 61, i + 1], [i + 1, i + 61, i + 62])])
-        def fn(q): e = V.copy(); w = (q[k] - OUT) / (FREE - OUT); e[61:, 0] = np.clip(edge - z * 1.9 * self.R * w, x0, x1) if OUT < q[k] <= FREE else near; return e, 0.0
-        self.m.mesh(id, "BodyTurn", "Curtain", V, np.tile([[8.0, 8.0]], (122, 1)) + np.c_[np.r_[np.zeros(61), np.full(61, 2.0)], np.tile(np.linspace(-2, 2, 61), 2)], T, {k: (0, OUT, OUT + .001, FREE, FREE + .001, 1)}, fn); return id
+        def fn(q): e = V.copy(); w = (max(q[k] - OUT, 0) / (FREE - OUT)) ** 1.6; e[61:, 0] = np.clip(edge - z * 1.9 * self.R * w, x0, x1) if OUT < q[k] <= FREE else near; return e, 0.0
+        self.m.mesh(id, "BodyTurn", "Curtain", V, np.tile([[8.0, 8.0]], (122, 1)) + np.c_[np.r_[np.zeros(61), np.full(61, 2.0)], np.tile(np.linspace(-2, 2, 61), 2)], T, {k: (0, OUT, OUT + .001, *(OUT + (FREE - OUT) * v for v in (.25, .5, .75)), FREE, FREE + .001, 1)}, fn); return id      # (slow at first, where the thing is thickest)

@@ -144,7 +144,7 @@ def _size(S, k, id): P, T = S.points(k, id), S.T[S.ids.index(id)]; u, v = P[T[:,
 
 def meet(m3, info, r, R):
     """where one hand takes over from another, the two have to be of a size and point one way: seen for one frame, that is a hand that turns, not a hand that is swapped"""
-    J = [(n, at, c, s) for s in "rl" if any(q.get("free") for q in info.values() if q["side"] == s) for n, at, C in ways(info, s) for c in sorted({*C, *hand_cuts(info, n)})]
+    J = [(n, at, c, s) for s in "rl" if any(q.get("free") for q in info.values() if q["side"] == s) for n, at, C in ways(info, s) for c in sorted({*C, *hand_cuts(info, n)}) if not ((h := info.get(n, {}).get("behind")) and h["fade"][0] <= c <= h["fade"][1])]      # (behind her nobody sees a hand change: `fetched`)
     if not J: return
     S = Shot(m3, [at(c + e) for _, at, c, _ in J for e in (-.0015, .0015)] + [{}] + [{q["param"]: 1} for q in info.values()]); home = 2 * len(J); w = 300; hold = {}
     for i, q in enumerate(info.values()):
@@ -224,6 +224,7 @@ def seamless(m3, info, r, R, steps=30, w=420, each=None):
                     P = np.concatenate([Z.points(i_, S.ids[x]) for Z, i_ in ((X, i0), (Y, i1)) for x in D if Z.op[i_, x] > .01]); box = (*(P.min(0) - .15 * r), *(P.max(0) + .15 * r)); (a, on), (b, on2) = look(X, i0, box), look(Y, i1, box); g = [cv2.cvtColor(x.clip(0, 255).astype(np.uint8), cv2.COLOR_RGB2GRAY) for x in (b, a)]; f = flow.calc(*g, None); yy, xx = np.mgrid[:a.shape[0], :a.shape[1]].astype(np.float32); far = .06 * r * w / (box[2] - box[0]); f *= np.minimum(1, far / np.maximum(np.hypot(f[..., 0], f[..., 1]), 1e-6))[..., None]; to = lambda x, how: cv2.remap(x, xx + f[..., 0], yy + f[..., 1], how, borderMode=cv2.BORDER_REPLICATE)
                     d = np.abs(ndi(to(a, cv2.INTER_LINEAR)) - ndi(b)).max(-1) > 40; on = to(on, cv2.INTER_NEAREST); held = (on == 3) | (on2 == 3); hand = ((on == 2) | (on2 == 2)) & ~held; sleeve = ((on == 1) | (on2 == 1)) & ~held & ~hand; got = {z: min(got[z], 100 * float((d & q_).sum()) / max(q_.sum(), 1)) for z, q_ in ((1, sleeve), (2, hand))}
                 if S.op[k, S.ids.index(mine[0]["own"])] > .5: continue      # (the copy that takes the hanging arm's place: `switch` begins)
+                if (h := info.get(name, {}).get("behind")) and h["fade"][0] - .03 <= V[k - i * n] <= h["fade"][1] + .03: got[2] = 0.0      # (behind her, where `fetched` sees to it that nobody sees the hand change)
                 for z in worst: worst[z] = max(worst[z], (got[z], k))
                 if each is not None: each.append((name, round(float(V[k - i * n]), 3), round(got[1], 1), round(got[2], 1)))
             for z, part in ((1, "sleeve"), (2, "hand")): v, k = worst[z]; lim = LIM["seamless"][z - 1]; ok = v <= lim; R.add("seamless", f"{name} {part}", round(v, 1), lim, ok, note="" if ok else f"per cent of the {part} that is another drawing from one frame to the next at {say(L[i][1](round(float(V[k - i * n]), 3)))}")

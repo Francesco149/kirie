@@ -284,7 +284,7 @@ class Via(Comes):
         way = lambda q: float(np.clip((1 - q[k]) / .5, 0, 1)); near = lambda q, o: min(way(q), min(1.0, 2 * q[self.param(o)])); on = lambda q, o: near(q, o) / max(way(q), 1e-9); both_ = lambda o: {k: K, self.param(o): O_}; mean = lambda u, v, w: u ** (1 - w / 2) * v ** (w / 2)
         by = {o.name: [lambda q, o=o, i=i: near(q, o) * self.mid(p, o)[i] - on(q, o) * back(q, i) for i in (0, 1)] for o in others}
         # the causes of what the cloth does: (name, axes, how much longer upper arm (0) and forearm (1) are seen, as a share of what is drawn, how points of them give)
-        size = lambda q, i: lens[i] ** s(q) * self.short(p, q, i); soft = lambda q: ss(0, 1, s(q)); end = lambda o: self.turn_of(o)
+        size = lambda q, i: lens[i] ** s(q) * self.short(p, {k: max(q[k], a1)}, i); soft = lambda q: ss(0, 1, s(q)); end = lambda o: self.turn_of(o)
         def given(f, e1, e, i, V):
             """what gives turns with the cloth it is on: by its share of the elbow's turn, on either part. (Else the outlines of the two would part where they meet, half way up.) f: its shifts where the elbow has turned by e1; e: as it is"""
             w = share(V, S, E, W, r, ("upper", "fore")[i]); a_, X = np.radians((w - i) * (e - e1)), f(V); return np.stack([X[:, 0] * np.cos(a_) - X[:, 1] * np.sin(a_), X[:, 0] * np.sin(a_) + X[:, 1] * np.cos(a_)], 1)
@@ -309,12 +309,12 @@ class Via(Comes):
             self.m.warp(f"{id}_cloth_led", j, rect, *((5, 18) if flat else (18, 5)), own, lambda q, V: pull(V, A_, B_, 1 + longer(q, i), .12 * size(q, i), wide[i] * size(q, i))); j = f"{id}_cloth_led"
             for w, axes, l, g in does[1:]: self.m.warp(f"{id}_cloth_{w}", j, rect, 16, 16, axes, lambda q, V, l=l, g=g: (lambda U: V + seen(U, i, 1 + l(q, i)) - U + g(q, i, U))(unpull(V, A_, B_, size(q, i), wide=wide[i]) if k in q else V)); j = f"{id}_cloth_{w}"
             return j
-        few = {k: K1, **{self.param(o): (0, round(1 - b, 6), .5, 1) for o in others}, **({x: (0, b1, .5, 1) for _, x, *_ in low})}; bent_ = lambda q: at(q, 1) + sum(f[1](q) for f in by.values()) + sum(d[1] * ramp(q[x]) for _, x, d, *_ in low)
+        few = [{k: K_, **{self.param(o): (0, round(1 - b, 6), .5, 1) for o in others}, **({x: (0, b1, .5, 1) for _, x, *_ in low})} for K_ in (K, K1)]; bent_ = lambda q: at(q, 1) + sum(f[1](q) for f in by.values()) + sum(d[1] * ramp(q[x]) for _, x, d, *_ in low)
         def twin(i, h):
             """the same for a copy on another chain: it is as long, and what gives is the same shift on the picture. h: how much of the elbow's turn lies between the two chains"""
             def fn(q, V): l = sum(f(q, i) for _, _, f, _ in does); X = seen(V, i, 1 + l) - (l * (E - S) if i == 0 else 0); return X + rot(sum(f(q, i, V) for *_, f in does), h * bent_(q))
-            return few, fn
-        mv = [({k: K1}, lambda q, V, i=i: up(q, i, V)) for i in (0, 1)]; u_, f_ = warped(f"Arm{n}", u, m.upper, 0), warped(f"Fore{n}", N[2], m.fore, 1); tex = f"Via{C}_{m.hand}"; braid = self.braided(p, does, bent_, seen, {k: K3, **{self.param(o): O_ for o in others}, **({x: (0, b1, .5, 1) for _, x, *_ in low})}, on, near, others) if m.braid and p.line is not None else None; cut = m.braid or m; tex = f"{tex}_plain" if m.braid else tex; made = lambda i: arms_braid.skin(self, f"Braid{n}_{'uf'[i]}", braid[0], *braid[1 + i], {0: ((f"Arm{n}_cloth_led", None), (N[1], .5), (N[2], 1)), 1: ((N[0], 0), (N[1], .5), (f"Fore{n}_cloth_led", 1))}[i], 2 * i, *braid[3:], f"Via{C}_{m.hand}_braid", [(f"Arm{n}_upper", f"Fore{n}")[i]])
+            return few[i], fn
+        mv = [({k: (K, K1)[i]}, lambda q, V, i=i: up(q, i, V)) for i in (0, 1)]; u_, f_ = warped(f"Arm{n}", u, m.upper, 0), warped(f"Fore{n}", N[2], m.fore, 1); tex = f"Via{C}_{m.hand}"; braid = self.braided(p, does, bent_, seen, {k: K3, **{self.param(o): O_ for o in others}, **({x: (0, b1, .5, 1) for _, x, *_ in low})}, on, near, others) if m.braid and p.line is not None else None; cut = m.braid or m; tex = f"{tex}_plain" if m.braid else tex; made = lambda i: arms_braid.skin(self, f"Braid{n}_{'uf'[i]}", braid[0], *braid[1 + i], {0: ((f"Arm{n}_cloth_led", None), (N[1], .5), (N[2], 1)), 1: ((N[0], 0), (N[1], .5), (f"Fore{n}_cloth_led", 1))}[i], 2 * i, *braid[3:], f"Via{C}_{m.hand}_braid", [(f"Arm{n}_upper", f"Fore{n}")[i]])
         self.skin(f"Arm{n}_upper", cut.upper.a, cut.upper.box, (u_, N[1], N[2]), lambda V: share(V, S, E, W, r, "upper"), f"{tex}_upper", 0, (mv[0], twin(0, -.5), twin(0, -1)), put=m.lay, step=FINE)
         away = {k: K1, **{self.param(o): (0, *O_[2:-2:2], .5, 1) for o in others}}; most = lambda q: max([(on(q, o), near(q, o)) for o in others], default=(0.0, 0.0)); more = []
         def left(q): w, _ = most(q); return 1 - min(1.0, max((q[k] - .5) / .32, 0.0) + 1.6 * w)      # (what goes on the way up is not there from pose to pose either)
