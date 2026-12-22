@@ -50,8 +50,12 @@ class Comes(Free):
         x, y, q = t.pic.box; on = np.flatnonzero((t.pic.a[-max(3, t.pic.a.shape[0] // 40):, :, 3] > 128).any(0)); return put(np.array([[x + q * on.mean(), y + q * .985 * t.pic.a.shape[0]]], float))[0]
 
     def _hand(self, p, h, j, turns, first, *a, **k):
-        H = super()._hand(p, h, j, turns, first, *a, **k); t = self.things.get(h.holds)
-        if not t or not self.grows(h): return H
+        H = super()._hand(p, h, j, turns, first, *a, **k); self.springs(p, h, H); return H
+
+    def springs(self, p, h, H):
+        """a small warp round what the hand holds: longer, flatter, what stands on it later; and the shadow of the fingers goes with it"""
+        t = self.things.get(h.holds)
+        if not t or not self.grows(h): return
         ax, fn = self.grown(p, h); at = H["L"]["thing"][1]; V = np.concatenate([put(np.array([[x, y], [x + pic.a.shape[1] * q, y], [x, y + pic.a.shape[0] * q], [x + pic.a.shape[1] * q, y + pic.a.shape[0] * q]], float)) for pic, put in (H["L"][n] for n in ("thing", "straw", "front") if n in H["L"]) for x, y, q in (pic.box,)]); g = 60.0; u = H["axis"]; n = np.array([-u[1], u[0]]); c = H["grip"]
         if p.both: c = self.root(t, at, c)
         up = None if t.rises is None else float((at(np.array([[t.pic.box[0] + t.pic.a.shape[1] * t.pic.box[2] / 2, t.rises]]))[0] - c) @ u)
@@ -59,7 +63,6 @@ class Comes(Free):
             _, s, _, high = fn(q); X = P - c; y = X @ u; y = y if up is None else np.where(y > up, up + (y - up) * high, y); return c + np.outer(y * s, u) + np.outer(X @ n * s ** -.8, n)
         id = f"Grown{p.side.upper()}_{p.name}_{h.name}"; self.m.warp(id, H["own"]["thing"], (*(V.min(0) - g), *(V.max(0) + g)), 2 if up is None else 18, 2, ax, squash); H["own"].update({q: id for q in ("thing", "straw", "front") if q in H["own"]})
         if z := self.__dict__.setdefault("thrown", {}).setdefault(h.name, thrown(h)): put = H["L"]["fingers"][1]; H["L"].update(fingers=(z[0], put), shade=(z[1], put)); H["own"]["shade"] = id; H["ids"]["shade"] = H["ids"]["fingers"].replace("_fingers", "_shade"); H["tex"]["shade"] = f"Hand_{h.name}_shade"
-        return H
 
     def _held(self, h): super()._held(h); self._lay(h, "shade")
 
@@ -105,6 +108,7 @@ class Comes(Free):
 
     def meets(self, p, h, axes, step):
         """a hand round the thing for both: it comes from nearer to the other one, and gives towards the hand that was there before it"""
+        self.springs(p, self.hands[p.hand], h)
         if not self.hands_in_steps(p): return
-        k = self.param(p); own = self.hands[p.hand]; put = h["L"]["palm"][1]; W, u = put(np.array([own.W]))[0], None; u = _unit(put(np.array([own.W + own.dir]))[0] - W); h["give"] = self.gives_both(p, len(p.through) + 1, W, u)
+        own = self.hands[p.hand]; put = h["L"]["palm"][1]; W = put(np.array([own.W]))[0]; u = _unit(put(np.array([own.W + own.dir]))[0] - W); h["give"] = self.gives_both(p, len(p.through) + 1, W, u)
         j = self._turn(f"Aside{p.side.upper()}_{p.name}", h["parent"], p.W, axes, lambda q: dict(angle=0.0, at=p.W + [self.aside(p, step(q)), 0.0])); h["parent"] = j

@@ -529,7 +529,7 @@ class Rig:
         for p in self.poses: p.key == p.name and E.append(dict(name=f"pose_{p.name}", entries=[dict(parameter=f"@param:{self.param(p)}", value=1, blend="Add")]))
         for s in "rl":
             for h in dict.fromkeys(h for p in (*self.of(s), *([self.down[s]] if s in self.down else [])) for h in p.hands if h != p.hand): E.append(dict(name=f"hand_{s}_{h}", entries=[dict(parameter=f"@param:ParamHand{s.upper()}_{h}", value=1, blend="Add")]))
-        return [dict(name="expression.create", args=dict(fadeIn=t, fadeOut=t, **e)) for e in E for t in [.6 if e["name"].startswith("pose") and any(p.via for p in self.poses) else .45 if e["name"].startswith("pose") or any(self.hands[p.hand].holds or self.hands[h].holds for p in self.poses for h in p.hands[1:] if e["name"] == f"hand_{p.side}_{h}") else .2]]
+        return [dict(name="expression.create", args=dict(fadeIn=t, fadeOut=t, **e)) for e in E for t in [1.0 if any(e["name"] == f"pose_{p.name}" and self.hands[p.hand].holds and self.things[self.hands[p.hand].holds].comes == "grow" for p in self.poses) else .6 if e["name"].startswith("pose") and any(p.via for p in self.poses) else .45 if e["name"].startswith("pose") or any(self.hands[p.hand].holds or self.hands[h].holds for p in self.poses for h in p.hands[1:] if e["name"] == f"hand_{p.side}_{h}") else .2]]
 
 
 def words(cast):
