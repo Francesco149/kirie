@@ -405,10 +405,10 @@ class Traced(Tall):
         for q, _ in self.outer(p):
             for P, W in [(lambda c: (c[0], q.widths(c[1])))(q.curve(2.0))] if q.kind == "ink" else [L.rim(e, q, 2.0) for e in L.shapes if e.kind == "edge" and e.on[0] == q.id]:
                 if len(P) < 4: continue
-                lo, hi = P.min(0) - 40, P.max(0) + 40; a = G.render(lo, 1.0, tuple(int(v) for v in np.ceil(hi - lo) + 1), 1)[1] > .5; i = (P - lo).astype(int); d = nd.distance_transform_edt(np.pad(a, 1))[1:-1, 1:-1][i[:, 1], i[:, 0]]; o = _far(a)[i[:, 1], i[:, 0]]; X = P.clip(0, [self.W - 1, self.H - 1]).astype(int); mine = I.render(lo, 1.0, a.shape[::-1], 1)[1][i[:, 1], i[:, 0]] > .5; ink = np.linalg.norm(lab(self.M[X[:, 1], X[:, 0]][None].astype(np.float32))[0] - self.snap.ink, axis=1) < 22; z = nd.binary_closing((d < 1.6 * self.line) & (o < .7 * self.line) & ink & ~mine, iterations=4); l, m = nd.label(z)
+                lo, hi = P.min(0) - 40, P.max(0) + 40; a = G.render(lo, 1.0, tuple(int(v) for v in np.ceil(hi - lo) + 1), 1)[1] > .5; i = (P - lo).astype(int); d = nd.distance_transform_edt(np.pad(a, 1))[1:-1, 1:-1][i[:, 1], i[:, 0]]; o = _far(a)[i[:, 1], i[:, 0]]; X = P.clip(0, [self.W - 1, self.H - 1]).astype(int); mine = I.render(lo, 1.0, a.shape[::-1], 1)[1][i[:, 1], i[:, 0]] > .5; open_ = (o > 0) & ~(self.layers[self.held].render(lo, 1.0, a.shape[::-1], 1)[1][i[:, 1], i[:, 0]] > .5 if self.held in self.layers else np.zeros(len(P), bool));  ink = np.linalg.norm(lab(self.M[X[:, 1], X[:, 0]][None].astype(np.float32))[0] - self.snap.ink, axis=1) < 22; z = nd.binary_closing((d < 1.6 * self.line) & (o < .7 * self.line) & ink & ~mine, iterations=4); l, m = nd.label(z)
                 for k in range(1, m + 1):
                     j = np.flatnonzero(l == k)
-                    if len(j) * 2 < 2 * self.line or not (o[max(j[0] - 6, 0):j[-1] + 7] > 0).any(): continue
+                    if len(j) * 2 < 2 * self.line or not open_[max(j[0] - 6, 0):j[-1] + 7].any(): continue
                     j = np.arange(max(j[0] - 4, 0), min(j[-1] + 5, len(P))); c = P[j]; r = max(2, len(c) // 10); c, w = c[::r], W[j][::r]; g = max(fills, key=lambda b: sum(cv2.pointPolygonTest(np.float32(b.curve(4.0)[0]), (float(x), float(y)), False) >= 0 for x, y in c)); F.shapes.append(Shape(f"seam{n}", "ink", c, [False] * len(c), self.ink, (g.id,), [float(v) for v in w])); n += 1
 
     def settle(self):
@@ -419,20 +419,22 @@ class Traced(Tall):
                 if s.closed and s.color is not None: s.color = self.her(s.color)
         for p in [p for p in self.names if p in self.layers and self.layers[p].shapes]:
             if not self.hang:                                                              # (the lines inside: the outlines have a hand of their own)
-                old = copy.deepcopy(self.layers[p]); S0 = Board.gate(self, p)[0]; reink(self.layers[p], self.snap, self.hidden(p), {s.id for s, _ in self.outer(p)}); S = Board.gate(self, p)[0]
+                old = copy.deepcopy(self.layers[p]); S0 = Board.gate(self, p)[0]; reink(self.layers[p], self.snap, self.hidden(p), {s.id for s, _ in self.outer(p)} | {s.id for s in self.layers[p].shapes if s.kind == "fill" and s.color is not None and max(s.color) < 110}); S = Board.gate(self, p)[0]
                 if S["blob"] > max(LIMS["blob"], S0["blob"]) or S["colour"] < S0["colour"] - .5: self.layers[p] = old
             self.calm(p)
         for s in self.sides_ if self.held else []: self._seam(s)
-        for p in [p for p in self.names if p in self.layers and self.layers[p].shapes]:
-            L = self.layers[p]; S = self.arm_of(L)[1] if self.hang else L.shapes if re.search("_(palm|fingers)$", p) else []
-            if not S: continue
-            q = Layer("h"); q.shapes = S; W = [w for s in S if s.kind == "edge" and (b := q[s.on[0]]) is not None for w in q.rim(s, b, 6.0)[1]]
-            if not W: continue
-            k = min(1.0, .7 * self.outline / float(np.median(W))); I = [float(np.max(s.width)) for s in S if s.kind == "ink"]; i = min(1.0, .42 * self.outline / float(np.median(I))) if I else 1.0; self.inked[p] = (round(float(np.median(W)), 1), round(k, 2), round(i, 2))
-            for s in S:
-                if s.kind == "fill" and s.rimw is not None: s.rimw = np.asarray(s.rimw) * k
-                elif s.kind == "edge" and s.width is not None: s.width = [v * k for v in s.width]
-                elif s.kind == "ink": s.width = [max(1.0, v * (i if max(s.width) < .75 * float(np.median(W)) else k)) for v in s.width]
+        for s in self.sides_:                                                              # one hand, one line: its two parts are measured together
+            T = []
+            for p in [p for p, q in self.names.items() if q == s and p in self.layers and self.layers[p].shapes]:
+                if (S := self.arm_of(self.layers[p])[1] if self.hang else self.layers[p].shapes if re.search("_(palm|fingers)$", p) else []): q = Layer("h"); q.shapes = S; T.append((q, {x.id for x, _ in self.outer(p) if x.kind == "ink"} | {x.id for x in S if x.id.startswith("seam")}))
+            W = [w for q, o in T for x in q.shapes for w in (q.rim(x, q[x.on[0]], 6.0)[1] if x.kind == "edge" and q[x.on[0]] is not None else x.widths(x.curve(6.0)[1]) if x.id in o else [])]
+            if not len(W): continue
+            m = float(np.median(W)); T = [(q, o | {x.id for x in q.shapes if x.kind == "ink" and max(x.width) > .7 * m}) for q, o in T]; k = min(1.0, .7 * self.outline / m); I = [float(np.max(x.width)) for q, o in T for x in q.shapes if x.kind == "ink" and x.id not in o]; i = min(1.0, .42 * self.outline / float(np.median(I))) if I else 1.0; self.inked[self.hand[s] or s] = (round(m, 1), round(k, 2), round(i, 2))
+            for q, o in T:
+                for x in q.shapes:
+                    if x.kind == "fill" and x.rimw is not None: x.rimw = np.asarray(x.rimw) * k
+                    elif x.kind == "edge" and x.width is not None: x.width = [v * k for v in x.width]
+                    elif x.kind == "ink": x.width = [max(1.0, v * (k if x.id in o else i)) for v in x.width]
 
     def holds(self):
         """where the thing is held and which way it stands: the character file ([arms.POSE] grip, axis), else read off what is drawn"""
