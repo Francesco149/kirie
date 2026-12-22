@@ -43,8 +43,9 @@ def poses(cast): return [p for p in (*cast.t.get("arms", {}), *turning(cast.t)) 
 
 
 def turning(T):
-    """hands half way through turning over ([arms.POSE] turn = "HAND"): a design of its own, of which only the hand is new; the sleeve is that pose's -> {hand: pose}"""
-    return {t["turn"]: p for p, t in T.get("arms", {}).items() if t.get("turn") and t["turn"] not in T["arms"]}
+    """hands on the way into a pose ([arms.POSE] through = ["HAND", ..], or turn = "HAND" for one): a design of its own, of which only the hand is new. The sleeve is that pose's; or, where the arm is somewhere else in the design
+    ([hands.HAND] elbow, wrist), what the design shows of its cuff lies over the wrist -> {hand: pose}"""
+    return {h: p for p, t in T.get("arms", {}).items() for h in arms.steps(t) if h not in T["arms"]}
 
 
 # -- the design on the paper ---------------------------------------------------------------------------------------------
@@ -143,9 +144,10 @@ def rough(P, W, corner_at, line):
 
 
 class Traced(Tall):
+    inked = {}
     beside = 0                                                                             # (beside a hand lies the finished figure, which the design has a little otherwise)
     def __init__(self, run, scene, dir="draw/arms"):
-        super().__init__(run, raw=False, dir="draw/whole"); c = self.cast; self.scene = self.pose = P = scene; self.dir = c.run / dir; self.dir.mkdir(exist_ok=True, parents=True); T = c.t; self.hang = P == "hang"; self.host = turning(T).get(P); a = self.arm = {"side": "both"} if self.hang else dict(T["arms"][self.host], hand=P) if self.host else T.get("arms", {}).get(P, {}); H = T.get("hands", {}); self.both = a.get("side") == "both"; self.side = "l" if a.get("side") == "l" else "r"
+        super().__init__(run, raw=False, dir="draw/whole"); c = self.cast; self.scene = self.pose = P = scene; self.dir = c.run / dir; self.dir.mkdir(exist_ok=True, parents=True); T = c.t; self.hang = P == "hang"; self.host = turning(T).get(P); a = self.arm = {"side": "both"} if self.hang else dict(T["arms"][self.host], hand=P, **{k: v for k, v in T["hands"][P].items() if k in ("elbow", "wrist")}) if self.host else T.get("arms", {}).get(P, {}); H = T.get("hands", {}); self.both = a.get("side") == "both"; self.side = "l" if a.get("side") == "l" else "r"
         self.sides_ = ("r", "l") if self.both and (self.hang or a.get("hand_l")) else (self.side,); own = lambda s, k: a.get(f"{k}_l") if self.both and s == "l" else a.get(k); tag = lambda s: "_l" if self.both and s == "l" else ""; self.hand = {s: own(s, "hand") for s in self.sides_}; self.held = None if self.hang else H[self.hand[self.sides_[0]]].get("holds"); size = np.array([self.W0, self.H0], float); o = np.array([self.ox, 0.0])
         self.J = {}
         for s in self.sides_:                                                              # shoulder of the arm that hangs; elbow and wrist read off the design
@@ -178,10 +180,22 @@ class Traced(Tall):
         self.M = np.asarray(Image.open(keep)); self.empty = self._empty(); x0, y0, s = self.frame_all(); part = self.M[int(max(y0, 0)):int(y0 + s), int(max(x0, 0)):int(x0 + s)]; self.wide = self.line; M, self.M = self.M, part; self.line = self._line(cv2.cvtColor(part, cv2.COLOR_RGB2GRAY))[0]; self.M = M; self.snap = Snap(lab(self.M), self.ink, self.line); self.refs.clear(); m = part[::4, ::4].reshape(-1, 3).astype(np.float32); self.hers = [np.array(s.color, float) for p, L in self.layers.items() for s in L.shapes if s.closed and s.color is not None]; self.named = [*self.named, *[v for v, sh in self._palette(m[np.abs(m - self.bg).max(-1) > 10], 80) if sh > 5e-5]]
         # what lies on the paper
         i = min(self.order.index(p) for p in gone); up = [p for p in self.names if "_upper" in p or self.hang][::-1]; self.order = [p for p in self.order if p not in gone]; self.order[i:i] = up; self.figure = [p for p in self.order if p in self.layers and p not in gone]; self.order += [p for p in self.names if p not in up][::-1]; self.layers = {p: L for p, L in self.layers.items() if p in self.figure}; self.mine_ = {p: None for p in self.names}
-        if self.host: self.order[i:i] = [f"{self.host}_upper"]; self.order[-1:-1] = [f"{self.host}_cuff"]; self.order.append(f"{self.host}_fore")      # (the sleeve is there: the hand comes out of its cuff)
-        for p in [*self.names, *([f"{self.host}_{k}" for k in ("upper", "cuff", "fore")] if self.host else [])]:
+        away = self.host and "wrist" in T["hands"][P]                                      # (the arm is on its way there: its cuff is only in the design)
+        if self.host and not away: self.order[i:i] = [f"{self.host}_upper"]; self.order[-1:-1] = [f"{self.host}_cuff"]; self.order.append(f"{self.host}_fore")      # (the sleeve is there: the hand comes out of its cuff)
+        if away: self.order.append("its_cuff"); self.layers["its_cuff"] = self._its_cuff()
+        for p in [*self.names, *([f"{self.host}_{k}" for k in ("upper", "cuff", "fore")] if self.host and not away else [])]:
             if (g := self.dir / f"{p}.txt").exists(): self.layers[p] = Layer(p); self.layers[p].shapes = [tall.parse(l) for l in g.read_text().splitlines() if l.strip()]
         self.said = {}
+
+    def _its_cuff(self, k=4):
+        """the cuff that a hand on its way comes out of, as the design shows it: the cloth about its wrist up to its own outline, one flat shape. Nobody sees it; it says what of the hand is covered"""
+        j = self.J[self.side]; W, v = j["W"], _unit(j["W"] - j["E"]); o = np.floor(W - 900); y, x = (slice(int(max(o[i], 0)), int(o[i] + 1800), k) for i in (1, 0)); o = np.array([x.start, y.start], float); L = lab(self.M[y, x].astype(np.float32)); cloth = lab(np.float32([[self.main_cloth()]]))[0, 0]; m = np.linalg.norm(L - cloth, axis=-1) < 14; m = nd.binary_opening(m); l, _ = nd.label(m); best = [l[tuple(((W - t * v + s * np.array([-v[1], v[0]]) - o) / k).astype(int)[::-1])] for t in (60, 90, 120, 150) for s in (-80, -40, 0, 40, 80)]; best = [b for b in best if b]
+        if not best: raise SystemExit(f"kirie: [hands.{self.pose}] wrist: there is no cuff behind it in the design")
+        m = nd.binary_fill_holes(nd.binary_closing(l == max(set(best), key=best.count), iterations=5)); dark = np.linalg.norm(L - self.snap.ink, axis=-1) < 38; m |= nd.binary_dilation(m, iterations=round(1.6 * self.wide / k), mask=dark | m); c = max(cv2.findContours(m.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], key=cv2.contourArea)[:, 0]; P = c[::3] * float(k) + o + k / 2; q = Layer("its_cuff"); q.shapes = [Shape("c", "fill", P, np.zeros(len(P), bool), self.main_cloth())]; return q
+
+    def main_cloth(self):
+        """the colour of her sleeve"""
+        return max((s for s in self.was["arm_r" if self.side == "r" else "arm_l"].shapes if s.kind == "fill" and not re.match(HAND, s.id)), key=lambda s: float(np.prod(np.ptp(s.P, 0)))).color
 
     # -- the paper
     def known(self, frame):
@@ -445,7 +459,8 @@ class Traced(Tall):
 
     def _scale(self, s):
         """`scale` of a hand in the character file: larger or smaller than its design, about the wrist, with the shadows its fingers throw on the thing"""
-        k = float(self.cast.t.get("hands", {}).get(self.hand[s], {}).get("scale", 1))
+        t = self.cast.t.get("hands", {}).get(self.hand[s], {}); k = float(t.get("scale", 1))
+        if "wide" in t: self._wide(s, float(t["wide"]) / k)
         if k == 1: return
         W = self.J[s]["W"]; to = lambda P: W + k * (P - W); f = f"{self.hand[s]}_fingers"; near = None
         if f in self.layers: F = self.frame_of(f); b = (F[0], F[1], F[0] + F[2], F[1] + F[2]); near = nd.binary_dilation(self.mask([f], b, 4), iterations=12)
@@ -454,6 +469,12 @@ class Traced(Tall):
         for p in (f, f"{self.hand[s]}_palm"):
             for x in self.layers[p].shapes if p in self.layers else []: x.P = to(x.P) if len(x.P) else x.P
 
+    def _wide(self, s, wide):
+        """`wide` of a hand in the character file: how wide its wrist is where it leaves the cuff (pixels of the master), so that hands that follow each other come out of it alike. From the wrist on into the hand the change runs out"""
+        L = self.layers[f"{self.hand[s]}_palm"]; W, E = self.J[s]["W"], self.J[s]["E"]; v = _unit(W - E); n = np.array([-v[1], v[0]]); far = .32 * self.man.hand; u = np.arange(-600, 600.0); on = self.on(L.name, W + u[:, None] * n); l, _ = nd.label(on); i = np.flatnonzero(on); g = u[l == l[i[np.abs(u[i]).argmin()]]]; mid = float((g[0] + g[-1]) / 2); f = wide / float(np.ptp(g))
+        for x in L.shapes:
+            if len(x.P): d = x.P - W; a, b = d @ v, d @ n; q = np.clip(1 - a / far, 0, 1); q = q * q * (3 - 2 * q); x.P = W + a[:, None] * v + (mid + (b - mid) * (1 + (f - 1) * q))[:, None] * n
+
     def settle(self):
         """the last hand on the ink: every line once more along the design's own, and a hand's outline as thin beside the sleeve's as an artist has it (an enlarged picture has it too thick): .7 of it, the lines inside half of that"""
         self.inked = {}
@@ -461,6 +482,7 @@ class Traced(Tall):
             for s in self.layers[p].shapes if p in self.layers and p != self.held else []:
                 if s.closed and s.color is not None:
                     c = np.array(s.color, float); glint = re.search("_(palm|fingers)$", p) or self.hang and re.match(HAND, s.id); s.color = (float(c.mean()),) * 3 if glint and 45 < c.max() < 175 and np.ptp(c) < 26 else self.her(s.color)      # (the light on a black nail is grey, whatever lay beside it)
+        if not self.hang: self._as_it_hangs()
         for p in [p for p in self.names if p in self.layers and self.layers[p].shapes]:
             if not self.hang:                                                              # (the lines inside: the outlines have a hand of their own)
                 old = copy.deepcopy(self.layers[p]); S0 = Board.gate(self, p)[0]; reink(self.layers[p], self.snap, self.hidden(p), {s.id for s, _ in self.outer(p)} | {s.id for s in self.layers[p].shapes if s.kind == "fill" and s.color is not None and max(s.color) < 110}); S = Board.gate(self, p)[0]
@@ -474,12 +496,26 @@ class Traced(Tall):
                 if (S := self.arm_of(self.layers[p])[1] if self.hang else self.layers[p].shapes if re.search("_(palm|fingers)$", p) else []): q = Layer("h"); q.shapes = S; T.append((q, {x.id for x, _ in self.outer(p) if x.kind == "ink"} | {x.id for x in S if x.id.startswith("seam")}))
             W = [w for q, o in T for x in q.shapes for w in (q.rim(x, q[x.on[0]], 6.0)[1] if x.kind == "edge" and q[x.on[0]] is not None else x.widths(x.curve(6.0)[1]) if x.id in o else [])]
             if not len(W): continue
-            m = float(np.median(W)); T = [(q, o | {x.id for x in q.shapes if x.kind == "ink" and max(x.width) > .7 * m}, o) for q, o in T]; k = min(1.0, .7 * self.outline / m); I = [float(np.max(x.width)) for q, o, _ in T for x in q.shapes if x.kind == "ink" and x.id not in o]; i = min(1.0, .42 * self.outline / float(np.median(I))) if I else 1.0; self.inked[self.hand[s] or s] = (round(m, 1), round(k, 2), round(i, 2))
+            # a hand on its way is seen for a moment between two others: its line is as wide as theirs, not only at most
+            m = float(np.median(W)); T = [(q, o | {x.id for x in q.shapes if x.kind == "ink" and max(x.width) > .7 * m}, o) for q, o in T]; k = min(1.4 if self.host else 1.0, .7 * self.outline / m); I = [float(np.max(x.width)) for q, o, _ in T for x in q.shapes if x.kind == "ink" and x.id not in o]; i = min(1.0, .42 * self.outline / float(np.median(I))) if I else 1.0; self.inked[self.hand[s] or s] = (round(m, 1), round(k, 2), round(i, 2))
             for q, o, rim in T:
                 for x in q.shapes:
                     if x.kind == "fill" and x.rimw is not None: x.rimw = np.asarray(x.rimw) * k
                     elif x.kind == "edge" and x.width is not None: x.width = [v * k for v in x.width]
                     elif x.kind == "ink": x.width = [max(1.0, v * (k if x.id in rim else .85 * k if x.id in o else i)) for v in x.width]      # (a little thinner where finger lies on finger)
+
+    def _as_it_hangs(self):
+        """every hand has the skin and the shadow of the hand that hangs, whatever its own picture made of them: else they flicker when one takes over from the other"""
+        for p, s_ in self.names.items():
+            if s_ is None or not re.search("_(palm|fingers)$", p) or p not in self.layers or not self.was.get(f"arm_{s_}"): continue
+            S = [s for s in self.arm_of(self.was[f"arm_{s_}"])[1] if s.closed and s.color is not None]; size = lambda s: float(np.prod(np.ptp(s.P, 0))); hue = lambda c: lab(np.float32([[c]]))[0, 0]; skin = max((s for s in S if s.kind == "fill"), key=size, default=None); dim = [s for s in S if s.kind == "shade" and hue(s.color)[1] > 8 and 45 < hue(s.color)[0] < hue(skin.color)[0] - 12]
+            if not dim: continue
+            dim = max(dim, key=size).color; a = hue(skin.color)
+            for s in self.layers[p].shapes:
+                if s.color is None: continue
+                l = hue(s.color)
+                if np.linalg.norm(l - a) < 9: s.color = skin.color
+                elif l[1] > 8 and l[0] > 45 and (np.linalg.norm(l - hue(dim)) < 14 or np.hypot(*l[1:]) > np.hypot(*hue(dim)[1:]) + 8): s.color = dim      # (a tone between the two, where a hand has one, stays)
 
     def holds(self):
         """where the thing is held and which way it stands: the character file ([arms.POSE] grip, axis), else read off what is drawn"""
@@ -490,8 +526,8 @@ class Traced(Tall):
         Q = np.vstack([s.curve(8.0)[0] for s in L.shapes if len(s.P)]); x0, y0 = np.floor(Q.min(0) - pad); x1, y1 = np.ceil(Q.max(0) + pad); c, a = L.render((x0, y0), 1.0, (int(x1 - x0), int(y1 - y0)), 2); return np.dstack([np.where(a[..., None] > 1e-3, c / np.maximum(a[..., None], 1e-3), 0), a * 255]).round().clip(0, 255).astype(np.uint8), np.array([x0, y0], float)
 
     def export(self, only=None):
-        """this pose's parts as the files the rig reads (docs/CAST.md), as the design shows them"""
-        self.settle(); d = self.cast.run / "arms"; o = np.array([self.ox, 0.0]); P = self.pose; made = []; have = lambda p: p in self.layers and self.layers[p].shapes
+        """this pose's parts as the files the rig reads (docs/CAST.md), as the design shows them (easel_twins.py: as they were laid, for their ink is settled already)"""
+        (self.dir / f"{self.pose}.twins.toml").exists() or self.settle(); d = self.cast.run / "arms"; o = np.array([self.ox, 0.0]); P = self.pose; made = []; have = lambda p: p in self.layers and self.layers[p].shapes
         def save(f, L, **j):
             a, at = self._raster(L) if isinstance(L, Layer) else L; ys, xs = np.nonzero(a[..., 3] > 2); f = d / f; f.parent.mkdir(parents=True, exist_ok=True); Image.fromarray(a[ys.min():ys.max() + 1, xs.min():xs.max() + 1], "RGBA").save(f); f.with_suffix(".json").write_text(json.dumps(dict(at=[round(float(at[0] + xs.min() - o[0]), 2), round(float(at[1] + ys.min()), 2)], px=1.0, **{k: np.round(v, 4).tolist() if not isinstance(v, (str, bool)) else v for k, v in j.items()}, drawn=True), indent=1)); made.append(str(f.relative_to(d)))
         for p in self.names:
