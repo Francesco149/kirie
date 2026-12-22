@@ -18,7 +18,7 @@ python -m kirie.easel_sheet NAME hair_front out.jpg DIR...                      
 
 ## With no image model at all
 
-The whole path to a moving upper body asks nothing of an image model:
+The whole path to a moving figure asks nothing of an image model:
 
 ```sh
 kirie doctor                     # "drawer": which language model is there, and signed in
@@ -26,6 +26,7 @@ kirie new NAME picture.png       # no painter: your picture is the only candidat
 kirie master NAME 0              # narrower than 3300 px: enlarged as it is, not drawn again
 $EDITOR runs/NAME/cast.toml      # docs/CAST.md
 kirie draw NAME                  # about 45 to 75 minutes
+kirie draw NAME --whole          # only for a whole figure, about 40 minutes more: "The whole figure" below
 kirie rig NAME && kirie check NAME
 kirie draw NAME --fix            # what the gates found goes back to the drawer; then rig and check again
 kirie sheet NAME                 # -> LOOK

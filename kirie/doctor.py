@@ -31,13 +31,13 @@ DRAWER = dict(claude=("Claude", "Claude Opus draws, at medium effort", "Anthropi
 DRAW = """No image model that paints the parts is set up, and a first model does not need one: the language model on this machine ({who}) can draw her itself, as shapes (`kirie draw`, docs/DRAW.md).
 Propose that first. Tell the user, in your own words:
 
-  1. I can draw her myself, with no image model: the upper body, in about 45 to 75 minutes. It uses your {plan} subscription, not money (for comparison, 4 to 7 dollars at list price).
+  1. I can draw her myself, with no image model: the upper body in about 45 to 75 minutes, the rest of her down to the shoes in 40 more. It uses your {plan} subscription, not money (for comparison, 4 to 7 dollars at list price, 10 more for the rest).
      It suits drawings with flat colours and ink lines; soft painting does not come out well. The picture goes to {company}, whose model looks at it.
      What I need: a clean drawing of her from the front, head straight, arms down, flat background or transparent, the long side 2000 px or more if you can. If your picture is in another
      pose, it has to be drawn from the front first: by an image model (one picture), in a chat window by hand, or by the artist.
   2. Or with an image model, the simplest being one OpenRouter key (https://openrouter.ai/keys, written into private/.env behind OPENROUTER_API_KEY=, never pasted into the chat): it takes a
-     picture in any pose, paints soft drawings too and makes the whole figure down to the shoes, for about 3 to 8 dollars a character. Other ways: docs/ADAPT.md."""
-BOTH = "both are here. The image model is better at soft painting (and takes any pose, and makes the whole figure); the language model is better at flat ink drawings: even, editable lines, and later changes said in words (kirie draw, docs/DRAW.md)"
+     picture in any pose and paints soft drawings too, for about 3 to 8 dollars a character. Other ways: docs/ADAPT.md."""
+BOTH = "both are here. The image model is better at soft painting (and takes any pose); the language model is better at flat ink drawings: even, editable lines, and later changes said in words (kirie draw, docs/DRAW.md)"
 NO_PAINTER = dict(paint="no image model: the language model draws the cels instead (kirie draw)", master="no image model: your picture has to be a drawing from the front already (kirie new says what that means)")
 
 

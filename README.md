@@ -35,8 +35,8 @@ It checks your machine (`kirie doctor`), tells you what is missing, asks what it
 - A picture of a character that is yours, commissioned, or free to use.
 - A coding agent with eyes for pictures. Everything here was directed by Claude Opus 5.5 in Claude Code; bring whichever you like.
 - Something that makes the parts, one of these two:
-  - **No image model: your agent's own model draws them** ([docs/DRAW.md](docs/DRAW.md)). Inside Claude Code or Codex it is there already. It draws the upper body as shapes in about 45 to 75 minutes, on your Claude or ChatGPT
-    subscription (usage, not money; 4 to 7 dollars at list price). Good for flat colours and ink lines, with even, editable lines and changes said in words. It needs your picture to be a clean **frontal** drawing: turning
+  - **No image model: your agent's own model draws them** ([docs/DRAW.md](docs/DRAW.md)). Inside Claude Code or Codex it is there already. It draws the upper body as shapes in about 45 to 75 minutes, and the rest of the figure down to the shoes in 40 more, on your Claude or ChatGPT
+    subscription (usage, not money; 4 to 7 dollars at list price, 10 more for the rest). Good for flat colours and ink lines, with even, editable lines and changes said in words. It needs your picture to be a clean **frontal** drawing: turning
     another pose into that is an image model's job (one picture), a chat window's by hand, or the artist's. Claude Opus is what we recommend, GPT-6.3 Astra is usable.
   - **An image model** paints them. The simplest is one [OpenRouter](https://openrouter.ai/keys) key, because it reaches both models that work best here: **Nano Banana 3** for the parts and **GPT Image 2.6** for the first drawing.
     You pay per picture: 3 to 8 dollars for a character, mistakes included. It takes a picture in any pose, paints soft drawings and finishes the figure down to the shoes. Keys from Google or OpenAI, a Higgsfield account or a
@@ -126,7 +126,7 @@ The viewer's face tracking was driven with a test video in place of a webcam: he
 - It was tuned on inked, cel-shaded characters. Soft painterly styles without outlines weaken the gates that look for ink.
 - A thing the character file does not name stays painted on whatever it lies on, and does not move by itself.
 - Neither painter nor drawer is deterministic. Two runs give two models, and now and then one part needs another round.
-- Drawn without an image model: the upper body only, from a frontal drawing with flat colours and ink lines.
+- Drawn without an image model: only from a frontal drawing with flat colours and ink lines. Of the whole figure one character has been drawn so far.
 
 ## Credits and licences
 
