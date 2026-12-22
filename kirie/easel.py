@@ -108,6 +108,15 @@ class Board:
         for g in G[:4]: P = np.vstack([q[2].P for q in g]); u, v = np.maximum(P.min(0), 0), np.minimum(P.max(0), [self.W, self.H]); s = max(float((v - u).max()) * (1 + 2 * margin), 60.0); c = (u + v) / 2; o.append((float(c[0] - s / 2), float(c[1] - s / 2), s))
         return o
 
+    def mouth(self, frame):
+        """where her mouth is, from her two irises: kirie makes the mouth itself, so nobody draws it and nobody is asked for it"""
+        z = np.zeros((1000, 1000), bool)
+        if "iris" not in self.layers or not self.layers["iris"].shapes: return z
+        S = self.sides("iris")
+        if len(S) != 2: return z
+        (ax, ay), (bx, by) = [(x + s / 2, y + s / 2) for x, y, s in S]; d = np.hypot(bx - ax, by - ay); at, k = self.window(frame); yy, xx = np.mgrid[:1000, :1000] * k; X, Y = xx + at[0] - (ax + bx) / 2, yy + at[1] - (ay + by) / 2; c, s = (bx - ax) / d, (by - ay) / d; u, v = X * c + Y * s, -X * s + Y * c
+        return (np.abs(u) < .4 * d) & (v > .42 * d) & (v < 1.08 * d) & (v < 1.22 * d - .55 * np.abs(u))
+
     def judge(self, frame, part=None):
         """-> numbers, and what is wrong with its places. Only where something is drawn (part: only where that part shows)"""
         R = self.ref(frame).astype(np.float32); C, A = self.mine(frame); k = frame[2] / 1000; w = max(self.line / k, 1.5); z = A > .5
@@ -122,6 +131,7 @@ class Board:
             for dx in (-3, 0, 3): q = np.roll(sR, (dy, dx), (0, 1)); d = np.minimum(d, np.sqrt(((q - sC) ** 2).sum(-1)))
         off = (d > 9) & z; flat = _far(r_ | m_) > 2.0                                     # between the lines: these have judges of their own, and their soft edges are nobody's colour
         blob = nd.binary_opening(off & (_far(r_ | m_) > 1.0), iterations=2)
+        if part in (None, "head") and (lips := self.mouth(frame)).any(): miss &= ~lips; off &= ~lips; blob &= ~lips; r_ = r_ & ~lips
         S = dict(found=round(100 * (1 - miss.sum() / max((r_ & zi).sum(), 1)), 1), false=round(100 * extra.sum() / max((m_ & near).sum(), 1), 1), colour=round(100 * (1 - (off & flat).sum() / max((z & flat).sum(), 1)), 1), area=int(z.sum()))
         for name, m in (("a line is missing", miss), ("your line has none there in the drawing", extra)):
             l, n = nd.label(nd.binary_dilation(m, iterations=2))
@@ -199,8 +209,16 @@ class Board:
         return round(100 * (1 - m.sum() / max(her.sum(), 1)), 1), sorted(o, reverse=True)[:6]
 
     # -- the tools
-    def look(self, frame, mine=False):
-        self.count["look"] += 1; im = Image.fromarray(self.ref(frame)); txt = f"The drawing, frame {self._f(frame)}. Its line is about {self.line / (frame[2] / 1000):.1f} units wide here."
+    def alone(self, part, frame):
+        """one part with nothing on it, and a blue line where what covers it ends: the hidden places are seen nowhere else"""
+        C, _ = self.mine(frame, [part], ss=2); up = np.zeros(C.shape[:2], bool)
+        for p in self.above(part): up |= self.alpha(p, frame) > .5
+        C[nd.binary_dilation(up) & ~nd.binary_erosion(up)] = (40, 120, 255); return Image.fromarray(C.clip(0, 255).astype(np.uint8))
+
+    def look(self, frame, part=None):
+        self.count["look"] += 1
+        if part: return f"Your `{part}` alone, frame {self._f(frame)}. Inside the blue line something else lies on it.", self.alone(part, frame)
+        im = Image.fromarray(self.ref(frame)); txt = f"The drawing, frame {self._f(frame)}. Its line is about {self.line / (frame[2] / 1000):.1f} units wide here."
         q = np.asarray(im.resize((250, 250), Image.BOX)).reshape(-1, 3).astype(np.float32); keep = np.abs(q - self.bg).max(-1) > 10; pal = self._palette(q[keep]) if keep.sum() > 50 else []; txt += " Its flat colours: " + ", ".join(f"{hexa(c)} {100 * s:.0f}%" for c, s in pal); return txt, im
 
     @staticmethod
@@ -308,7 +326,7 @@ class Board:
 
 
 FRAME = dict(type="array", items=dict(type="number"), minItems=3, maxItems=3, description="x, y, size: a square window, its corner and side in pixels of the drawing")
-TOOLS = [dict(name="look", description="See a square window of the drawing as 1000 x 1000 pixels. A pixel in that picture is one unit in `draw` with the same frame. Several looks can be asked for at once.", inputSchema=dict(type="object", properties=dict(frame=FRAME), required=["frame"])),
+TOOLS = [dict(name="look", description="See a square window of the drawing as 1000 x 1000 pixels. A pixel in that picture is one unit in `draw` with the same frame. Several looks can be asked for at once. With `part`: your own drawing of that part, with nothing lying on it.", inputSchema=dict(type="object", properties=dict(frame=FRAME, part=dict(type="string")), required=["frame"])),
          dict(name="draw", description="Write shapes of one part, many at a time, in units of the frame (0 to 1000; beyond is allowed). An id used before is replaced. Answers with what is wrong and where, and a picture of the frame: yours in full colour, what is not drawn yet pale, missing lines magenta.",
               inputSchema=dict(type="object", properties=dict(part=dict(type="string"), frame=FRAME, lines=dict(type="string", description="one shape a line"), picture=dict(type="boolean", description="false: words only, for small mends")), required=["part", "frame", "lines"])),
          dict(name="done", description="Judge a part as a whole. It is finished when this says PASSED, or when you call it with `leave`.", inputSchema=dict(type="object", properties=dict(part=dict(type="string"), leave=dict(type="string", description="why the faults that are left should stay")), required=["part"]))]
@@ -345,8 +363,8 @@ def serve(make, log=None):
         nonlocal B; B = B or make()
         fr = a.get("frame")
         if fr is not None and (len(fr) != 3 or fr[2] < 40): raise ValueError("frame is [x, y, size], size at least 40")
-        if n in ("draw", "done") and a["part"] not in B.order: raise ValueError(f"there is no part `{a['part']}`. The parts, front to back: {', '.join(B.order[::-1])}")
-        return B.look(fr) if n == "look" else B.draw(a["part"], fr, a["lines"], a.get("picture", True)) if n == "draw" else B.done(a["part"], a.get("leave", ""))
+        if (n in ("draw", "done") or a.get("part")) and a["part"] not in B.order: raise ValueError(f"there is no part `{a['part']}`. The parts, front to back: {', '.join(B.order[::-1])}")
+        return B.look(fr, a.get("part")) if n == "look" else B.draw(a["part"], fr, a["lines"], a.get("picture", True)) if n == "draw" else B.done(a["part"], a.get("leave", ""))
     for line in sys.stdin:
         try: m = json.loads(line)
         except ValueError: continue

@@ -20,7 +20,7 @@ def claude():
 def task(c, parts, size, mend=False, say=""):
     t = [f"The drawing is {size[0]} x {size[1]} pixels. Draw, in this order (from the front to the back):", ""]
     for k in parts: p = c.parts[k]; p = {q: str(p.get(q, "")).lstrip("+, ") if isinstance(p.get(q), str) else p.get(q) for q in p}; t += [f"`{k}`: {p['part']}.", f"  Hidden places: {p.get('hidden', '')}", f"  Not on it: {p.get('without', '')}.", *([f"  {p['note']}"] if p.get("note") else []), ""]
-    if say: return "\n".join(t + ["This is drawn already and has passed. But on the finished figure something is still wrong here, and this part is the likeliest place for it:", say, "Look at each place in the drawing, and let a `draw` with that frame show you yours. If it belongs to this part, put it right: add what is missing, take back what is too much. If it belongs to something else, leave it. Change nothing else. End with done."])
+    if say: return "\n".join(t + ["This is drawn already and has passed. But on the finished figure something is still wrong here, and this part is the likeliest place for it:", say, "Look at each place in the drawing, and at yours (`look` with `part` shows your part alone, also where it is covered). If it belongs to this part, put it right: add what is missing, take back what is too much. If it belongs to something else, leave it. Change nothing else. End with done."])
     return "\n".join(t + ["Another hand has drawn these already and they did not pass. Begin with `done` on each: it says what is wrong and shows it. Put that right, a whole window at a time: replace shapes by id, delete what does not belong, add what is missing. Keep what is good." if mend else "Begin with looks."])
 
 

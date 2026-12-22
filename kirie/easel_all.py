@@ -29,17 +29,25 @@ def hands():
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="kirie.easel_all", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("--by", help="who draws, as claude:MODEL:EFFORT or codex:MODEL:EFFORT. Without it: Astra low where codex is, else Opus low"); ap.add_argument("--by2", help="who mends what did not pass: the same, medium"); ap.add_argument("--dir", default="draw"); ap.add_argument("--only"); ap.add_argument("--minutes", type=float, default=25); ap.add_argument("--no-export", action="store_true"); ap.add_argument("--ask", nargs=2, metavar=("PART", "WORDS"), help="change one thing on a part that is drawn, said in words; `frame X,Y,SIZE:` in front says where, in pixels of the master"); ap.add_argument("--finish", action="store_true", help="everything is drawn: only the finished figure is judged and mended")
+    ap = argparse.ArgumentParser(prog="kirie.easel_all", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("--by", help="who draws, as claude:MODEL:EFFORT or codex:MODEL:EFFORT. Without it: Astra low where codex is, else Opus low"); ap.add_argument("--by2", help="who mends what did not pass: the same, medium"); ap.add_argument("--dir", default="draw"); ap.add_argument("--only"); ap.add_argument("--minutes", type=float, default=25); ap.add_argument("--no-export", action="store_true"); ap.add_argument("--ask", nargs=2, metavar=("PART", "WORDS"), help="change one thing on a part that is drawn, said in words; `frame X,Y,SIZE:` in front says where, in pixels of the master"); ap.add_argument("--fix", action="store_true", help="after `kirie check`: every failed gate that a drawer can mend goes to the second hand, with its place"); ap.add_argument("--finish", action="store_true", help="everything is drawn: only the finished figure is judged and mended")
     a = ap.parse_args(argv); a.by = a.by or hands()[0]; a.by2 = a.by2 or hands()[1]; print(f"drawn by {a.by}, mended by {a.by2}", flush=True); c = Cast(a.run); D = c.run / a.dir; D.mkdir(exist_ok=True); t0 = time.time(); total = []; from .easel import Board
     judge = Board(str(c.run), dir=a.dir); ok = lambda s, p: judge.passes(p, {"bare": 0, **s})
     def session(parts, by, mend=False, say=""):
         d = f"{a.dir}/_{parts[0]}{'_3' if say else '_2' if mend else ''}"; q = [sys.executable, "-m", "kirie.easel_run", str(c.run), ",".join(parts), "--by", by, "--dir", d, "--seed", a.dir, "--minutes", str(a.minutes), *(["--mend"] if mend else []), *(["--say", say] if say else [])]; (c.run / d).mkdir(parents=True, exist_ok=True); r = subprocess.run(q, capture_output=True, text=True, cwd=ROOT)
         if r.returncode: print(f"  {parts}: {r.stderr[-400:]}", flush=True); return None
         R = json.loads(r.stdout.strip().splitlines()[-1]); total.append(R); return R, c.run / d
-    if a.ask:
-        p, words = a.ask; r = session([p], a.by2, True, f"- {words}")
-        if r is None or not (r[1] / f"{p}.txt").exists(): sys.exit("nothing came back")
-        s = r[0]["parts"].get(p, {}); (D / f"{p}.before.txt").write_text((D / f"{p}.txt").read_text()); (D / f"{p}.txt").write_text((r[1] / f"{p}.txt").read_text()); print(f"{p}: {r[0]['minutes']} min, ${r[0]['dollars'] or 0:.2f}  " + "  ".join(f"{k} {s[k]:g}" for k in ("found", "false", "colour", "blob") if k in s) + f"  (as it was: {a.dir}/{p}.before.txt)"); a.no_export or Board(str(c.run), dir=a.dir).export(c.cels); return
+    asked = {a.ask[0]: f"- {a.ask[1]}"} if a.ask else {}
+    if a.fix:
+        W, H = judge.W, judge.H
+        for x in json.loads((c.run / "report.json").read_text()):
+            if x["ok"] or not x["ticket"] or x["part"] not in c.parts or x["gate"] in ("place", "veil", "backdrop"): continue      # (these three are true of a drawn part by construction, or soft edges of thin strands)
+            for q in x["where"][:3] or [None]:
+                b = q and [q[0] * W / 100, q[1] * H / 100, q[2] * W / 100, q[3] * H / 100]; s = q and max(1.8 * max(b[2] - b[0], b[3] - b[1]), 320); asked[x["part"]] = asked.get(x["part"], "") + "- " + (f"frame {(b[0] + b[2] - s) / 2:.0f},{(b[1] + b[3] - s) / 2:.0f},{s:.0f}: " if q else "") + x["ticket"] + "\n"
+    for p, words in asked.items():
+        r = session([p], a.by2, True, words)
+        if r is None or not (r[1] / f"{p}.txt").exists(): print(f"{p}: nothing came back"); continue
+        s = r[0]["parts"].get(p, {}); (D / f"{p}.before.txt").write_text((D / f"{p}.txt").read_text()); (D / f"{p}.txt").write_text((r[1] / f"{p}.txt").read_text()); print(f"{p}: {r[0]['minutes']} min, ${r[0]['dollars'] or 0:.2f}  " + "  ".join(f"{k} {s[k]:g}" for k in ("found", "false", "colour", "blob") if k in s) + f"  (as it was: {a.dir}/{p}.before.txt)", flush=True)
+    if a.ask or a.fix: a.no_export or Board(str(c.run), dir=a.dir).export(c.cels); return
     for w in waves(judge.order, c.parts, [] if a.finish else a.only and a.only.split(",")):
         with ThreadPoolExecutor(3) as ex: done = list(ex.map(lambda p: session(p, a.by), w))
         for parts, r in zip(w, done):

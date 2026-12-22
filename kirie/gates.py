@@ -249,7 +249,8 @@ def check_cels(cast, R, f=None, only=None):
         if cast.parts[k].get("derived") or (only and k != only): continue
         a = C.a[k]; al = a[..., 3]; nm = name(cast, k); shown = (al > 128) & ~C.above(k); vis = shown.sum() / max((al > 128).sum(), 1); j = json.loads((cast.cels / f"{k}.json").read_text()).get("place", {}) if (cast.cels / f"{k}.json").exists() else {}
         # place: the cel sits on the master, all of it
-        if vis > .08 and k not in FEATURES and not (cast.parts[k].get("code") and json.loads((cast.cels / f"{k}.json").read_text()).get("source") == "code"):      # what was drawn in code from the other cels is in place by construction
+        note = json.loads((cast.cels / f"{k}.json").read_text()) if (cast.cels / f"{k}.json").exists() else {}
+        if vis > .08 and k not in FEATURES and not (cast.parts[k].get("code") and note.get("source") == "code") and not note.get("drawn"):      # what was drawn in code from the other cels is in place by construction; what a language model drew was judged line by line on the easel
             d = j.get("drift"); ok = d is not None and d <= LIM["place_px"] and j.get("regions", 0) >= 2
             R.add("place", k, d, LIM["place_px"], ok, ticket=f"{nm.capitalize()} came back at another size or place than in the master. Trace it: every line that is visible in the master lies on exactly the same pixel, at exactly the same size.")
         # veil: paint is opaque
