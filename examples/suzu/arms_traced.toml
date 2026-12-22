@@ -21,11 +21,11 @@ elbow = [0.1447, 0.8381]
 wrist = [0.2991, 0.6587]
 grip = [0.4182, 0.5669]           # the cup a little further into the hand than it was drawn here
 part = "her right arm raised, the cup at her mouth, the straw between her lips"
-hand = "tea"                    # the very hand that held it before: on the way to her lips nothing changes but its place, its turn and the straw. (Was "sip", a hand of its own: [hands.sip])
+hand = "tea"                    # the very hand that held it before: on the way to her lips nothing changes but its place, its turn and the straw
 move = [0.102, -0.025]          # where the cup has to be for it: to the right and up of where the hand that was drawn here had it, in half face widths
 lean = 23                       # the straw leans over to her lips, degrees
-hands = []
 through = ["grip_1"]
+hands = []
 over = "hair"
 depth = [0.0, 0.3, 0.8]
 reach = [0.2, 0.3, 0.38, 0.3]
@@ -59,9 +59,9 @@ way = "in"
 
 [arms.mid]
 side = "r"
-elbow = [0.1268, 0.8618]           # as high as in the poses: lower, and her sleeve grows on the way up and snaps back
+elbow = [0.1268, 0.8618]
 wrist = [0.4455, 0.8618]
-part = "her right arm half way up, the forearm level below her bust, the hand relaxed"
+part = "her right arm half way up, the forearm level before her belly, the hand relaxed"
 hand = "mid"
 hands = []
 over = "hair"
@@ -75,15 +75,16 @@ wrist_l = [0.6511, 0.8732]
 part = "both arms bent before her chest, both hands round one mug"
 hand = "mug"
 hand_l = "mug_l"
+through = ["mug_r_1"]
+through_l = ["mug_l_1", "mug_l_2"]
 over = "hair"
 depth = [0.0, 0.3, 0.7]
 reach = [0.12, 0.12, 1.35, 0.2]
 
 [hands.tea]
 side = "r"
-scale = 1.04                    # against its design: the hands of tea and sip are of one size
 view = "grip"
-part = "her right hand closed round a cup, seen from the back"
+part = "her right hand closed round a cup, seen from the back: the index finger high and a little apart, the middle finger reaching farthest, the ring finger tucked under it, the little finger short and bent, four black nails, the thumb hidden behind the cup"
 holds = "tea"
 
 [hands.sip]
@@ -108,10 +109,6 @@ part = "her right hand open, the palm to us"
 side = "r"
 part = "her right hand half way through turning over, seen almost from its edge: the back of the hand narrow, the thumb and the ball of the thumb before it, the fingers lightly bent, the nails black"
 view = "edge"
-
-[hands.mid]
-side = "r"
-part = "her right hand relaxed, seen from its back, before her belly"
 
 [hands.relax]
 side = "r"
@@ -175,10 +172,39 @@ elbow = [0.1436, 0.8832]      # in its own design, where the arm is on its way
 wrist = [0.4090, 0.7576]
 part = "her right hand on its way to a grip: its back to us, the four fingers bent round nothing yet, a little apart, the thumb hidden behind them"
 
+[hands.mid]
+side = "r"
+part = "her right hand relaxed, seen from its back, before her belly"
+
+[hands.mug_l_1]
+side = "l"
+wide = 305                      # its wrist, as wide as the others'
+view = "back"
+elbow = [0.9659, 0.9144]      # in its own design, where the arm is on its way
+wrist = [0.6535, 0.9379]
+part = "her left hand before her belly, its back to us, tilted a little: the fingers together and softly bent, pointing to the left of the picture, the thumb coming up, all five nails black"
+
+[hands.mug_l_2]
+side = "l"
+scale = 0.97                    # against its design: all hands of one size
+wide = 305                      # its wrist, as wide as the others'
+view = "palm"
+elbow = [0.9647, 0.9144]      # in its own design, where the arm is on its way
+wrist = [0.6523, 0.9379]
+part = "her left hand half turned over, seen from the side of the thumb: the palm opens upwards like a shallow bowl, the fingers point to the left of the picture, the thumb stands up on the right, all five nails black"
+
+[hands.mug_r_1]
+side = "r"
+wide = 305                      # its wrist, as wide as the others'
+view = "grip"
+elbow = [0.0350, 1.0021]      # in its own design, where the arm is on its way
+wrist = [0.2991, 0.8750]
+part = "her right hand half closed as if about to take the side of a mug, its back to us: four fingers bent, a little apart, with black nails, the thumb hidden behind them"
+
 [hands.mug]
 side = "r"
 view = "grip"
-part = "her right hand round the side of a mug, seen from the back"
+part = "her right hand round the side of a mug, seen from the back: four fingers softly bent and close together, the little finger shortest, four black nails, the thumb hidden"
 holds = "mug"
 
 [hands.mug_l]
@@ -188,6 +214,7 @@ part = "her left hand under the mug, the thumb on its front"
 holds = "mug"
 
 [things.tea]
+comes = "grow"                  # out of her closing hand, springily
 straw = [[1024.7, 2214.0], [988.3, 1909.0]]      # the hole it stands in and its tip, pixels of the master. Its shapes are called straw.. on the easel, so it is a piece of its own and can lean
 part = "a clear cup of bubble tea with a lid and a lilac straw"
 upright = 1.0
@@ -199,5 +226,7 @@ is = "tea"                      # the same cup: one picture in both hands. What 
 straw = [[1641.2, 2165.0], [1743.3, 1847.0]]
 
 [things.mug]
+comes = "grow"                  # out of her lower hand, the hands a little apart
+rises = 3228                    # what lies above this line of the master, the cream, comes up a little after the mug
 part = "a big round black mug with a cat's face, whipped cream and two pink marshmallows on it"
 upright = 1.0
