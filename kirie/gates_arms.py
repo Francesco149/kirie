@@ -215,7 +215,7 @@ def switches(m3, info, r, R):
 
 
 def bend(m3, info, r, R):
-    """how far a drawing is bent on any way, in degrees from what it was drawn for, and how much of its cloth is drawn out or crushed: the pattern of a sleeve bears a third of a turn, then its braid tangles and its cuff tears off"""
+    """how far a drawing is bent on any way, in degrees from what it was drawn for, and how much of its cloth is drawn out or crushed: the pattern of a sleeve bears a third of a turn, then its braid tangles and its cuff tears off. length: is her upper arm on its way ever seen longer than at its ends or hanging, or shorter than at its shorter end? Then it is rubber: it stretches as the arm comes up, and snaps back"""
     if not any(q.get("free") for q in info.values()): return
     home = Shot(m3, [{}] + [{q["param"]: 1} for q in info.values()]); V = np.round(np.arange(.03, 1, .03), 3); T = {}
     for i, q in enumerate(info.values()):
@@ -227,12 +227,14 @@ def bend(m3, info, r, R):
         if not L: continue
         P = [at(v) for _, at, _ in L for v in V]; S = Shot(m3, P); at = lambda k, j: np.array(j[2]) @ S.points(k, j[0])[j[1]]
         for i, (n, *_) in enumerate(L):
-            worst, rag = (0.0, 0, ""), (0.0, 0, "")
+            worst, rag = (0.0, 0, ""), (0.0, 0, ""); long = []
             for j in range(len(V)):
                 k = i * len(V) + j
                 for up, (fo, a, b, c, own) in T.items():
-                    if up in S.ids and S.op[k, S.ids.index(up)] > .5: x, y, z = (at(k, t) for t in (a, b, c)); worst = max(worst, (abs(arms.wrap(arms.ang(z - y) - arms.ang(y - x) - own)), k, up)); rag = max(rag, (_ragged(S, k, fo), k, fo))
+                    if up in S.ids and S.op[k, S.ids.index(up)] > .5: x, y, z = (at(k, t) for t in (a, b, c)); worst = max(worst, (abs(arms.wrap(arms.ang(z - y) - arms.ang(y - x) - own)), k, up)); long.append((float(np.hypot(*(y - x))), k)); rag = max(rag, (_ragged(S, k, fo), k, fo))
             lim = LIM["arm_bend"]; ok = worst[0] <= lim[0] and rag[0] <= lim[1]; R.add("bend", f"arm {n}", [round(worst[0]), round(rag[0], 2)], lim, ok, note="" if ok else f"{worst[2]} is bent by this many degrees from what it was drawn for at {say(P[worst[1]])}" if worst[0] > lim[0] else f"the pattern of {rag[2]} tangles at {say(P[rag[1]])}: this share of it is drawn out or crushed")
+            q = [info[m] for m in n.split("+")]; ends = [float(np.hypot(*np.subtract(x["E"], x["S"]))) for x in q]; hangs = float(np.hypot(*np.subtract(*q[0]["hang"][:2]))); a, b = min(long), max(long); got = a[0] / min(*ends, hangs), b[0] / max(*ends, hangs); lim = LIM["arm_length"]; ok = got[0] >= lim[0] and got[1] <= lim[1]
+            R.add("length", f"arm {n}", [round(x, 2) for x in got], lim, ok, note="" if ok else f"her upper arm is seen {got[1]:.2f} times as long as at either end of this way at {say(P[b[1]])}: it stretches and snaps back. The elbow of the drawing between lies too low" if got[1] > lim[1] else f"her upper arm shrinks to {got[0]:.2f} of its shorter end at {say(P[a[1]])}")
 
 
 def _ragged(S, k, id):
