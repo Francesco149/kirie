@@ -132,7 +132,7 @@ def stumps(c):
     p = _first(c)
     for q, way in (("upper", 1), ("fore", -1)): f = c.run / "arms" / p.name / f"{q}.png"; P = getattr(p, q); a = rgba(f).copy(); m = arms._unit(arms._unit(p.E - p.S) + arms._unit(p.W - p.E)); m = arms._unit(p.E - p.S) if q == "upper" else arms._unit(p.W - p.E); yy, xx = np.mgrid[:a.shape[0], :a.shape[1]]; t = ((xx * P.box[2] + P.box[0] - p.E[0]) * m[0] + (yy * P.box[2] + P.box[1] - p.E[1]) * m[1]) * way; a[t > 0] = 0; Image.fromarray(a, "RGBA").save(f)
 def two_arms(c): K = _kind(c); t = K.hang; K.hang = lambda s, side, A, parent, *a: (t(s, side, A, parent, *a), parent)[1]      # the hanging arm stays when the pose comes
-def fading(c): arms.ON = (0, .3, .5, .7, 1); t = arms.Rig._turn; arms.Rig._turn = lambda s, id, parent, at, ax, fn: t(s, id, parent, at, ax, (lambda q: (lambda v: {**v, "opacity": float(np.clip((next(q[k] for k in ax) - .3) / .4, 0, 1))} if isinstance(v, dict) and "opacity" in v else v)(fn(q))) if id.startswith("Arm") and id.endswith("_S") else fn)      # the drawn arm fades in slowly
+def fading(c): arms.ON = (0, .3, .5, .7, 1); t = arms.Rig._turn; arms.Rig._turn = lambda s, id, parent, at, ax, fn: t(s, id, parent, at, ax, (lambda q: (lambda v: {**v, "opacity": float(np.clip((next(q[k] for k in ax) - .3) / .4, 0, 1))} if isinstance(v, dict) and "opacity" in v else v)(fn(q))) if id.startswith("Arm") and id.endswith(("_S", "_shows")) and not "_via" in id else fn)      # the drawn arm fades in slowly
 def jumping(c):
     if _kind(c) is not arms.Rig:
         K = _kind(c); u = K._pose
@@ -145,7 +145,7 @@ def buried(c): t = arms.Rig.lowers; arms.Rig.lowers = lambda s, over: [t(s, o) f
 def sliding_cup(c): t = arms.Rig.mesh; arms.Rig.mesh = lambda s, id, a, box, parent, tex=None, put=None, move=None, step=None: t(s, id, a, box, parent, tex, put, ({"ParamBodyAngleX": (-10, 0, 10)}, lambda q, V: V + [6 * q["ParamBodyAngleX"], 0]) if "_thing" in id else move)
 def spilling(c): t = arms.Rig._turn; arms.Rig._turn = lambda s, id, parent, at, ax, fn: t(s, id, parent, at, ax, (lambda q: 0.0) if id.startswith("Level") else fn)      # the wrist does not give way: the cup tips with the arm
 def loose_cup(c): K = _kind(c); t = K._lay; K._lay = lambda s, h, q: None if q == "thing" else (t(s, h, q), t(s, h, "thing") if q == "fingers" else None)      # it lies on the fingers instead of in them
-def popping(c): _all("FADE", .02); _all("SHOW", .01); _all("POP", ((0, 1), (1, 1)))                                                              # what she holds is gone from one frame to the next
+def popping(c): _all("FADE", .02); _all("SHOW", .01); _all("POP", ((0, .1), (.3, .6), (.5, 1.06), (1, 1)))                                                              # what she holds is gone from one frame to the next
 def unpaired(c): K = _kind(c); t = K._both; n = arms.lead; K._both = lambda s, *a: (_all("lead", lambda *b: (0.0, 0.0, 1.0, 1.0)), t(s, *a), _all("lead", n))[1]      # the arms do not reach for what both hands hold. (Restored as soon as the rotations are made)
 def pinned(c):
     """upper arm and forearm each turn stiffly about the elbow, as if it were a pin: what met there comes apart"""
@@ -161,6 +161,20 @@ def cut_off(c):
 def overbent(c):
     """the hanging arm goes nearly all of the way before the drawn one takes over: bent double, its cloth lies on its face"""
     from .arms_free import Free; t = Free.match; Free.match = lambda s, *a: (t(s, *a), (.98, .98))[1]
+    from . import arms_via; arms_via.BEND = 200.0
+def straight_on(c):
+    """no drawing between: the hanging arm is bent all the way up to where the pose's own takes over"""
+    t = arms.load
+    def load(cast):
+        P, *o = t(cast)
+        for p in P: p.via = None
+        return P, *o
+    arms.load = load
+def spiky(c):
+    """the wrist goes on straight and wide into the cuff: its corner looks out as soon as the hand turns"""
+    arms._tuck = lambda h: h
+    for p in arms.load(c)[0]:
+        h = p.hand; f = c.run / f"arms/hands/{h}/palm.png"; a = rgba(f).copy(); j = json.loads(f.with_suffix(".json").read_text()); d, n = np.array(j["dir"]), np.array([-j["dir"][1], j["dir"][0]]); m = 260; b = np.zeros((a.shape[0] + 2 * m, a.shape[1] + 2 * m, 4), np.uint8); b[m:-m, m:-m] = a; w = j.get("wrist", 300) * .72; W = (np.array(j["W"]) - j["at"]) / j["px"] + m; q = np.array([W + s * n * w + t * d for s, t in ((-1, 20), (1, 20), (1, -190), (-1, -190))]); e = b.copy(); cv2.fillConvexPoly(e, np.round(q).astype(np.int32), (253, 201, 188, 255)); e[b[..., 3] > 128] = b[b[..., 3] > 128]; Image.fromarray(e, "RGBA").save(f); _json(c, f"hands/{h}/palm.json", at=lambda j: [v - m * j["px"] for v in j["at"]])
 def misplaced(c): p = _first(c); _json(c, f"{p.name}/fore.json", at=lambda j: [j["at"][0] + 60, j["at"][1]])      # the forearm does not lie where the picture has it
 def stalk(c):
     """a small hand on a thin wrist in the same sleeve"""
@@ -174,7 +188,7 @@ def blinking(c):
 def ghostly(c): _kind(c).pops = lambda s, h: False                             # what should pop out of her hand fades in: half transparent for some frames
 def limp(c):
     """no hand turns in its wrist to meet the other one: where the drawing changes it points elsewhere from one frame to the next"""
-    from .arms_free import Free; t = Free._turn; Free._turn = lambda s, id, parent, at, ax, fn: t(s, id, parent, at, ax, (lambda q: 0.0) if id.startswith("Wrist") and ("_comes" in id or "_to_" in id or id.startswith("Wrist_go") and not id.endswith(("_at", "_hand"))) else fn)
+    from .arms_free import Free; t = Free._turn; Free._turn = lambda s, id, parent, at, ax, fn: t(s, id, parent, at, ax, (lambda q: 0.0) if id.startswith("Wrist") and ("_comes" in id or "_to_" in id or "_meets" in id or id.startswith("Wrist_go") and not id.endswith(("_at", "_hand"))) else fn)
 def third_arm(c): t = arms.Rig._turn; arms.Rig._turn = lambda s, id, parent, at, ax, fn: t(s, id, parent, at, ax, (lambda q: 0.0) if id.startswith("Hangs") and id.endswith("_hands") else fn)      # the hanging arm stays when another hand takes over
 def _lies_on(c):
     """does her arm hang on a skirt or a torso for more than a corner? Only then a cut along it can be seen"""
@@ -187,11 +201,11 @@ def arm_shaped(c):
 
 CELS = [(moved, ("place", "restack")), (grown, ("place", "restack")), (veiled, ("veil",)), (boxed, ("backdrop",)), (cut, ("cut",)), (hole, ("hole",)), (doubled, ("double",)), (spilled, ("spill",)), (one_eyed, ("pair",)), (ringed, ("ring",)), (framed, ("frame",)), (lost, ("restack",)), (long_nape, ("nape",)), (collar, ("chest",)), (neckline, ("chest",)), (sliced, ("finish",)), (long_brow, ("even",)), (turned_brow, ("even",)), (raised_eye, ("even",))]
 RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (loose_back, ("travel",)), (corner, ("bend",)), (sticker, ("seat",)), (sliding, ("stand",)), (rubber, ("stand",)), (hook, ("cloth",)), (short_neck, ("bare", "gap")), (giraffe, ("neck",)), (stone, ("chest",)), (wet_box, ("aslant",)), (floating_lid, ("lid",)), (stiff, ("physics",)), (torn, ("stretch", "fold")), (open_shut, ("shut",)), (two_lashes, ("ghost lash",)), (iris_stays, ("leak",)), (crossed, ("gaze",)), (parted, ("seam",)), (wide_inside, ("ghost",)), (shifted, ("rest",)), (heavy, ("size",)), (stops_short, ("window",)), (crooked, ("even",)), (longer, ("even",)), (lifted, ("even",))]
-ARMS = [(ape, ("joint",)), (giant, ("hand", "joint", "size")), (pale, ("hand",)), (stumps, ("elbow",)), (two_arms, ("switch",)), (fading, ("switch",)), (jumping, ("switch",)), (unled, ("lead",)), (taffy, ("stretch",)), (buried, ("through",)), (sliding_cup, ("grip",)), (spilling, ("grip",)), (loose_cup, ("grip",)), (popping, ("switch",)), (unpaired, ("lead",)), (third_arm, ("switch",)), (pinned, ("hole", "switch")), (kinked, ("hole", "elbow", "switch")), (cut_off, ("hole",)), (overbent, ("elbow",)), (misplaced, ("rest",)), (stalk, ("size",)), (blinking, ("switch",)), (ghostly, ("switch",)), (limp, ("switch",)), (arm_shaped, ("through",))]
+ARMS = [(ape, ("joint",)), (giant, ("hand", "joint", "size")), (pale, ("hand",)), (stumps, ("elbow",)), (two_arms, ("switch",)), (fading, ("switch",)), (jumping, ("switch",)), (unled, ("lead",)), (taffy, ("stretch",)), (buried, ("through",)), (sliding_cup, ("grip",)), (spilling, ("grip",)), (loose_cup, ("grip",)), (popping, ("switch",)), (unpaired, ("lead",)), (third_arm, ("switch",)), (pinned, ("hole", "switch")), (kinked, ("hole", "elbow", "switch")), (cut_off, ("hole",)), (overbent, ("elbow", "bend")), (misplaced, ("rest",)), (stalk, ("size",)), (blinking, ("switch",)), (ghostly, ("switch",)), (straight_on, ("bend",)), (spiky, ("cuff",)), (limp, ("switch",)), (arm_shaped, ("through",))]
 # what a fault needs to be one: a whole figure, something worn on the head, long hair, tails, an inside of the hair drawn in code
 _holds = lambda c: any(arms.load(c)[1][p.hand].holds for p in arms.load(c)[0])
 _free = lambda c: bool(c.t.get("arms")) and arms.load(c)[0][0].free
-NEED = {**{f: (lambda c: bool(c.t.get("arms"))) for f, _ in ARMS}, **dict.fromkeys((sliding_cup, spilling, loose_cup, popping), _holds), **dict.fromkeys((pinned, kinked, cut_off, overbent, misplaced, stalk, limp), _free), ghostly: lambda c: any(t.comes == "pop" for t in arms.load(c)[2].values()), stumps: lambda c: bool(c.t.get("arms")) and not _free(c), blinking: lambda c: _free(c) and any(t.get("same") for t in c.t.get("things", {}).values()), unpaired: lambda c: any(p.both for p in arms.load(c)[0]), arm_shaped: _lies_on, third_arm: lambda c: bool(arms.hanging(c, arms.load(c)[1])), **dict.fromkeys((collar, neckline, stone), lambda c: bool(c.opt("bust"))), wet_box: lambda c: not c.sheets(), stops_short: lambda c: "hair_back" in c.parts and "hair_long" not in c.parts and any(p.get("rides") == "hair_back" for p in c.parts.values()), sliding: lambda c: bool(c.sheets()), rubber: lambda c: bool(c.sheets()), hook: lambda c: any(r["gate"] == "cloth" for r in json.loads((c.run / "report.json").read_text())), sticker: lambda c: any(_worn(p, k) for k, p in c.parts.items()), wide_inside: lambda c: {"hair_long", "hair_back"} <= c.parts.keys(), long_nape: lambda c: c.parts.get("hair_back", {}).get("code") and "hair_long" not in c.parts, shifted: lambda c: "hair_front" in c.parts}
+NEED = {**{f: (lambda c: bool(c.t.get("arms"))) for f, _ in ARMS}, **dict.fromkeys((sliding_cup, spilling, loose_cup, popping), _holds), **dict.fromkeys((pinned, kinked, cut_off, overbent, misplaced, stalk, limp), _free), spiky: lambda c: _free(c), straight_on: lambda c: any(p.via for p in arms.load(c)[0]), ghostly: lambda c: any(t.comes == "pop" for t in arms.load(c)[2].values()), stumps: lambda c: bool(c.t.get("arms")) and not _free(c), blinking: lambda c: _free(c) and any(t.get("same") for t in c.t.get("things", {}).values()), unpaired: lambda c: any(p.both for p in arms.load(c)[0]), arm_shaped: _lies_on, third_arm: lambda c: bool(arms.hanging(c, arms.load(c)[1])), **dict.fromkeys((collar, neckline, stone), lambda c: bool(c.opt("bust"))), wet_box: lambda c: not c.sheets(), stops_short: lambda c: "hair_back" in c.parts and "hair_long" not in c.parts and any(p.get("rides") == "hair_back" for p in c.parts.values()), sliding: lambda c: bool(c.sheets()), rubber: lambda c: bool(c.sheets()), hook: lambda c: any(r["gate"] == "cloth" for r in json.loads((c.run / "report.json").read_text())), sticker: lambda c: any(_worn(p, k) for k, p in c.parts.items()), wide_inside: lambda c: {"hair_long", "hair_back"} <= c.parts.keys(), long_nape: lambda c: c.parts.get("hair_back", {}).get("code") and "hair_long" not in c.parts, shifted: lambda c: "hair_front" in c.parts}
 
 
 def _copy(run, d):

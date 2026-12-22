@@ -57,11 +57,13 @@ Only where the character file has `[arms]`. `joint` and `hand` look at the files
 
 | Gate | Measures | Catches |
 |---|---|---|
-| `joint` | upper arm and forearm as shares of the hanging arm's (0.5 to 1.08); how far its shoulder is from hers, in half face widths; how much wider one side of the elbow is than the other; `POSE+HAND`: the hand's width in that of the cuff | an arm that does not fit her |
+| `joint` | upper arm and forearm as shares of the hanging arm's (0.5 to 1.08; the whole arm of the kind without a round joint 0.5 to 1.1); how far its shoulder is from hers, in half face widths; how much wider one side of the elbow is than the other; `POSE+HAND`: the hand's width in that of the cuff | an arm that does not fit her |
 | `hand` | the palm's width in half face widths, its ink line against that of her arm (0.6 to 1.5; arms without a round joint from 0.3: fingers want a thinner line than sleeves), its skin against hers (largest difference of a channel) | a hand from another drawing |
-| `switch` | at eleven points of every switch, from the hanging arm, from pose to pose and from hand to hand: one whole arm a side with one hand, nothing half transparent. `begins`, `changes`: how far the outline of the arm jumps where one drawing takes over from the other, in half face widths, nine tenths of it, without the hand (0.12; arms without a round joint 0.15, from pose to pose 0.26: whole drawings of their own differ more than two halves of one sleeve do; looked at frame by frame) | two arms, no arm, an arm that fades, a jump |
+| `switch` | at a dozen points of every switch, right before and after every change, from the hanging arm, from pose to pose and from hand to hand: one whole arm a side with one hand, nothing half transparent. `begins`, `changes`: how far the outline of the arm jumps where one drawing takes over from the other, in half face widths, nine tenths of it, without the hand (0.12; arms without a round joint 0.15, from one whole drawing to another 0.26, `changes .64`: at that point of the switch; whole drawings of their own differ more than two halves of one sleeve do; looked at frame by frame) | two arms, no arm, an arm that fades, a jump |
 | `switch` `POSE THING` | how much of what she holds comes or goes within a tenth of a change (0.65 at most) | a cup that is there in one frame and gone in the next |
-| `switch` `POSE THING` that pops | how much its size grows or shrinks within a tenth of a change (0.72 at most), and how large it gets (1.04 to 1.2 of its size). Never half transparent, unless it is still smaller than a twentieth | a ghost of a cup; a cup that is there in one frame; one that swells like a balloon without settling |
+| `switch` `POSE THING` that pops | its size when it comes and at its largest (.85 at least; 1.02 to 1.1), and how far below its place it comes to be there, in half face widths (0.4 at least). Never half transparent | a toy between her fingers; a ghost of a cup; a cup that appears where it stays |
+| `bend` | arms without a round joint: on every way, up and from pose to pose, how far a drawing is bent from what it was drawn for (72 degrees), and the share of its cloth whose pattern is drawn out or crushed to a third (0.12) | a braid that tangles, a cuff that tears off: draw `[arms.mid]` |
+| `cuff` | skin of the wrist that looks out beside the cuff's rim, further up the arm, in half face widths squared above what the drawing has (0.004) | a spike beside the cuff when the hand turns |
 | `switch` `POSE hands` | arms without a round joint: where one hand takes over from the other, by how many degrees they point apart (20; from pose to pose 40), and how much larger the one is (1.25) | a hand that is swapped instead of turned |
 | `switch` `hanging` | another hand on the hanging arm: one arm, one hand, no jump where the stiff copy takes over | the same |
 | `elbow` | from the elbow to the nearest gap, and how far the outline stands out on its outer side, in radii of the joint (0.8 to 1.2); `going`: the hanging arm on its way | a joint that opens, a pinch, a knuckle |
@@ -88,7 +90,7 @@ point with ours.
 
 ## Can they be trusted?
 
-`kirie sabotage NAME` breaks a good character on purpose, one fault at a time (19 of the cels, 27 of the rig, 26 of arms in other poses; a few need long hair, a whole figure, something worn on the head or a raised arm), and looks whether the gate meant for it fails. Every gate has at least one. `--only FAULT...` tries single ones. It has been worth
+`kirie sabotage NAME` breaks a good character on purpose, one fault at a time (19 of the cels, 27 of the rig, 28 of arms in other poses; a few need long hair, a whole figure, something worn on the head or a raised arm), and looks whether the gate meant for it fails. Every gate has at least one. `--only FAULT...` tries single ones. It has been worth
 its time: the first run missed three faults. Two were repaired by a later step before any gate saw them. The third was a real blind spot: a
 clean cut counted as "inked" because dark strands cross it.
 

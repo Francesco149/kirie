@@ -272,7 +272,7 @@ holds = "cup"
 [things.cup]
 part = "a tall clear cup with a thick straw"
 upright = 1.0                    # 1: it stays upright and the wrist gives way (a drink). 0: it goes with the hand (a wand, a phone)
-comes = "pop"                    # how it gets into her hand: "pop", opaque all the time, it grows out of the hand, a little too large, and settles; or "fade". Left out: "pop" for arms without a round joint, "fade" for the others
+comes = "pop"                    # how it gets into her hand: "pop", opaque and nearly whole at once, a little too large, and settled; or "fade". Left out: "pop" for arms without a round joint, "fade" for the others
 swing = {part = "a small star charm on a ribbon", root = [0.46, 0.33], amount = 16, length = 6}      # what hangs from it. root: from the place it is held at, to the right and up, in shares of its width and height
 size = [0.66, 1.15]              # these four are only for `kirie draw --arms`: width and height in half face widths,
 grip = 0.46                      # how far below its top it is held, as a share of its height,
@@ -297,6 +297,7 @@ The rig reads nothing but these files, whoever made them. Each picture is an RGB
 | `things/THING_swing.png` | `root` | what hangs from it, only with `swing` |
 | `POSE/cuff.png` | `E`, `W` | what is seen of the inside of the cuff, behind the hand; the near rim is part of `fore`. May be left out |
 | `POSE/upper_l.png`, `fore_l.png`, `cuff_l.png` | as above | only for `side = "both"`, if the left arm is not the mirror image of the right. Its hand is `hand_l = "NAME"` in `[arms.POSE]`, a hand with `side = "l"` |
+| `mid/upper.png`, `fore.png`, `cuff.png`, `hands/mid/palm.png` | as above | the drawing between hanging and posed ("Through the middle", below) |
 | `design/POSE.png` | `at`, `px` | not read by the rig: the picture that `kirie draw NAME --arms` traces ([DRAW.md](DRAW.md) "From a design picture"). Traced `upper` and `fore` have `"free": true`: they end as the design shows them, without the half circle, and at rest lie over each other as in the design |
 | `hang_r/upper.png`, `fore.png`, `hands/own_r/palm.png` | as above | her hanging arm without its hand, and that hand; only with `hands` in `[body.arm_r]` |
 
@@ -306,13 +307,16 @@ The rig reads nothing but these files, whoever made them. Each picture is an RGB
 - `POSE/cuff.png` (left out: none) is what one sees of the cuff's inside: its far rim and the dark opening. It lies behind the hand and goes with the forearm. The near rim is part of `fore`; the wrist goes on under it.
 - `side = "both"`: `upper_l`, `fore_l`, `cuff_l` and a hand of its own, `hand_l = "NAME"` in `[arms.POSE]` (its `side` is "l", it holds the same thing).
 - `palm.json` may say `wrist` (width of the wrist) and `view` ("palm", "back" or "grip"): the gate `size` measures by them. `[arm_size]` in the character file has other proportions than the soft hand and wide cuff it expects: `length`, `palm`, `wrist`, `cuff`, each `[from, to]` (docs/GATES.md).
-- One thing in two poses: a second picture of it says `same = "tea"` in its `[things.NAME]`. Straight from the one pose to the other it is then never gone, stands upright and stays at one place while the hands change. `straw = [foot, tip]` in the json of both: the straw leans over on the way.
+- One thing in two poses: a second picture of it says `same = "tea"` in its `[things.NAME]`. Straight from the one pose to the other it is then never gone, stands upright and stays at one place while the hands change. `straw = [foot, tip]` in the json of both: the one that leans stands up like the other until the hands have changed, and leans over then.
 - `design/POSE.png`, `POSE.json` (`at`, `px`): the picture they come from. The gate `rest` compares.
 - The hanging arm needs no pieces: it bends as one picture. `joints` in `[body.arm_r]` (`shoulder`, `elbow`, `wrist`, shares of the master) says where, if measuring gets it wrong in a wide sleeve; `wide = [0.17, 0]` there is the sleeve's width at the elbow: the wider, the softer it bends. Another hand on it (`hands` in `[body.arm_r]`) needs `hang_r/upper.png`, `fore.png`, `cuff.png` and `hands/own_r/palm.png`.
+- **Through the middle.** A picture of a sleeve bears to be bent by some 65 degrees; beyond that its braid tangles and its cuff tears off the hand, and from hanging to a hand at the cheek it is 180. So draw one arm more: **`[arms.mid]`, the forearm level before her belly, the hand relaxed, seen from its back** (`side = "r"`, a hand of its own that holds nothing). As soon as it is there every pose comes and goes through it (`via = "mid"` is the default; another name, or `""` for straight). It is no pose of its own and has no parameter; her left arm uses its mirror image.
+  On the switch: up to .34 the hanging arm, to .64 the drawing between, then the pose's own (a thing for both hands: .27, .5). Straight from pose to pose, one parameter falling as the other rises, she comes through the middle too: no hand turns from its back to its palm in one frame. Two poses that hold one thing (`same`) are the exception.
 - **Where the drawing changes the two hands meet:** the hanging one turns in its wrist by up to 45 degrees and grows or shrinks towards the size of the drawn one, which comes to meet it by up to 30. The same on the way from pose to pose. Nothing has to be said for it; `wrist`, `dir` and a hand drawn in the right size do it.
-- **A thing for both hands** is fetched from below: the elbows go out, the hands meet low before her belly, and the thing pops up between them on the way to its place. The forearms are seen half way between their drawn and their hanging length there. `ParamArmRY` = 1 lifts it by the third number of `reach` and brings it a tenth nearer to us: make that number just large enough for the rim to reach her lips with her head bowed (Suzu: 1.75).
-- From a pose of one arm straight to one of both needs no stop between: the arm goes low to where the hands meet. The outline of the sleeve jumps more there than elsewhere (`switch` says so); letting the arm hang for a moment looks calmer.
-- A pop runs with the pose parameter, there and back alike: 5 to 7 frames of 30 a second at the .45 s of the expressions. Whoever wants it gone quicker than it came moves the parameter back quicker.
+- **A thing for both hands** is fetched from below: the hands meet low before her belly, and from there on both hands' drawings and the thing are there and come up together. The forearms are seen longer there than they are drawn. `ParamArmRY` = 1 lifts it by the third number of `reach` and brings it a tenth nearer to us: make that number no larger than she needs: far up the elbows have nowhere to go (Suzu holds it close under her chin with 1.3).
+- From a pose of one arm straight to one of both needs no stop between: the arm goes low to where the hands meet.
+- The wrist inside the cuff is cut round about its joint when the files are read: draw it on into the cuff as wide as you like.
+- What pops is there at nine tenths of its size in the moment the pose's own drawing takes over, low, where the arm is fast; it gets 6 % too large and settles in four or five frames. Never a small one between her fingers. It goes at the same place. The expressions of such a figure take .6 s.
 
 `python -m kirie.arms_cut RUN SPEC.py` cuts all of these files out of design pictures by rough polygons; `examples/suzu/arms_cut.py` and `arms_traced.toml` are Suzu's.
 
