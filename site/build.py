@@ -161,9 +161,9 @@ def pair(c, w):
 
 
 def calls(c, part):
-    """what the drawer wrote for one part, call by call, from the easel's own log"""
-    L = [json.loads(l) for d in c.run.glob(f"draw/_{part}*") if (d / "log.jsonl").exists() for l in (d / "log.jsonl").read_text().splitlines()]
-    return sorted((j for j in L if j["tool"] == "draw" and j["args"]["part"] == part), key=lambda j: j["t"])
+    """what the drawer wrote for one part, call by call, from the easel's log of the part's first session (the later ones change what is there)"""
+    f = c.run / f"draw/_{part}/log.jsonl"; L = [json.loads(l) for l in f.read_text().splitlines()] if f.exists() else []
+    return [j for j in L if j["tool"] == "draw" and j["args"]["part"] == part]
 
 
 def steps_drawn():
@@ -252,8 +252,9 @@ def drawn(info=None):
     has = dict(how="STEP_rough" in fill, appear=True, kiriko=built(SECOND), **{k: f.exists() for k, f in MORE.items()}); has["nowhole"] = not has["whole"]
     if has["kiriko"]:
         k = Cast(SECOND); m, d = pair(k, 900); fill["KIRIKO_master"], fill["KIRIKO_drawn"] = story.pic(m, q=86), story.pic(d, q=86); fill["KIRIKO_film"] = story.clip(k.run / "sheets/film.mp4", 800); fill["KIRIKO_poster"] = still_of(k.run / "sheets/film.mp4", 800)
-        t = k.run / "draw/total.json"; T = json.loads(t.read_text()) if t.exists() else None
-        fill["KIRIKO_numbers"] = (f"{len(list((k.run / 'cels').glob('*.json')))} parts in {T['minutes']:.0f} minutes, {T['dollars']:.2f} dollars at list price, unattended. " if T else "") + (f"She passes {checks(SECOND)} checks." if (k.run / "report.json").exists() else "")
+        t = k.run / "draw/total.json"; T = json.loads(t.read_text()) if t.exists() else None; parts = {f.stem for f in (k.run / "draw").glob("*.txt") if "." not in f.stem}
+        whole_run = T and parts <= {p for s in T["sessions_"] for p in s["parts"]}      # (a run that was taken up again knows only its own time)
+        fill["KIRIKO_numbers"] = (f"{len(parts)} parts in {T['minutes']:.0f} minutes, {T['dollars']:.2f} dollars at list price, unattended. " if whole_run else "") + (f"She passes {checks(SECOND)} checks." if (k.run / "report.json").exists() else "")
     for name, f in MORE.items():
         if has[name]: fill[f"FILM_{name}"], fill[f"POSTER_{name}"] = story.clip(f, 800), still_of(f, 800)
     page = re.sub(r"<!--IF (\w+)-->(.*?)<!--END \1-->", lambda m: m[2] if has.get(m[1]) else "", page, flags=re.S)
