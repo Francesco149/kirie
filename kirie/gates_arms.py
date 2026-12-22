@@ -115,7 +115,9 @@ def meet(m3, info, r, R):
         id, P0, W = (q["go"][1], S.points(at - 1, q["go"][1]), np.array(q["hang"][2])) if go else (q["fore"], S.points(at + next(i for i, z in enumerate(info.values()) if z is q), q["fore"]), np.array(q["W"])); T = S.T[S.ids.index(id)]; t, u = _hold(P0, T, W); c = u @ S.points(k, id)[t]; box = (*(c - 2 * r), *(c + 2 * r)); o = q["hands"][q["hand"]]
         m = np.max([a[..., 3] for _, a in S.layers(k, box, w, only={id} if go else {o[x] for x in ("palm", "fingers") if x in o})], 0) > .5
         if go: T = T[(P0[T].mean(1) - W) @ arms._unit(W - np.array(q["hang"][1])) > .05 * r]; h = np.zeros(m.shape, np.uint8); [cv2.fillConvexPoly(h, np.round((t - box[:2]) * w / (4 * r) * 16).astype(np.int32), 1, cv2.LINE_8, 4) for t in S.points(k, id)[T]]; m &= h > 0
-        ys, xs = np.nonzero(m); Z = np.c_[xs, ys] * 4 * r / w + box[:2]; return arms.ang(Z.mean(0) - c), float(np.sqrt(len(Z)))
+        ys, xs = np.nonzero(m)
+        if not len(xs): return 0.0, .01                                                    # (no hand at all: far too small)
+        Z = np.c_[xs, ys] * 4 * r / w + box[:2]; return arms.ang(Z.mean(0) - c), float(np.sqrt(len(Z)))
     for i, (n, q, p, *_) in enumerate(J):
         (a, x), (b, y) = hand(2 * i, p or q, p is None), hand(2 * i + 1, q, False); d, z = abs(arms.wrap(b - a)), max(x, y) / min(x, y); lim = LIM["hands_meet"]; top = lim[0][p is not None]; ok = d <= top and z <= lim[1]; R.add("switch", f"{n} hands", [round(d), round(z, 2)], [top, lim[1]], ok, note="" if ok else "the hand that comes points elsewhere than the one that goes, by this many degrees" if d > top else "the one hand is larger than the other by this")
 
