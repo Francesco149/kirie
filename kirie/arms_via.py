@@ -5,7 +5,9 @@ from what it was drawn for; the places are looked for (`match`, `pair`), as in a
 
 In the middle of every switch the drawing between is just as it was drawn. So whoever goes straight from one pose to another (the one parameter falls as the other rises) comes through that drawing as well, with nothing to be done for it: no hand turns from its back to its palm in one frame. Two poses that hold one thing are the exception: they go straight.
 For a thing in both hands the drawing between leads to the place where the hands meet; from there on the thing is there. Her left arm goes through the mirror image."""
+import cv2
 import numpy as np
+from scipy import ndimage as nd
 from scipy.interpolate import PchipInterpolator, RBFInterpolator
 from . import arms, arms_free
 from .arms import WAKE, ang, pull, rot, wrap
@@ -17,6 +19,14 @@ BEND = 57.0                                                                     
 WRIST = 12.0, 40.0                                                                      # degrees the hanging hand turns in its wrist (it is one picture with its cuff), degrees the hand of the drawing between does
 SINK = .42                                                                              # how far below its place, in half face widths, a thing for two hands is taken up
 FORE = .30                                                                              # how much of the way to the length of the drawing between the forearms of such a pose are seen there (0: as in the pose, 1: as in that drawing)
+
+
+FINE, CALM, EVEN = 46, .10, .25                                                                    # master pixels between two points of a sleeve that is seen in many poses; along how much of its outline, in half face widths, a dent in it is smoothed away; how far apart two places still give alike
+
+
+def unpull(V, A, B, k, lo=.12, wide=.66):
+    """back from what `pull` did"""
+    L = np.hypot(*(B - A)); u = (B - A) / L; x = np.linspace(-1, 3, 401); t = (V - A) @ u / L; return V + np.outer(L * (np.interp(t, x + (k - 1) * np.clip((x - lo) / wide, 0, 1), x) - t), u)
 
 
 class Via(Free):
@@ -75,9 +85,10 @@ class Via(Free):
                 if best is None or v > best[0]: best = v, H, tm, tp, x, y
         v, H, tm, tp, x, y = best; return dict(at=H, turn=(tm, tp), long=(lm, lp), size=(z, 1 / z), level=-up * float(np.clip(H[0] + H[1] - P[0] - P[1], -self.level, self.level)), found=[round(float(k), 2) for k in (v, x, y)])
 
-    def give(self, p, a, l, Q):
-        """how the sleeve of p has to give, posed so, for its outline to be that of another's Q (upper arm, forearm, their triangles) -> one fn for its upper arm, one for its forearm: shifts, each on its own chain"""
+    def give(self, p, a, l, Q, even=0.0):
+        """how the sleeve of p has to give, posed so, for its outline to be that of another's Q (upper arm, forearm, their triangles) -> one fn for its upper arm, one for its forearm: shifts, each on its own chain. even: neighbours within so many half face widths go together, or a braid gets jagged where the one side of a sleeve gives and the other does not"""
         c = self.coarse(p); u, f, _ = self.posed(p, a, l); q = 14.0; V = np.r_[u, f, Q[0], Q[1]]; B = (*(V.min(0) - 3 * q), *(V.max(0) + 3 * q)); e = float(np.hypot(*(p.W - p.E))); v = (p.W - p.E) / e; cuff = 1 - ss(.62, .84, np.r_[np.zeros(len(u)), (c["F"] - p.E) @ v / e]); d = onto(rim(cover(u, c["TU"], B, q) | cover(f, c["TF"], B, q), B, q), rim(cover(Q[0], Q[2], B, q) | cover(Q[1], Q[3], B, q), B, q), np.r_[u, f], self.R, .35) * cuff[:, None]
+        if even: P = np.r_[u, f]; K = np.exp(-((P[:, None] - P[None]) ** 2).sum(-1) / (2 * (even * self.R) ** 2)); K[:len(u), len(u):] *= .3; K[len(u):, :len(u)] *= .3; d = K @ d / K.sum(1)[:, None]
         def fn(V, d): g = RBFInterpolator(V, d, neighbors=24, smoothing=1.0, kernel="linear"); k = lambda X: np.hypot(*(X[:, None] - V[None]).transpose(2, 0, 1)).min(1); return lambda X: g(X) * (1 - ss(150, 500, k(X)))[:, None]
         return fn(c["U"], rot(d[:len(u)], -a[0])), fn(c["F"], rot(d[len(u):], -(a[0] + a[1])))
 
@@ -98,7 +109,7 @@ class Via(Free):
         H1 = x * M[0], y * M[1]; w = X[0](*H1); G["morph"] = self.morph(X, *H1); arms_free.TURN = keep; G["wrist"], G["hub"], a_, b_ = w, H1, self.end(p), self.start(p); found = self.info_match.pop(m.key); self.seen = None,
         if p.both: u = self._up(p, 1.0); H2 = P[0] + u[0], P[1] + u[1]; K = [(WAKE, 0), (a_, H1), (.5, H2), (1, P)]; G["leave"] = None
         else: B = self.pair(p, M, P); H2 = B["at"]; K = [(WAKE, 0), (a_, H1), (.5, M), (b_, H2), (1, P)]; G["leave"] = B; self.info_match[p.key] = found + B["found"]
-        if not p.both: L = lambda v: float(np.hypot(*v)); l = L(p.E - p.S) / L(m.E - m.S), L(p.W - p.E) / L(m.W - m.E); u, f, _ = self.posed(p, (0.0, 0.0)); q = self.coarse(p); G["fit"] = l, self.give(m, [v - w for v, w in zip(P, M)], l, (u, f, q["TU"], q["TF"]))
+        if not p.both: L = lambda v: float(np.hypot(*v)); l = L(p.E - p.S) / L(m.E - m.S), L(p.W - p.E) / L(m.W - m.E); u, f, _ = self.posed(p, (0.0, 0.0)); q = self.coarse(p); turned = [v - w for v, w in zip(P, M)]; G["fit"] = l, self.calmed(m, turned, l, self.give(m, turned, l, (u, f, q["TU"], q["TF"]), EVEN))
         P = tuple(v if abs(v) > .5 else .5 for v in P); c = [PchipInterpolator([k for k, _ in K], [v[j] if k > WAKE else 0.0 for k, v in [(k, v if k > WAKE else (0, 0)) for k, v in K]]) for j in (0, 1)]; G["d"] = P; G["f"] = [lambda v, j=j: float(c[j](np.clip(v, WAKE, 1))) / P[j] for j in (0, 1)]; G["mid"] = M; G["low"] = H2; G["curve"] = c
         if self.one(p): B = G["leave"]; G["arrive"] = (0.0, B["turn"][1], 1.0, B["size"][1], 0.0)
         elif not p.both: B = G["leave"]; G["arrive"] = (0.0, B["turn"][1], 1.0, B["size"][1], 0.0); am, ap = [H2[i] - M[i] for i in (0, 1)], [H2[i] - P[i] for i in (0, 1)]; u, f, _ = self.posed(m, am, B["long"][0]); u2, f2, _ = self.posed(p, ap, B["long"][1]); cm, cp = self.coarse(m), self.coarse(p); G["give"] = self.give(m, am, B["long"][0], (u2, f2, cp["TU"], cp["TF"])), self.give(p, ap, B["long"][1], (u, f, cm["TU"], cm["TF"]))
@@ -113,6 +124,17 @@ class Via(Free):
         """what the sleeve of the drawing between has to become in a pose -> how long its halves are seen, how each gives (shifts on its own chain)"""
         return self.go[p.key]["fit"]
 
+    def calmed(self, m, a, l, give):
+        """a sleeve that is bent so has dents and little spikes where the drawing had a fold: what is drawn as its outline becomes a smooth line. give: how it gives already -> the same, with that"""
+        S, E, W = m.S, m.E, m.W; r = self.r1(m); E1 = S + l[0] * (E - S); o = []; sig = CALM * self.R
+        for i, (pic, A_, B_, part, turn) in enumerate(((m.upper, S, E, "upper", a[0]), (m.fore, E, W, "fore", a[0] + a[1]))):
+            al = (pic.a[..., 3] > 128).astype(np.uint8); C = max(cv2.findContours(al, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], key=len)[:, 0].astype(float); C = C[::max(1, round(6 / pic.box[2]))]; dark = nd.minimum_filter(np.where(al > 0, pic.a[..., :3].max(-1), 255), 9)[C[:, 1].astype(int), C[:, 0].astype(int)] < 60; V = C * pic.box[2] + pic.box[:2]; V = m.lay(V) if m.lay and i == 0 else V
+            P = pull(V, A_, B_, l[i]) + (E1 - E if i else 0); P = S + rot(bent(P, E1, share(V, S, E, W, r, part), a[1]) - S, a[0]) + rot(give[i](V), turn); step = np.hypot(*(np.roll(P, -1, 0) - P).T).mean(); g = lambda X: nd.gaussian_filter1d(X, sig / step, axis=0, mode="wrap"); G = g(P); D = G + g(P - G) - P; t = (V - E) @ (W - E) / ((W - E) @ (W - E)); keep = nd.gaussian_filter1d(dark.astype(float), 3, mode="wrap") * (1 - ss(.50, .68, t) if i else 1); D = rot(D * np.clip(2 * keep - 1, 0, 1)[:, None], -turn)
+            def more(X, V=V, D=D, f=give[i]):
+                d = np.hypot(*(X[:, None] - V[None]).transpose(2, 0, 1)); near = d.min(1); K = np.exp(-(d ** 2 - near[:, None] ** 2) / (2 * 22.0 ** 2)); return f(X) + (K @ D) / K.sum(1)[:, None] * (1 - ss(.05 * self.R, .30 * self.R, near))[:, None]
+            o.append(more)
+        return tuple(o)
+
     def hands_on(self, p):
         """the hands that follow each other on one wrist before the pose's own comes: (name, from, to) on the switch"""
         return [(p.via.hand, self.end(p), self.start(p))]
@@ -126,7 +148,7 @@ class Via(Free):
         way = lambda q: float(np.clip((1 - q[k]) / .5, 0, 1)); near = lambda q, o: min(way(q), min(1.0, 2 * q[self.param(o)])); on = lambda q, o: near(q, o) / max(way(q), 1e-9); both_ = lambda o: {k: K, self.param(o): O_}; mean = lambda u, v, w: u ** (1 - w / 2) * v ** (w / 2)
         by = {o.name: [lambda q, o=o, i=i: near(q, o) * self.mid(p, o)[i] - on(q, o) * back(q, i) for i in (0, 1)] for o in others}
         # the causes of what the cloth does: (name, axes, how much longer upper arm (0) and forearm (1) are seen, as a share of what is drawn, how points of them give)
-        size = lambda q, i: lens[i] ** s(q); soft = lambda q: ss(0, 1, s(q)); does = [("up", {k: K}, lambda q, i: size(q, i) - 1, lambda q, i, V: soft(q) * give[i](V))]
+        size = lambda q, i: lens[i] ** s(q); soft = lambda q: ss(0, 1, s(q)); up = lambda q, i, V: pull(V, *bone[i], size(q, i)) + soft(q) * give[i](V); does = [("up", {k: K}, lambda q, i: size(q, i) - 1, lambda q, i, V: soft(q) * give[i](V))]
         for o in others: l2, g2 = self.fit(o); does.append((f"by_{o.name}", both_(o), lambda q, i, o=o, l2=l2: on(q, o) * (mean(lens[i], l2[i], near(q, o)) - size(q, i)), lambda q, i, V, o=o, g2=g2: on(q, o) * ((1 - near(q, o) / 2 - soft(q)) * give[i](V) + near(q, o) / 2 * g2[i](V)) if on(q, o) else 0 * V))
         low = [(o, self.param(o), *self.meeting(p, o)) for o in later if o.both]; b1 = round(1 - b, 6); ramp = lambda x: float(np.clip((x - b1) / (.5 - b1), 0, 1)); ox = (0, b1, round((b1 + .5) / 2, 6), .5, 1)      # (straight to a thing for both hands: down to where they meet)
         for o, x, d, l, t, z, g in low: does.append((f"to_{o.name}", {x: ox}, lambda q, i, x=x, l=l: (l[i] - 1) * ramp(q[x]), lambda q, i, V, x=x, g=g: .5 * ramp(q[x]) ** 2 * g[i](V)))
@@ -142,16 +164,18 @@ class Via(Free):
         for w, axes, fn in turns: j = self._turn(f"Arm{n}_{w}", j, S, axes, lambda q, fn=fn: fn(q, 0))
         u = self._turn(f"Arm{n}_A", j, S, *shoulder); N = self.joint(f"Fore{n}", u, E, [("E", ax, lambda q: at(q, 1)), *[(w, axes, lambda q, fn=fn: fn(q, 1)) for w, axes, fn in turns], ("B", *elbow)], [*[(f"off_{w}", axes, lambda q, fn=fn: E + fn(q, 0) * (E - S)) for w, axes, fn, _ in does], ("led", own, lambda q: E + longer(q, 0) * (E - S))])
         def warped(id, j, pic, i):
-            q_ = pic.box; g = .2 * max(pic.a.shape) * q_[2]; rect = (q_[0] - g, q_[1] - g, q_[0] + pic.a.shape[1] * q_[2] + g, q_[1] + pic.a.shape[0] * q_[2] + g)
-            for w, axes, l, g in does: self.m.warp(f"{id}_cloth_{w}", j, rect, 16, 16, axes, lambda q, V, l=l, g=g: pull(V, *bone[i], 1 + l(q, i)) + g(q, i, V)); j = f"{id}_cloth_{w}"
+            """the way up is in the mesh itself, which is fine; what comes on top of it is laid over that, coarser, there where the way up has put the cloth"""
+            q_ = pic.box; g = .2 * max(pic.a.shape) * q_[2]; rect = (q_[0] - g, q_[1] - g, q_[0] + pic.a.shape[1] * q_[2] + g, q_[1] + pic.a.shape[0] * q_[2] + g); A_, B_ = bone[i]; flat = abs((B_ - A_)[0]) > abs((B_ - A_)[1])
+            self.m.warp(f"{id}_cloth_led", j, rect, *((5, 18) if flat else (18, 5)), own, lambda q, V: pull(V, A_, B_, 1 + longer(q, i), .12 * size(q, i), .66 * size(q, i))); j = f"{id}_cloth_led"
+            for w, axes, l, g in does[1:]: self.m.warp(f"{id}_cloth_{w}", j, rect, 16, 16, axes, lambda q, V, l=l, g=g: (lambda U: V + pull(U, A_, B_, 1 + l(q, i)) - U + g(q, i, U))(unpull(V, A_, B_, size(q, i)) if k in q else V)); j = f"{id}_cloth_{w}"
             return j
         few = {k: K, **{self.param(o): (0, round(1 - b, 6), .5, 1) for o in others}, **({x: (0, b1, .5, 1) for _, x, *_ in low})}; bent_ = lambda q: at(q, 1) + sum(f[1](q) for f in by.values()) + sum(d[1] * ramp(q[x]) for _, x, d, *_ in low)
         def twin(i, h):
             """the same for a copy on another chain: it is as long, and what gives is the same shift on the picture. h: how much of the elbow's turn lies between the two chains"""
             def fn(q, V): l = sum(f(q, i) for _, _, f, _ in does); X = pull(V, *bone[i], 1 + l) - (l * (E - S) if i == 0 else 0); return X + rot(sum(f(q, i, V) for *_, f in does), h * bent_(q))
             return few, fn
-        mv = [(own, lambda q, V, i=i: pull(V, *bone[i], 1 + longer(q, i))) for i in (0, 1)]; u_, f_ = warped(f"Arm{n}", u, m.upper, 0), warped(f"Fore{n}", N[2], m.fore, 1); tex = f"Via{C}_{m.hand}"
-        self.skin(f"Arm{n}_upper", m.upper.a, m.upper.box, (u_, N[1], N[2]), lambda V: share(V, S, E, W, r, "upper"), f"{tex}_upper", 0, (mv[0], twin(0, -.5), twin(0, -1)), put=m.lay)
+        mv = [({k: K}, lambda q, V, i=i: up(q, i, V)) for i in (0, 1)]; u_, f_ = warped(f"Arm{n}", u, m.upper, 0), warped(f"Fore{n}", N[2], m.fore, 1); tex = f"Via{C}_{m.hand}"
+        self.skin(f"Arm{n}_upper", m.upper.a, m.upper.box, (u_, N[1], N[2]), lambda V: share(V, S, E, W, r, "upper"), f"{tex}_upper", 0, (mv[0], twin(0, -.5), twin(0, -1)), put=m.lay, step=FINE)
         # the wrist, and one hand after the other on it
         j = N[2]
         for w, axes, l, _ in does: j = self._turn(f"Wrist{n}_off_{w}", j, W, axes, lambda q, l=l: dict(angle=0.0, at=W + l(q, 1) * (W - E)))
@@ -166,7 +190,7 @@ class Via(Free):
             """from the cuff's inside to the fingers, back to front"""
             if cuff: self.mesh(cuff, m.cuff.a, m.cuff.box, f_, f"{tex}_cuff", move=mv[1])
             for h in (*Z, *H.values()): self._lay(h, "palm"); self._lay(h, "turn")
-            self.skin(fore, m.fore.a, m.fore.box, (N[0], N[1], f_), lambda V: share(V, S, E, W, r, "fore"), f"{tex}_fore", 2, (twin(1, 1), twin(1, .5), mv[1]))
+            self.skin(fore, m.fore.a, m.fore.box, (N[0], N[1], f_), lambda V: share(V, S, E, W, r, "fore"), f"{tex}_fore", 2, (twin(1, 1), twin(1, .5), mv[1]), step=FINE)
             for h in Z: self._lay(h, "fingers")
             for h in H.values(): self._held(h); self._lay(h, "fingers")
             self.between[p.key]["joints"] = {x: arms_free.hold(*self.rest[i], v) for x, i, v in (("S", f"Arm{n}_upper", S), ("E", fore, E), ("W", fore, W)) if i in self.rest}
