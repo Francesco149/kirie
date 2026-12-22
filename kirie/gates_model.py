@@ -67,6 +67,7 @@ def check_model(cast, f, R, C=None, far=None, width=640):
         Q = body_poses(params); F = Shot(m3, Q)
         for c in cast.sheets(): s = json.loads((c.run / "sheet.json").read_text()); _motion(c, Window(F, s["at"], s["px"], s["size"], info["sheets"]), Q, (far or {}).get(c.sheet) or Cels(c), {i: q for i, (sh, q) in info["sheets"].items() if sh == c.sheet}, R, width, only=True)
         _stand(F, Q, f, R, info["sheets"])
+        _seams(S, PS, {i: q for i, (_, q) in info["sheets"].items()}, R, " (head)")        # neck and body too: only the head's own poses move the one against the other
     _rest(cast, S, f, R); _turn(S, PS, f, R, W and width / W); _travel(cast, S, PS, f, R, parts); _through(S, PS, f, R); _gap(cast, S, PS, f, R, parts); _bend(S, PS, f, R, C); _seat(cast, S, PS, f, R, C, parts); _eyes(m3, f, R); _blink(m3, f, R); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
     n = sum(S.j["verts"]); lim = (LIM["verts"], LIM["moc_mb"]) if not info.get("sheets") else (1.4 * LIM["verts"], 2 * LIM["moc_mb"]); R.add("size", "moc3", [n, round(st_, 1)], list(lim), n <= lim[0] and st_ <= lim[1]); return S
 
@@ -113,19 +114,23 @@ def _motion(cast, S, PS, C, parts, R, width, inner=None, only=False):
             if id in (S.sheets if cast.sheet == "body" else parts): c = l[..., :3] * 255 + c * (1 - l[..., 3:])
         for g in C.guests[1]: g = cv2.resize(g, (width, h), interpolation=cv2.INTER_AREA); c = g[..., :3] + c * (1 - g[..., 3:] / 255)
         d = nd.binary_opening(nd.uniform_filter(np.abs(cv2.resize(a, (width, h), interpolation=cv2.INTER_AREA) - c).max(-1), 3) > 58, iterations=1); d[:int(.06 * h) if cast.sheet == "body" else 0] = False; v = 1e4 * d.sum() / d.size; R.add("rest", cast.sheet, round(v, 1), LIM["rest_total"], v <= LIM["rest_total"], [pct(_b(d), (width, h))] if v > LIM["rest_total"] else [], note="the model at rest against this sheet's cels")
-    seam = {}                                                                              # two meshes over one drawing: where they share a point at rest they share it in every pose
-    for q in {v for v in parts.values()}:
-        for i, j in itertools.combinations([i for i in ids if parts.get(i) == q], 2):
-            d, n = cKDTree(S.points(0, i)).query(S.points(0, j)); s = np.flatnonzero(d < .05)
-            if len(s): v = [float(np.hypot(*(S.points(k, i)[n[s]] - S.points(k, j)[s]).T).max()) for k in range(S.n)]; k = int(np.argmax(v)); seam[f"{i}+{j}"] = (v[k], k)
+    _seams(S, PS, parts, R)
     pv = lambda k: json.dumps({a.replace("Param", ""): b for a, b in PS[k].items()}).replace('"', "") if len(PS[k]) < 5 else f"pose {k}"
     for q in raw:
         v, k, b = bare.get(q, (0, 0, (0, 0, 0, 0))); ok = v <= LIM["bare_run"] or getattr(R, "ink", 1) < .5
         R.add("bare", q, round(v, 1), LIM["bare_run"], ok, [] if ok else [pct(b, (width, h))], note="" if ok else f"an unfinished edge comes into view at {pv(k)}", ticket=f"{name(cast, q).capitalize()} has to go on further underneath what covers it: its edge there is not a drawn end. It continues by another 10% of the canvas and closes with its own ink outline.")
     for id, (v, k, b) in folds.items(): R.add("fold", id, round(v, 2), LIM["fold"], v <= LIM["fold"], [pct(b, (width, h))] if v > LIM["fold"] else [], note=f"turned over at {pv(k)}" if v > LIM["fold"] else "")
     if inner: R.add("ghost", "hair_back", round(ghost[0], 1), LIM["ghost"], ghost[0] <= LIM["ghost"], [pct(ghost[2], (width, h))] if ghost[0] > LIM["ghost"] else [], note=f"the inner hair looks out behind the long hair at {pv(ghost[1])}" if ghost[0] > LIM["ghost"] else "")
-    for id, (v, k) in seam.items(): R.add("seam", id, round(v, 2), LIM["seam_px"], v <= LIM["seam_px"], note=f"two meshes of one drawing come apart at {pv(k)}" if v > LIM["seam_px"] else "")
     for id, (w, k, hi, lo) in st.items(): R.add("stretch", id, [hi, lo], [LIM["stretch"], LIM["squash"]], w <= 1, note=f"at {pv(k)}" if w > 1 else "")
+
+
+def _seams(S, PS, parts, R, tag=""):
+    seam = {}                                                                              # two meshes over one drawing: where they share a point at rest they share it in every pose
+    for q in {v for v in parts.values()}:
+        for i, j in itertools.combinations([i for i in S.ids if parts.get(i) == q], 2):
+            d, n = cKDTree(S.points(0, i)).query(S.points(0, j)); s = np.flatnonzero(d < .05)
+            if len(s): v = [float(np.hypot(*(S.points(k, i)[n[s]] - S.points(k, j)[s]).T).max()) for k in range(S.n)]; k = int(np.argmax(v)); seam[f"{i}+{j}"] = (v[k], k)
+    for id, (v, k) in seam.items(): R.add("seam", id + tag, round(v, 2), LIM["seam_px"], v <= LIM["seam_px"], note=f"two meshes of one drawing come apart at {json.dumps(PS[k])}" if v > LIM["seam_px"] else "")
 
 
 def _b(z): ys, xs = np.nonzero(z); return (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1) if len(xs) else (0, 0, 0, 0)
