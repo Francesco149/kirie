@@ -38,7 +38,7 @@ wrist = [0.2213, 0.4977]
 part = "her right arm raised, a peace sign held at her cheek, the back of the hand to us"
 hand = "peace"
 hands = ["wave"]
-through = ["relax", "peace_1", "peace_2"]
+through = ["relax", "peace_1", "peace_2", "peace_3"]
 over = "head"
 depth = [0.0, 0.2, 0.7]
 reach = [0.3, 0.3, 0.3, 0.3]
@@ -51,7 +51,7 @@ wrist = [0.1817, 0.5588]
 part = "her right arm raised beside her, a small wave, the palm to us"
 hand = "wave"
 hands = ["peace"]
-through = ["wave_1", "turn", "wave_3", "wave_4"]
+through = ["wave_1", "turn", "wave_3", "wave_3h", "wave_4"]
 over = "head"
 depth = [0.0, 0.1, 0.3]
 reach = [0.3, 0.3, 0.3, 0.3]
@@ -137,6 +137,13 @@ elbow = [0.1099, 0.8047]      # in its own design, where the arm is on its way
 wrist = [0.2904, 0.6124]
 part = "her right hand nearly a peace sign, its back to us: index and middle finger almost straight and a little apart, ring and little finger folded, the thumb behind"
 
+[hands.peace_3]
+side = "r"
+view = "back"
+elbow = [0.0977, 0.7964]      # in its own design: where the pose itself has them
+wrist = [0.2213, 0.4977]
+part = "her right hand just before the peace sign is open, its back to us: index and middle finger straight, the V half open, ring and little finger folded, the thumb hidden behind. One fill `palm` whose points begin at the wrist on the left side and run up the back of the hand, over the index, the middle finger, the folded ring and little finger, back to the wrist on the right side. Names: shades `indexshade`, `middleshade`, `ringshade`, `curlshade`, `wristshade`; nails `indexnail`, `midnail` with `indexglint`, `midglint`; lines `base` (at the root of the V), `join` (under the middle finger), `curl` (round the ring finger), `little`"
+
 [hands.wave_1]
 side = "r"
 scale = 1.03                    # against its design: all hands of one size
@@ -154,6 +161,15 @@ view = "palm"
 elbow = [0.1468, 0.8468]      # in its own design, where the arm is on its way
 wrist = [0.2818, 0.6346]
 part = "her right hand just turned over: the palm to us, a little hollow, the four fingers close together, the thumb before it on the right"
+
+[hands.wave_3h]
+side = "r"
+scale = 0.99                    # against its design: all hands of one size
+wide = 305                      # its wrist, as wide as the others'
+view = "palm"
+elbow = [0.1503, 0.8278]      # in its own design, where the arm is on its way
+wrist = [0.1817, 0.5939]
+part = "her right hand half open on its way to a wave: the palm to us, the fingers leaning together and lightly bent, the thumb drawn in on the right. One fill `palm` whose points begin at the wrist on the left side and run up over the little, ring, middle and index finger and the thumb back to the wrist on the right side. Names: shades `pinkyshade`, `ringshade`, `midshade`, `indexshade` (at the joints of each finger), `thumbshade`, `heelshade`, `webshade`; black nail tips `pinkycap`, `ringcap`, `midcap`, `indexcap` where they show; `lifeline`, `heartline`"
 
 [hands.wave_4]
 side = "r"

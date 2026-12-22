@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 from . import arms_steps as steps
 from .arms import WAKE, Bad, ang, wrap
-from .arms_via import Via
+from .arms_both import Both
 from .pose import ss
 
 #      where on the switch, which way her right upper arm points (90 down, 180 out to the side), which way the forearm does, how long that is seen, degrees the thing leans
@@ -17,7 +17,7 @@ CROSS = .05                                                                     
 FRONT = ("Legs", "Skirt", "Body")                                                       # what hides it
 
 
-class Fetch(Via):
+class Fetch(Both):
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
         for p in self.poses:

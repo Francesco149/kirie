@@ -35,6 +35,7 @@ class Via(Comes):
     level = 60.0                                                                        # (a drawing is not bent further than BEND, so a cup can be kept upright nearly all the way)
     drop, most = SINK, .38
     def one(self, p): return bool(p.via and not p.both and p.sleeve != "own")               # the sleeve of the drawing between stays on, all the way into this pose
+    def whole(self, p): return bool(p.both and p.via and p.via.braid and p.line is not None and p.sleeve != "own")      # .. and into one of both arms (arms_both.py)
     def chained(self, p): return bool(self.one(p) and p.through and all(self.hands[h].marks for h in (p.via.hand, *p.through, p.hand)))      # hands in steps
     def twin(self, p): return bool(p.via and p.via.twins)                                  # the drawing between is the hanging arm's own, stroke by stroke
     def start(self, p): return .5 if not p.via or p.both else SECOND if not self.chained(p) else HOLDS if self.hands[p.hand].holds else LAST
@@ -118,13 +119,13 @@ class Via(Comes):
         m1, m2 = self.turns(m, A); d1, d2 = self.turns(p, A); d2 = m2 + wrap(d2 - m2); M, P = (m1, m2 - m1), (d1, d2 - d1); G = self.go[p.key]; self.seen = m, self.even(p); X = self.sleeves(m, A, a, box, *M); keep = arms_free.TURN; arms_free.TURN = WRIST; x, y = self.match(m, X, *M)
         if abs(y * M[1]) > BEND: y = BEND / abs(M[1])
         H1 = x * M[0], y * M[1]; w = X[0](*H1); G["morph"] = self.morph(X, *H1); arms_free.TURN = keep; G["wrist"], G["hub"], a_, b_ = w, H1, self.end(p), self.start(p); found = self.info_match.pop(m.key); self.seen = None,
-        if p.both: u = self._up(p, 1.0); H2 = P[0] + u[0], P[1] + u[1]; K = [(WAKE, 0), (a_, H1), (.5, H2), (1, P)]; G["leave"] = None
+        if p.both: u = self._up(p, 1.0); H2 = P[0] + u[0], P[1] + u[1]; K = [(WAKE, 0), (a_, H1), (.5, H2), *(self.further(p, P) if self.whole(p) else ()), (1, P)]; G["leave"] = None
         elif self.chained(p): K = self.path(p, M, P, A); G["leave"] = B = dict(turn=(0.0, 0.0), size=(1.0, 1.0), long=((1.0, 1.0), (1.0, 1.0)), found=[]); H2 = None; self.info_match[p.key] = found      # (hands that follow each other ask for no place of their own: the arm goes evenly)
         else: B = self.pair(p, M, P); H2 = B["at"]; K = [(WAKE, 0), (a_, H1), (.5, M), (b_, H2), (1, P)]; G["leave"] = B; self.info_match[p.key] = found + B["found"]
-        if self.one(p):                                                                     # (where the forearm's picture begins, the upper arm under it has to have done all its giving: or their outlines part there)
+        if self.one(p) or self.whole(p):                                                    # (where the forearm's picture begins, the upper arm under it has to have done all its giving: or their outlines part there)
             y, x = np.nonzero(m.fore.a[::4, ::4, 3] > 128); V = np.c_[x, y] * 4 * m.fore.box[2] + m.fore.box[:2]; on = (V - m.E) @ (m.W - m.E) < .12 * ((m.W - m.E) @ (m.W - m.E)); m.wide = float(np.clip(((V[on] - m.S) @ (m.E - m.S) / ((m.E - m.S) @ (m.E - m.S))).min() - .14, .3, .66)) if on.any() else .66
-        if not p.both: L = lambda v: float(np.hypot(*v)); l = L(p.E - p.S) / L(m.E - m.S), L(p.W - p.E) / L(m.W - m.E); u, f, _ = self.posed(p, (0.0, 0.0)); q = self.coarse(p); turned = [v - w for v, w in zip(P, M)]; G["fit"] = l, self.calmed(m, turned, l, self.give(m, turned, l, (u, f, q["TU"], q["TF"]), EVEN))
-        if self.one(p) and m.braid and p.line is not None: G["braid"] = p.line, self.shown(p, l, G["fit"][1], turned[1])
+        if not p.both or self.whole(p): L = lambda v: float(np.hypot(*v)); l = L(p.E - p.S) / L(m.E - m.S), L(p.W - p.E) / L(m.W - m.E); u, f, _ = self.posed(p, (0.0, 0.0)); q = self.coarse(p); turned = [v - w for v, w in zip(P, M)]; G["fit"] = l, self.calmed(m, turned, l, self.give(m, turned, l, (u, f, q["TU"], q["TF"]), EVEN))
+        if (self.one(p) or self.whole(p)) and m.braid and p.line is not None: G["braid"] = p.line, self.shown(p, l, G["fit"][1], turned[1])
         P = tuple(v if abs(v) > .5 else .5 for v in P); c = [PchipInterpolator([k for k, _ in K], [v[j] if k > WAKE else 0.0 for k, v in [(k, v if k > WAKE else (0, 0)) for k, v in K]]) for j in (0, 1)]; G["d"] = P; G["f"] = [lambda v, j=j: float(c[j](np.clip(v, WAKE, 1))) / P[j] for j in (0, 1)]; G["mid"] = M; G["low"] = H2; G["curve"] = c
         if self.chained(p): G["low"] = tuple(float(f(b_)) for f in c)
         if self.twin(p): self.carried(p, A, G, c)
@@ -132,9 +133,25 @@ class Via(Comes):
         elif not p.both: B = G["leave"]; G["arrive"] = (0.0, B["turn"][1], 1.0, B["size"][1], 0.0); am, ap = [H2[i] - M[i] for i in (0, 1)], [H2[i] - P[i] for i in (0, 1)]; u, f, _ = self.posed(m, am, B["long"][0]); u2, f2, _ = self.posed(p, ap, B["long"][1]); cm, cp = self.coarse(m), self.coarse(p); G["give"] = self.give(m, am, B["long"][0], (u2, f2, cp["TU"], cp["TF"])), self.give(p, ap, B["long"][1], (u, f, cm["TU"], cm["TF"]))
         else: G["grip"] = 0.0, 0.0, 1.0, 1.0                                               # (the thing is there at once: its hands hold it as they will)
 
+    def further(self, p, P):
+        """a pose of both arms: where shoulder and elbow are on the way from where the hands meet to the pose"""
+        return [(1 - w / 2, (P[0] + u[0], P[1] + u[1])) for w in (.75, .5, .25) for u in (self._up(p, w),)]
+
+    def long_at(self, p, w):
+        """how long the halves of the drawing between are seen there, w of the way back"""
+        m = p.via; L = lambda v: float(np.hypot(*v)); return tuple(k * L(a) / L(b) for k, a, b in zip(self._up(p, w)[2:], (p.E - p.S, p.W - p.E), (m.E - m.S, m.W - m.E)))
+
+    def gives(self, p, v, e, i, V):
+        """how the upper arm (i 0) or the forearm (1) of the one sleeve gives on its way into a pose of both arms, v on the switch, its elbow turned by e: what gives turns with the cloth it is on"""
+        a = self.end(p); k = float(ss(0, 1, (v - a) / (1 - a)))
+        if k <= 0: return 0 * V
+        m = p.via; X = self.fit(p)[1][i](V); a_ = np.radians((share(V, m.S, m.E, m.W, self.r1(m), ("upper", "fore")[i]) - i) * (e - self.turn_of(p))); return k * np.stack([X[:, 0] * np.cos(a_) - X[:, 1] * np.sin(a_), X[:, 0] * np.sin(a_) + X[:, 1] * np.cos(a_)], 1)
+
     def meeting(self, p, o):
         """the drawing between, of p or of o itself, where it hands over to the arms of a pose for both: lengths, the hand's turn and size, how the sleeve gives"""
-        m = p.via; H = self.go[o.key]["low"]; M = self.go[p.key]["mid"]; a = H[0] - M[0], H[1] - M[1]; u = self._up(o, 1.0); L = lambda v: float(np.hypot(*v)); l = tuple(k * L(v) / L(w) for k, v, w in zip(u[2:], (o.E - o.S, o.W - o.E), (m.E - m.S, m.W - m.E))); c, d = self.coarse(m), self.coarse(o); D = wrap(d["hand"] - u[0] - u[1] - c["hand"]); up = u[:2]; u2, f2, _ = self.posed(o, up, u[2:]); return a, l, float(np.clip(D, -WRIST[1], WRIST[1])), float(np.clip(d["size"] / c["size"], *SIZE)), self.give(m, a, l, (u2, f2, d["TU"], d["TF"]))
+        m = p.via; H = self.go[o.key]["low"]; M = self.go[p.key]["mid"]; a = H[0] - M[0], H[1] - M[1]; u = self._up(o, 1.0); L = lambda v: float(np.hypot(*v)); l = tuple(k * L(v) / L(w) for k, v, w in zip(u[2:], (o.E - o.S, o.W - o.E), (m.E - m.S, m.W - m.E))); c, d = self.coarse(m), self.coarse(o); D = wrap(d["hand"] - u[0] - u[1] - c["hand"]); up = u[:2]
+        if self.whole(o): return a, l, float(np.clip(D, -WRIST[1], WRIST[1])), float(np.clip(d["size"] / c["size"], *SIZE)), [lambda V, i=i: 2 * self.gives(o, .5, a[1], i, V) for i in (0, 1)]      # (the same sleeve in both)
+        u2, f2, _ = self.posed(o, up, u[2:]); return a, l, float(np.clip(D, -WRIST[1], WRIST[1])), float(np.clip(d["size"] / c["size"], *SIZE)), self.give(m, a, l, (u2, f2, d["TU"], d["TF"]))
 
     # -- the hanging arm's twin ------------------------------------------------------------------------------------------
     def carried(self, p, A, G, c):
@@ -378,7 +395,7 @@ class Via(Comes):
         k, b, B = self.param(p), self.start(p), self.go[p.key]["leave"]; K, O_ = self.grid(p); T = {self.param(o): O_ for o in others}; left = lambda q: float(np.clip((1 - q[k]) / (1 - b), 0, 1)) * (1 - max([0.0, *[near(q, o) / max(way(q), 1e-9) for o in others]])); return [("via", {k: K, **T}, left, B["long"][1], self.go[p.key]["give"][1], .5, ())]
 
     def _between(self, p, before, after, A, shoulder, elbow, long):
-        if self.one(p): return
+        if self.one(p) or self.whole(p): return
         C = p.side.upper(); n = f"{C}_{p.name}_via"; k = self.param(p); m = p.via; G = self.go[p.key]; S, E, W = m.S, m.E, m.W; r = self.r1(m); a, b = self.end(p), (.5 if p.both else self.start(p)); M = G["mid"]; c = G["curve"]; a1 = self.first(p); there = lambda v: float(v >= a) if a1 == a else float(np.clip((v - a1) / (a - a1), 0, 1)); at = lambda q, j: float(c[j](np.clip(q[k], a1, b))) - M[j]; twins = [self.param(o) for o in (*before, *after) if self.straight(p, o) and not p.both and not o.both]; first = G["wrist"]
         first_ = self.even(p)
         if p.both: _, L, turn, z, M_ = self.meeting(p, p); out = lambda q: float(np.clip((q[k] - a) / (b - a), 0, 1)); much = .5; come = lambda q: 1 - out(q); ks = (0, a - .001, a, a + (b - a) / 3, a + 2 * (b - a) / 3, b, b + .001, 1)

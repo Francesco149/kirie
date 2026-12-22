@@ -123,11 +123,12 @@ def load(cast):
     for p in (poses := [p for p in poses if p.name not in mids]):
         if (v := names[p.name]) and v not in mids: raise Bad(f"[arms.{p.name}] via = {v!r}, and there is no [arms.{v}]")
         if v and not (p.free and mids[v].free): raise Bad(f"[arms.{p.name}] via = {v!r}: only for arms without a round joint")
-        if v: p.via, p.via_name = _side(mids[v], p), v
+        if v: p.via, p.via_name = _side(mids[v], p, d / v), v
         if p.turn and not p.free: raise Bad(f"[arms.{p.name}] turn: only for arms without a round joint")
     from . import arms_braid
     for p in poses:                                                                        # (its braid, where the drawing between has it apart)
-        if p.via and not p.both and p.via.side == mids[p.via_name].side and (B := arms_braid.load(d / p.via_name)): z = replace(p.via, upper=B.upper, fore=B.fore); _inked(z); _behind(z); B.upper, B.fore = z.upper, z.fore; p.via.braid, p.line, p.shade = B, arms_braid.line(d / p.name / "fore.png"), arms_braid.pair(d / p.name, "shade")
+        t = "_l" if p.via and p.side != mids[p.via_name].side else ""
+        if p.via and (B := arms_braid.load(d / p.via_name, t)) and (not p.both or all(arms_braid.load(d / p.via_name, s) and (d / p.name / f"braid{s}.json").exists() for s in ("", "_l"))): z = replace(p.via, upper=B.upper, fore=B.fore); _inked(z); _behind(z); B.upper, B.fore = z.upper, z.fore; p.via.braid, p.line, p.shade = B, arms_braid.line(d / p.name / f"fore{t}.png"), arms_braid.pair(d / p.name, "shade", t)
     for p in [*poses, *(p.via for p in poses if p.via)]: p.free and (_inked(p), _behind(p))
     if any(p.free for p in poses): hands = {n: _tuck(h) for n, h in hands.items()}
     return sorted(poses, key=lambda p: p.both), hands, things                              # (of two poses that are on the later one is seen: one for both arms goes before all others)
@@ -147,9 +148,10 @@ def _leans(t, f):
 def _two(T, hand): return any(t.get("side") == "both" and hand in (t.get("hand"), t.get("hand_l")) for t in T.get("arms", {}).values())
 
 
-def _side(m, p):
-    """the drawing between hanging and posed, for the arm of p: of the other arm it is the mirror image"""
+def _side(m, p, d=None):
+    """the drawing between hanging and posed, for the arm of p: of the other arm it is the mirror image, or what lies beside it in its folder d as `.._l` (easel_twins.py --left)"""
     if m.side == p.side: return replace(m, name=f"{p.name}_via", hands=[m.hand], over=p.over)
+    if d and p.side == "l" and all((d / f"{k}_l.png").exists() for k in ("upper", "fore", "cuff")): u, f, c = _pic(d / "upper_l.png", ("S", "E")), _pic(d / "fore_l.png", ("E", "W")), _pic(d / "cuff_l.png"); return replace(m, name=f"{p.name}_via", side="l", upper=u, fore=f, cuff=c, twins=json.loads((d / "twins_l.json").read_text()) if (d / "twins_l.json").exists() else None, S=np.array(u.j["S"], float), E=np.array(f.j["E"], float), W=np.array(f.j["W"], float), hands=[m.hand], over=p.over)
     x = float(m.S[0] + p.S[0]) / 2; u, f, c = (_mirror(q, x) if q else None for q in (m.upper, m.fore, m.cuff)); return replace(m, name=f"{p.name}_via", side=p.side, upper=u, fore=f, cuff=c, twins=None, S=np.array(u.j["S"], float), E=np.array(f.j["E"], float), W=np.array(f.j["W"], float), hands=[m.hand], over=p.over)
 
 
@@ -310,7 +312,7 @@ def rig(cast, *a):
     if len(free) > 1: raise Bad("arms: some poses are drawn with a round joint and some without (\"free\" in the json of upper.png and fore.png): all of a character's have to be of one kind")
     if free != {True}: return Rig(cast, *a)
     if any(p.via for p in P):
-        from .arms_via import Via; from .arms_fetch import Fetch; return (Fetch if any(t.comes == "behind" for t in load(cast)[2].values()) else Via)(cast, *a)
+        from .arms_both import Both; from .arms_fetch import Fetch; return (Fetch if any(t.comes == "behind" for t in load(cast)[2].values()) else Both)(cast, *a)
     from .arms_free import Free; return Free(cast, *a)
 
 

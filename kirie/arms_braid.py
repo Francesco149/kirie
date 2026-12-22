@@ -26,6 +26,7 @@ HOLD, PAST = (10, 110), 200                                                     
 CALM = 120.0                                                                            # master pixels over which the bend is smoothed
 TOP = 260.0                                                                             # so far its upper end is drawn up under the collar while the arm turns, in master pixels
 AWAY = 900.0                                                                            # so far what of it is out of sight by then keeps away from the elbow: between two keys everything goes straight, and that way would lead across the sleeve
+TIP = 30.0, 190.0                                                                       # where a braid that ends on the upper arm has its point, from the forearm's edge, and over how much of its length it narrows to it
 EARLY = .6                                                                             # by this share of the turn the forearm's braid is straight
 
 
@@ -34,22 +35,22 @@ class Braid:
     pic: object; way: np.ndarray; half: float; upper: object; fore: object; leaves: tuple = (None, None)
 
 
-def load(d):
-    """what lies beside the drawing between, in its folder -> Braid or None"""
+def load(d, side=""):
+    """what lies beside the drawing between, in its folder -> Braid or None. side "_l": her left arm's"""
     from . import arms
-    if not (d / "braid.png").exists(): return None
-    b = arms._pic(d / "braid.png", ("way", "half")); u, f = (arms._pic(d / f"{k}_plain.png") for k in ("upper", "fore")); return Braid(b, np.array(b.j["way"], float), float(b.j["half"]), u, f, pair(d, "leaves"))
+    if not (d / f"braid{side}.png").exists(): return None
+    b = arms._pic(d / f"braid{side}.png", ("way", "half")); u, f = (arms._pic(d / f"{k}_plain{side}.png") for k in ("upper", "fore")); return Braid(b, np.array(b.j["way"], float), float(b.j["half"]), u, f, pair(d, "leaves", side))
 
 
-def pair(d, n):
+def pair(d, n, side=""):
     """a picture for the upper arm and one for the forearm, where there are any"""
     from . import arms
-    return tuple(arms._pic(d / f"{k}_{n}.png") if (d / f"{k}_{n}.png").exists() else None for k in ("upper", "fore"))
+    return tuple(arms._pic(d / f"{k}_{n}{side}.png") if (d / f"{k}_{n}{side}.png").exists() else None for k in ("upper", "fore"))
 
 
 def line(f):
     """the middle of a pose's own braid on its forearm, by its bone: (share of the way from elbow to wrist, how far beside it) at two places, from the cuff towards the elbow"""
-    p = f.parent / "braid.json"
+    p = f.parent / f"braid{'_l' if f.stem.endswith('_l') else ''}.json"
     if not p.exists(): return None
     j, b = json.loads(f.with_suffix(".json").read_text()), json.loads(p.read_text())["line"]; E, W = np.array(j["E"], float), np.array(j["W"], float); v = (W - E) / np.hypot(*(W - E)); X = np.array(b, float) - E; return np.c_[X @ v, X @ [-v[1], v[0]]]
 
@@ -65,7 +66,7 @@ class Band:
         w = Way(B.way[::-1]); self.B, self.m, self.cloth = B, m, cloth; n = int(round(w.long / ROW)); s = np.linspace(-.01, 1.01, n + 1); t = np.linspace(-1, 1, COLS + 1) * B.half; self.step = 1.02 * w.long / n; self.s = np.repeat(s * w.long, COLS + 1); self.t = np.tile(t, n + 1); self.V = w.at(self.s / w.long, self.t); self.T = lattice(n + 1, COLS); self.long = w.long
         mid = w.at(s, 0 * s); nrm = w.at(s, 0 * s + 1.0) - mid; self.rows = n + 1; self.C = mid; self.edge = [self._rim(mid, nrm * g) for g in (1, -1)]; self.over = over; h = np.degrees(np.unwrap(np.arctan2(*np.gradient(mid, axis=0).T[::-1]))); h = np.abs(h - h[(s > .05) & (s < .22)].mean()); z = float(h[(s > .8) & (s < .93)].mean()); self.bend = float(s[np.argmax(h > .04 * z)] * w.long), float(s[np.argmax(h > .85 * z)] * w.long); self.k = over(self.V); self.ke = [over(e) for e in self.edge]
         # which side is the outer one: away from the wrist, seen from the upper arm
-        self.out = 0 if (self.edge[0][-1] - self.edge[1][-1]) @ (m.W - m.E) < 0 else 1; self.memo = {}
+        self.out = 0 if (self.edge[0][-1] - self.edge[1][-1]) @ (m.W - m.E) < 0 else 1; self.memo = {}; self.size = 1.0
 
     def _rim(self, P, d):
         """from the braid's middle outwards to where the sleeve ends"""
@@ -76,17 +77,17 @@ class Band:
     def lies(self, q, V, k):
         m = self.m; A, E1, e = self.cloth(q, m.lay(V) if m.lay else V, 0); F, *_ = self.cloth(q, V, 1); return (1 - k)[:, None] * A + k[:, None] * F, E1, e
 
-    def at(self, q, turn, lines, size=1.0):
+    def at(self, q, turn, lines):
         """where the band is, the shoulder left alone. turn: 0 as drawn .. 1 as in the pose. lines: two places of the pose's line and how far from the cuff its braid is seen"""
-        key = tuple(sorted(q.items()))
+        key = tuple(sorted(q.items())), turn > 0
         if key in self.memo: return self.memo[key]
         P, E1, e = self.lies(q, self.V, self.k)
         if turn > 0:
-            m = self.m; E = m.E; n = COLS + 1; v = _unit(m.W - E); nrm = np.array([-v[1], v[0]]); (a, b), far = lines; s = self.s[::n]; H = P.reshape(-1, n, 2); mid = self.lies(q, self.C, self.over(self.C))[0]; bend, turned = self.bend
+            m = self.m; E = m.E; n = COLS + 1; v = _unit(m.W - E); nrm = np.array([-v[1], v[0]]); (a, b), far = lines; size = self.size; far = far / size; s = self.s[::n]; H = P.reshape(-1, n, 2); mid = self.lies(q, self.C, self.over(self.C))[0]; bend, turned = self.bend
             # on the forearm: along the line
-            b = E1 + rot(b[0] * v + b[1] * nrm, e); c0 = mid[0]; d = _unit(b - c0); nd_ = np.array([-d[1], d[0]]); side = np.sign((P[COLS] - P[0]) @ nd_) or 1.0; Y = (c0 + np.outer((self.s - s[0]) * size, d) + np.outer(self.t * side * size, nd_)).reshape(H.shape); g = ss(0, 1, turn / EARLY) * ss(*HOLD, s); Y = H + g[:, None, None] * (Y - H)
+            b = E1 + rot(b[0] * v + b[1] * nrm, e); c0 = mid[0]; d = _unit(b - c0); nd_ = np.array([-d[1], d[0]]); side = np.sign((P[COLS] - P[0]) @ nd_) or 1.0; Y = (c0 + np.outer((self.s - s[0]) * size, d) + np.outer(self.t * side, nd_)).reshape(H.shape); g = ss(0, 1, turn / EARLY) * ss(*HOLD, s); Y = H + g[:, None, None] * (Y - H)
             # the bend goes on along that line until it is out of sight, and takes its cloth with it: less of it the nearer to the shoulder
-            out = turn * max(far + self.B.half + 60 - bend, 0.0); less = 1 - np.clip((s - turned - out) / max(s[-1] - turned - out, 200.0), 0, 1); row = lambda A, x: np.stack([np.stack([np.interp(x, s, A[:, c, z]) for z in (0, 1)], -1) for c in range(A.shape[1])], 1); x = s - less * out; one = lambda A: row(A, np.array([bend]))[0].mean(0); Z = row(H, x) + (less * out)[:, None, None] * d + (one(Y) - one(H)) * less[:, None, None]
+            out = turn * max(far + self.B.half + 60 - bend, 0.0); less = 1 - np.clip((s - turned - out) / max(s[-1] - turned - out, 200.0), 0, 1); row = lambda A, x: np.stack([np.stack([np.interp(x, s, A[:, c, z]) for z in (0, 1)], -1) for c in range(A.shape[1])], 1); x = s - less * out; one = lambda A: row(A, np.array([bend]))[0].mean(0); Z = row(H, x) + (less * out * size)[:, None, None] * d + (one(Y) - one(H)) * less[:, None, None]
             # the upper arm turns about its length, and its cloth with it, as on a cylinder: outwards, narrower the nearer to the edge, and round to the back. In the bend it does so by and by
             up = _unit(E1 - m.S); u = np.array([-up[1], up[0]]); O, I = (float((self.lies(q, self.edge[i], self.ke[i])[0][s > turned] @ u).mean()) for i in (self.out, 1 - self.out)); r, c = (O - I) / 2, (O + I) / 2; mids = (Z[:, 0] + Z[:, -1]) / 2; f0 = float(np.clip(((H[s > turned].mean(1) @ u).mean() - c) / r, -.9, .9)); r = abs(r)
             o = (Z[:, -1] - Z[:, 0]) * (1 - 2 * self.out); o /= np.hypot(*o.T)[:, None]; l = ((Z - mids[:, None]) * o[:, None]).sum(-1); f = f0 + l / r; f = np.where(f < 1, np.arcsin(np.clip(f, -1, 1)), np.pi / 2 + (f - 1) / .8) + np.radians(ROUND) * turn * ss(bend, turned, x)[:, None]; f = np.where(f < np.pi / 2, np.sin(f), 1 + .8 * (f - np.pi / 2)); Z = mids[:, None] + (r * (f - f0))[..., None] * o[:, None]
@@ -95,13 +96,19 @@ class Band:
             aside = _unit(_unit(_unit(E1 - m.S) + d) + 1.5 * _unit(o[s > turned].mean(0))); far = bend + 430 + turn * max(far - bend - 430, 0.0); P = (P + (AWAY * ss(.38, .62, turn) * ss(far + self.B.half + 40, far + self.B.half + 260, s))[:, None, None] * aside).reshape(-1, 2)      # (where the one goes over into the other there is no kink)
         self.memo[key] = P, E1, e; return self.memo[key]
 
+    def ends(self, q, turn):
+        """an upper arm that stays before her keeps its braid: it lies as the cloth does and ends in a point above the elbow, before the forearm begins. turn: 0 as drawn .. 1 so"""
+        key = tuple(sorted(q.items())), "ends"
+        if key in self.memo: return self.memo[key]
+        P, E1, e = self.at(q, 0.0, None); n = COLS + 1; s = self.s[::n]; H = P.reshape(-1, n, 2); c = H.mean(1); foot = float(s[np.flatnonzero(self.over(self.C) > .1).max()]) + TIP[0]; g = float(ss(0, .3, turn)); w = np.clip((s - foot) / TIP[1], 0, 1) ** .55; end = np.array([np.interp(foot, s, c[:, i]) for i in (0, 1)]); Z = np.where((s > foot)[:, None], c, end)[:, None] + (H - c[:, None]) * w[:, None, None]; self.memo[key] = (H + g * (Z - H)).reshape(-1, 2), E1, e; return self.memo[key]
+
     def keys(self, K):
         """the keys the band needs on the way up to a pose: those of the sleeve, and more of them while its cloth goes round"""
         K = sorted(K); more = [round((a + b) / 2, 4) for a, b in zip(K, K[1:]) if .55 < (a + b) / 2 < .8 and b - a > .09]; return tuple(sorted({*(k for k in K if not .93 < k < .99 or not more), *more}))
 
     def rows_of(self, far):
         """which rows ever show on the upper arm, which on the forearm"""
-        return (max(0, int((self.bend[0] - 330) / ROW)), self.rows), (0, min(self.rows, int(np.ceil((far + PAST) / ROW)) + 1))
+        far = far / self.size; return (max(0, int((self.bend[0] - 330) / ROW)), self.rows), (0, min(self.rows, int(np.ceil((far + PAST) / ROW)) + 1))
 
 
 def seen(rig, band, q, line):
@@ -131,7 +138,15 @@ def skin(rig, id, band, rows, w, nodes, own, axes, at, tex, clip):
 
 
 # -- the files ---------------------------------------------------------------------------------------------------------
-def write(run):
+def saved(B, f, shapes, **j):
+    """a part's shapes as a picture of the rig, with what it has to know"""
+    from PIL import Image
+    from .draw import Layer
+    L = Layer(f.stem); L.shapes = shapes; a, at = B._raster(L); ys, xs = np.nonzero(a[..., 3] > 2); Image.fromarray(a[ys.min():ys.max() + 1, xs.min():xs.max() + 1], "RGBA").save(f); f.with_suffix(".json").write_text(json.dumps(dict(at=[round(float(at[0] + xs.min() - B.ox), 2), round(float(at[1] + ys.min()), 2)], px=1.0, **j, drawn=True)))
+
+
+def write(run, side=""):
+    """side "_l": her left arm's, where the drawing between has files of its own for it (easel_twins.py --left)"""
     from pathlib import Path
     from PIL import Image
     from .draw import Layer, Shape
@@ -139,30 +154,33 @@ def write(run):
     from .easel_twins import Way, read
     run = Path(run)
     for t in sorted((run / "draw/arms").glob("*.twins.toml")):
-        n = t.name.split(".")[0]; T = tomllib.loads(t.read_text()); B = Traced(run, n); d = B.dir; out = run / "arms" / n; o = np.array([B.ox, 0.0])
-        def save(f, shapes, **j):
-            L = Layer(f.stem); L.shapes = shapes; a, at = B._raster(L); ys, xs = np.nonzero(a[..., 3] > 2); Image.fromarray(a[ys.min():ys.max() + 1, xs.min():xs.max() + 1], "RGBA").save(f); f.with_suffix(".json").write_text(json.dumps(dict(at=[round(float(at[0] + xs.min() - o[0]), 2), round(float(at[1] + ys.min()), 2)], px=1.0, **j, drawn=True)))
+        n = t.name.split(".")[0]; T = tomllib.loads(t.read_text())
+        if side and not (t.parent / f"{n}_fore_l.base").exists(): continue
+        own = lambda p: p.endswith("_l") == bool(side); at_ = lambda p, k: f"{p[:-2] if side else p}/{k}{side}"; txt = lambda p, k: f"{p[:-2] if side else p}_{k}{side}.txt"      # (a pose of both arms: NAME and NAME_l)
+        if side: T.update(json.loads((t.parent / f"{n}.left.json").read_text()), braid=T["left"]["braid"])
+        B = Traced(run, n); d = B.dir; out = run / "arms" / n; o = np.array([B.ox, 0.0])
+        save = lambda f, shapes, **j: saved(B, f, shapes, **j)
         fold = T.get("folds", {}); gone = set(fold.get("leave", [])); free = lambda s: (setattr(s, "on", ()), s)[1]
         for k in ("upper", "fore"):
-            (out / f"{k}_leaves.png").unlink(missing_ok=True); L = [free(s) for s in read(d / f"{n}_{k}.base") if s.id in gone]
-            if L: save(out / f"{k}_leaves.png", L)
-        S = [s for k in ("upper", "fore") for s in read(d / f"{n}_{k}.base")]; dark, lit = (np.array(next(s.color for s in S if s.kind == w), float) for w in ("shade", "fill")); shade = tuple(int(v) for v in np.round(255 * dark / lit))      # (it only darkens: the sleeve's outline stays the ink it is)
+            (out / f"{k}_leaves{side}.png").unlink(missing_ok=True); L = [free(s) for s in read(d / f"{n}_{k}{side}.base") if s.id in gone]
+            if L: save(out / f"{k}_leaves{side}.png", L)
+        S = [s for k in ("upper", "fore") for s in read(d / f"{n}_{k}{side}.base")]; dark, lit = (np.array(next(s.color for s in S if s.kind == w), float) for w in ("shade", "fill")); shade = tuple(int(v) for v in np.round(255 * dark / lit))      # (it only darkens: the sleeve's outline stays the ink it is)
         for p, w in fold.items():
-            if p == "leave": continue
+            if p == "leave" or not own(p): continue
             for k, at in (("upper", "under"), ("fore", "over")):
-                (run / f"arms/{p}/{k}_shade.png").unlink(missing_ok=True); L = [free(next(s for s in read(d / f"{p}_{q}.txt") if s.id == i)) for q, i in (x.split(":") for x in w.get(at, []))]
+                (run / f"arms/{at_(p, k + '_shade')}.png").unlink(missing_ok=True); L = [free(next(s for s in read(d / txt(p, q)) if s.id == i)) for q, i in (x.split(":") for x in w.get(at, []))]
                 for s in L: s.color = shade
-                if L: save(run / f"arms/{p}/{k}_shade.png", L)
-        for k in ("upper", "fore"): j = json.loads((out / f"{k}.json").read_text()); save(out / f"{k}_plain.png", [s for s in read(d / f"{n}_{k}.base") if s.id not in gone], **{x: j[x] for x in "SEW" if x in j})
-        S = [s for s in read(d / f"{n}_fore.txt") if re.fullmatch(T["braid"], s.id)]; way = Way(T["here"]); X = np.vstack([s.curve(4.0)[0] for s in S]); half = float(np.abs(way.of(X)[1]).max()) + 14; hang = Way(T["hang"]); cuff = [s for s in read(d / f"{n}_fore.txt") if s.id == "cuff"]
+                if L: save(run / f"arms/{at_(p, k + '_shade')}.png", L)
+        for k in ("upper", "fore"): j = json.loads((out / f"{k}{side}.json").read_text()); save(out / f"{k}_plain{side}.png", [s for s in read(d / f"{n}_{k}{side}.base") if s.id not in gone], **{x: j[x] for x in "SEW" if x in j})
+        S = [s for s in read(d / f"{n}_fore{side}.txt") if re.fullmatch(T["braid"], s.id)]; way = Way(T["here"]); X = np.vstack([s.curve(4.0)[0] for s in S]); half = float(np.abs(way.of(X)[1]).max()) + 14; hang = Way(T["hang"]); cuff = [s for s in read(d / f"{n}_fore{side}.txt") if s.id == "cuff"]
         for s in S: s.on = ()
         L = Layer("braid"); L.shapes = S; a, at = B._raster(L); c = Layer("cuff"); c.shapes = cuff; ca, cat = B._raster(c)
         x, y = (np.array(cat) - at).astype(int); H, W = a.shape[:2]; M = np.zeros((H, W)); h, w = ca.shape[:2]; X0, Y0, X1, Y1 = max(x, 0), max(y, 0), min(x + w, W), min(y + h, H); M[Y0:Y1, X0:X1] = ca[Y0 - y:Y1 - y, X0 - x:X1 - x, 3]; a = a.copy(); a[..., 3] = (a[..., 3] * (1 - M / 255)).round().astype(np.uint8)      # (it goes in under the cuff)
         c = np.linspace(-.01, 1.01, 80); X = np.vstack([way.at(c, 0 * c + v) for v in (-half, half)]) - at; (x0, y0), (x1, y1) = (np.floor(X.min(0) - 12).astype(int), np.ceil(X.max(0) + 12).astype(int)); b = np.zeros((y1 - y0, x1 - x0, 4), np.uint8); u0, v0, u1, v1 = max(x0, 0), max(y0, 0), min(x1, W), min(y1, H); b[v0 - y0:v1 - y0, u0 - x0:u1 - x0] = a[v0:v1, u0:u1]; b[:8, :8] = b[-8:, -8:] = (0, 0, 0, 4); a, at = b, at + [x0, y0]      # (two corners nobody sees: the picture is as large as the band, or its edge would be smeared over what lies beyond)
-        ys, xs = np.nonzero(a[..., 3] > 2); Image.fromarray(a[ys.min():ys.max() + 1, xs.min():xs.max() + 1], "RGBA").save(out / "braid.png"); q = np.linspace(0, 1, 60); (out / "braid.json").write_text(json.dumps(dict(at=[round(float(at[0] + xs.min() - o[0]), 2), round(float(at[1] + ys.min()), 2)], px=1.0, way=np.round(way.at(q, 0 * q) - o, 1).tolist(), half=round(half, 1), loop=round(hang.long / way.long, 3), drawn=True))); print(f"{n}: braid {way.long:.0f} long (hanging {hang.long:.0f}), {half:.0f} wide on either side, its tightest bend {way.tight:.0f}")
+        ys, xs = np.nonzero(a[..., 3] > 2); Image.fromarray(a[ys.min():ys.max() + 1, xs.min():xs.max() + 1], "RGBA").save(out / f"braid{side}.png"); q = np.linspace(0, 1, 60); (out / f"braid{side}.json").write_text(json.dumps(dict(at=[round(float(at[0] + xs.min() - o[0]), 2), round(float(at[1] + ys.min()), 2)], px=1.0, way=np.round(way.at(q, 0 * q) - o, 1).tolist(), half=round(half, 1), loop=round(hang.long / way.long, 3), drawn=True))); print(f"{n}{side}: braid {way.long:.0f} long (hanging {hang.long:.0f}), {half:.0f} wide on either side, its tightest bend {way.tight:.0f}")
         for p, pat in T.get("along", {}).items():
-            if p == "beside": continue
-            S = [s for s in read(d / f"{p}_fore.txt") if s.kind == "ink" and re.fullmatch(pat, s.id)]; X = np.vstack([s.curve(4.0)[0] for s in S]) - o; j = json.loads((run / f"arms/{p}/fore.json").read_text()); E, W_ = np.array(j["E"], float), np.array(j["W"], float); v = _unit(W_ - E); nr = np.array([-v[1], v[0]]); u, z = (X - E) @ v, (X - E) @ nr; c = np.linspace(u.min() + 60, u.max() - 60, 14); mid = np.array([(z[np.abs(u - g) < 90].min() + z[np.abs(u - g) < 90].max()) / 2 for g in c]); b, a_ = np.polyfit(c, mid, 1); L = [E + g * v + (a_ + b * g) * nr for g in (u.max(), u.min())]; L[1] = L[1] + T["along"].get("beside", {}).get(p, 0.0) * nr; wide = float(np.median([np.ptp(z[np.abs(u - g) < 90]) for g in c])); (run / f"arms/{p}/braid.json").write_text(json.dumps(dict(line=np.round(L, 1).tolist(), half=round(wide / 2, 1)))); print(f"{p}: {len(S)} strokes, {np.degrees(np.arctan(b)):.1f} degrees off the forearm, {wide:.0f} wide, off its line by {np.abs(mid - a_ - b * c).max():.0f} at most")
+            if p == "beside" or not own(p): continue
+            S = [s for s in read(d / txt(p, "fore")) if s.kind == "ink" and re.fullmatch(pat, s.id)]; X = np.vstack([s.curve(4.0)[0] for s in S]) - o; j = json.loads((run / f"arms/{at_(p, 'fore')}.json").read_text()); E, W_ = np.array(j["E"], float), np.array(j["W"], float); v = _unit(W_ - E); nr = np.array([-v[1], v[0]]); u, z = (X - E) @ v, (X - E) @ nr; c = np.linspace(u.min() + 60, u.max() - 60, 14); mid = np.array([(z[np.abs(u - g) < 90].min() + z[np.abs(u - g) < 90].max()) / 2 for g in c]); b, a_ = np.polyfit(c, mid, 1); L = [E + g * v + (a_ + b * g) * nr for g in (u.max(), u.min())]; L[1] = L[1] + T["along"].get("beside", {}).get(p, 0.0) * nr; wide = float(np.median([np.ptp(z[np.abs(u - g) < 90]) for g in c])); (run / f"arms/{at_(p, 'braid')}.json").write_text(json.dumps(dict(line=np.round(L, 1).tolist(), half=round(wide / 2, 1)))); print(f"{p}: {len(S)} strokes, {np.degrees(np.arctan(b)):.1f} degrees off the forearm, {wide:.0f} wide, off its line by {np.abs(mid - a_ - b * c).max():.0f} at most")
 
 
-if __name__ == "__main__": write(sys.argv[1] if "/" in sys.argv[1] else f"runs/{sys.argv[1]}")
+if __name__ == "__main__": [write(sys.argv[1] if "/" in sys.argv[1] else f"runs/{sys.argv[1]}", s) for s in ("", "_l")]
