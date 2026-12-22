@@ -219,7 +219,7 @@ class Free(arms.Rig):
         N = self.joint(f"Fore{n}", u, E, [("E", key, lambda q: back(q, 1)), *[(f"by_{o.name}", both_(o), by[o.name][1]) for o in others], ("lead", XY, lambda q: led(q)[1]), ("B", *elbow)], [*[(f"off_{o.name}", both_(o), lambda q, o=o: S + long_(q, o, 0) * (E - S)) for o in others], ("lead", XY, lambda q: S + led(q)[2] * (E - S))])
         def warped(id, j, pic, A_, B_, x):
             """on the way to another pose both arms take on the length and the outline of the middle"""
-            q_ = pic.box; m_ = .1 * max(pic.a.shape) * q_[2]; rect = (q_[0] - m_, q_[1] - m_, q_[0] + pic.a.shape[1] * q_[2] + m_, q_[1] + pic.a.shape[0] * q_[2] + m_); 
+            q_ = pic.box; m_ = .1 * max(pic.a.shape) * q_[2]; rect = (q_[0] - m_, q_[1] - m_, q_[0] + pic.a.shape[1] * q_[2] + m_, q_[1] + pic.a.shape[0] * q_[2] + m_)
             for o in others: M = self.meet(p, o) if x else None; self.m.warp(f"{id}_long_{o.name}", j, rect, 14, 14, both_(o), lambda q, V, o=o, M=M: pull(V, A_, B_, long_(q, o, x), *(GIVE if o.both else ())) + ((1 if o.both else .5) * near(q, o) ** 2 * M(V) if M else 0.0)); j = f"{id}_long_{o.name}"
             return j
         u_ = warped(f"Arm{n}", u, p.upper, S, E, 0); f_ = warped(f"Fore{n}", N[2], p.fore, E, W, 1)
