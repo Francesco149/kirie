@@ -19,6 +19,8 @@ DROP = 1.1                                                                      
 SHOW = .17                                                                              # over how much of its way what she holds comes to be there, where it fades in
 TURN = 45.0, 30.0                                                                       # where the drawing changes one hand has to lie on the other: so far the hanging hand turns in its wrist for that, and so far the drawn one comes to meet it
 NEAR = .10                                                                              # what two hands lift to her mouth comes towards us: by so much larger at the end of its reach
+TURNED, TURNED_NEAR = .79, .65                                                          # until where on the switch a hand that turns over is seen from its edge: coming up, and straight from another pose. Two or three frames
+SWAY = .3                                                                               # so far of the way to the drawing between a hand sinks that turns over from one pose to another
 SIZE = .82, 1.22                                                                        # and so much may the one be larger than the other for both to come to the middle
 SOFT = .95                                                                              # how far the bend reaches on either side of the elbow, in half widths of the sleeve. Less: a kink; more: a hose
 SWING = (0, WAKE - .001, WAKE, .14, .26, .38, .499, .5, .501, .62, .74, .86, 1)           # keys of a switch: turns of up to 170 degrees, not on one straight line
@@ -106,7 +108,7 @@ class Free(arms.Rig):
     def sleeves(self, p, A, a, box, d1, d2):
         """the hanging arm and the drawn one as coarse meshes, and what they look like at any angle -> (how the hand has to turn, look(h1, h2) -> points and triangles of the hanging arm, of its hand, of upper arm, forearm and hand of the drawn one, there where its shoulder and its elbow lack d - h)"""
         from .model import grid
-        h = self.hands[p.hand]; q = 14.0; R = self.R
+        h = self.hands[p.turn or p.hand]; q = 14.0; R = self.R
         def low(pic, a=None): a = pic.a if a is None else a; return grid(np.where(a[..., 3:] > 128, a, 0), 60 / pic.box[2], pic.box, 0)
         V, _, T = low(Pic(a, box, {})); w = share(V, A.S, A.E, A.Wr, self.r0[p.side]); f1 = _unit(A.Wr - A.E); past = (V[T].mean(1) - A.Wr) @ f1 > 0; hb = V[(V - A.Wr) @ f1 > .05 * R].mean(0); hang_hand = wrap(ang(hb - A.Wr) - ang(f1))
         l1, l2 = self.far(p); g1, g2 = l1 * np.hypot(*(p.E - p.S)) / np.hypot(*(A.E - A.S)), l2 * np.hypot(*(p.W - p.E)) / np.hypot(*(A.Wr - A.E)); U, _, TU = low(p.upper); F, _, TF = low(p.fore); wu, wf = share(U, p.S, p.E, p.W, self.r1(p), "upper"), share(F, p.S, p.E, p.W, self.r1(p), "fore")
@@ -195,7 +197,7 @@ class Free(arms.Rig):
             self.skin(f"Go{n}_upper", a, box, (u, N[1], N[2]), w, f"Go{C}", 0, (on, mid, far), tris=lambda c: (c - E) @ n_ <= 0, step=84)
             self.late.append((p.over, 0, lambda n=n, u=u, N=N, w=w, near=near, mid=mid, beyond=beyond, H=H: self.skin(f"Go{n}_fore", a, box, N, w, f"Go{C}", 2, (near, mid, beyond), hand=(H, hand), tris=lambda c: (c - E) @ n_ > 0, step=84)))
             if p.via: self._between(p, P[:i], P[i + 1:], A, shoulder, elbow, long)
-            self._pose(p, A, shoulder, elbow, [o for o in P[i + 1:]], [o for o in P if o is not p and not p.both and (not p.via or self.same(p, o))], long)
+            self._pose(p, A, shoulder, elbow, [o for o in P[i + 1:]], [o for o in P if o is not p and not p.both and (not p.via or self.straight(p, o))], long)
 
     def cup(self, p, h):
         """what a hand holds, when it stands upright: from the wrist to where it is held, which way its straw points and which way its top, on the picture"""
@@ -207,6 +209,10 @@ class Free(arms.Rig):
         """do two poses hold the same thing? Then it goes from the one to the other and is never gone"""
         a, b = self.hands[p.hand].holds, self.hands[o.hand].holds; name = lambda x: self.things[x].same or x; return bool(a and b and name(a) == name(b))
 
+    def straight(self, p, o):
+        """and do they go straight from the one to the other, though there is a drawing between hanging and posed? With one thing in both hands, and with empty hands where one of them has a drawing of its own for turning over"""
+        return self.same(p, o) or bool(p.via and o.via and not p.both and not o.both and (p.turn or o.turn) and not any(self.hands[x.hand].holds for x in (p, o)))
+
     def larger(self, p, o):
         """how much larger o's hand is drawn than p's, by its length and by its area: two pictures of one hand are rarely of one size. (The thing they share is, and keeps its own)"""
         def tip(h): z = np.concatenate([np.stack(np.nonzero(q.a[..., 3] > 128)[::-1], 1) * q.box[2] + q.box[:2] for q in (h.palm, h.fingers) if q]) - h.W; return float(np.percentile(np.hypot(*z[z @ h.dir > 0].T), 99.8))
@@ -214,7 +220,7 @@ class Free(arms.Rig):
 
     def mid(self, p, o):
         """how far shoulder and elbow of p turn on the way to o until the drawing changes: half of what lies between them. What two hands hold does not leave its way for one of them: there p goes all of it"""
-        G, H = self.go[p.key], self.go[o.key]; return [h - g for h, g in zip(H["hub"], G["d"])] if o.both else [(h - g) / 2 for h, g in zip(H["d"], G["d"])]
+        G, H = self.go[p.key], self.go[o.key]; dip = 0.0 if o.both or self.same(p, o) or "mid" not in G else SWAY; return [h - g for h, g in zip(H["hub"], G["d"])] if o.both else [(h - g) / 2 + dip * (m - (h + g) / 2) for h, g, m in zip(H["d"], G["d"], G.get("mid", H["d"]))]      # (empty hands sink a little on the way, towards the drawing between: an arm that hardly moves shows that its drawing changes)
 
     def meet(self, p, o):
         """half way between two poses: how the sleeve of p has to give for its outline to be that of o -> one fn for its upper arm and one for its forearm (points as they are drawn) -> shifts, each on its own chain"""
@@ -258,7 +264,14 @@ class Free(arms.Rig):
         j = self._turn(f"Wrist{n}_at", j, W, XY, lambda q: dict(angle=0.0, at=E + led(q)[3] * (W - E))); j = self._turn(f"Wrist{n}", j, W, {f"ParamHand{C}": (-10, 0, 10)}, lambda q: 16.0 * (1 if p.side == "r" else -1) * q[f"ParamHand{C}"] / 10)
         twin = [o for o in others if self.same(p, o)]; first = p is self.poses[next(i for i, q in enumerate(self.poses) if q.side == p.side)]; swing = lambda q: back(q, 1) + back(q, 0) + sum(by[o.name][0](q) + by[o.name][1](q) for o in twin)
         H = {h: self._hand(p, self.hands[h], j, dict(lead=(XY, lambda q: sum(led(q)[:2])), A=shoulder, B=elbow, bz=({"ParamBodyAngleZ": (-10, 0, 10)}, lambda q: 7.0 * .45 * q["ParamBodyAngleZ"] / 10), go=({**(key if not twin else {k: K}), **{self.param(o): O_ for o in twin}}, swing)), first, twin, near, self.wrists(p, h, back, by, near, both_, others, twin)) for h in p.hands}
-        self.late.append((p.over, 1, lambda: self.low(p, n, H, N, f_, r, (XY, lambda q, V: pull(V, E, W, led(q)[3]))))); self._tell(p, A, A.E, self.r0[p.side], long, H, n, free=True, soft=r, hub=[round(float(v), 1) for v in G["hub"]], turn=[round(float(v), 1) for v in G["d"]], match=self.info_match[p.key], cuff=f"Cuff{n}" if p.cuff else None, **self.said(p))
+        if p.turn: self.over(p, H[p.hand], [self.param(o) for o in others])
+        self.late.append((p.over, 1, lambda: self.low(p, n, H, N, f_, r, (XY, lambda q, V: pull(V, E, W, led(q)[3]))))); self._tell(p, A, A.E, self.r0[p.side], long, H, n, free=True, soft=r, hub=[round(float(v), 1) for v in G["hub"]], turn=[round(float(v), 1) for v in G["d"]], match=self.info_match[p.key], cuff=f"Cuff{n}" if p.cuff else None, straight=[o.name for o in others], **({"turns": [TURNED, TURNED_NEAR]} if p.turn else {}), **self.said(p))
+
+    def over(self, p, H, others):
+        """the hand turns over: when the pose's own arm comes one sees a drawing of the hand from its edge first, then the hand itself. On its way out the same"""
+        t = self.hands[p.turn]; k = self.param(p); W = p.W; flip = -1.0 if t.side != p.side else 1.0; base = wrap(ang(p.W - p.E) - ang(t.dir * [flip, 1])); near = lambda q: any(q[o] > .2 for o in others); at = lambda q: TURNED_NEAR if near(q) else TURNED; e = .001; ax = {k: (0, *(c + s for c in sorted((TURNED_NEAR, TURNED)) for s in (-e, 0, e)), 1), **{o: (0, .2, .201, 1) for o in others}}; n = f"{p.side.upper()}_{p.name}"; j = H["parent"]
+        H["own"]["turn"] = self._turn(f"Turning{n}", j, W, ax, lambda q: dict(angle=0.0, opacity=float(q[k] <= at(q) + e / 9))); H["parent"] = self._turn(f"Turned{n}", j, W, ax, lambda q: dict(angle=0.0, opacity=float(q[k] >= at(q) - e / 9)))
+        H["L"]["turn"] = (t.palm, lambda V: W + rot((np.asarray(V, float) - t.W) * [flip, 1], base)); H["ids"]["turn"] = H["ids"]["palm"].replace("_palm", "_turn"); H["tex"]["turn"] = f"Hand_{t.name}_palm"
 
     def keys(self, p): return (0,) + tuple(v for v in SWING if v >= .499)
     def grid(self, p): return (0, .5, .62, .74, .86, 1), (0, .14, .26, .38, .5, 1)          # keys of a pose and of another one on the way from the one to the other
@@ -280,9 +293,9 @@ class Free(arms.Rig):
         """from the cuff's inside to the fingers, back to front"""
         S, E, W = p.S, p.E, p.W
         if p.cuff: self.mesh(f"Cuff{n}", p.cuff.a, p.cuff.box, f_, move=mv)
-        for h in H.values(): self._lay(h, "palm")
+        for h in H.values(): self._lay(h, "palm"); self._lay(h, "turn")
         self.skin(f"Fore{n}", p.fore.a, p.fore.box, (N[0], N[1], f_), lambda V: share(V, S, E, W, r, "fore"), f"Fore{n}", 2, (None, None, mv))
-        if not p.both: [self._lay(h, q) for h in H.values() for q in ("thing", "swing", "fingers")]
+        for h in H.values() if not p.both else (): self._held(h); self._lay(h, "fingers")
 
     def _hand(self, p, h, j, turns, first, twin=(), near=None, also=()):
         H = super()._hand(p, h, j, turns, first, also)
@@ -292,9 +305,11 @@ class Free(arms.Rig):
         t = self.things[h.holds]
         for o in twin:
             g2, s2, up2 = self.cup(o, self.hands[o.hand]); tip = wrap(up2 - up) / 2; ax = {k: K, self.param(o): O_}; psi = wrap(ang(g2) - ang(g)) / 2; z = self.larger(p, o) ** .5; off = ((np.hypot(*g2) + np.hypot(*g)) / 2 / z - np.hypot(*g)) * _unit(g); turn = lambda q, o=o, psi=psi, z=z: dict(angle=psi * near(q, o), scale=z ** near(q, o)); j = self._turn(f"Meet{n}_{o.name}", j, W, ax, turn); T = self._turn(f"Meet{n}_{o.name}_thing", T, W, ax, turn); T = self._turn(f"Meet{n}_{o.name}_level", T, grip, ax, lambda q, o=o, psi=psi, off=off, tip=tip, z=z: dict(angle=(tip - psi) * near(q, o), at=grip + off * near(q, o), scale=z ** -near(q, o)))
-            if straw is not None and s2 is not None: own = abs(wrap(straw - up)) > abs(wrap(s2 - up2)); H["straw"] = (ax, lambda q, V, o=o, d=wrap(s2 - straw) - 2 * tip if own else 0.0: lean(V, *(put(np.array([v], float))[0] for v in t.pic.j["straw"]), d * near(q, o)))
+            if H["stands"]:                                                                # (one straw in both: half way over when the hands change)
+                ax_, lean_ = H["lean"]; H["lean"] = ({**ax_, **ax}, lambda q, o=o, f=lean_, d=(self.things[self.hands[o.hand].holds].lean - t.lean) / 2: f(q) + d * near(q, o))
+            elif straw is not None and s2 is not None: own = abs(wrap(straw - up)) > abs(wrap(s2 - up2)); H["straw"] = (ax, lambda q, V, o=o, d=wrap(s2 - straw) - 2 * tip if own else 0.0: lean(V, *(put(np.array([v], float))[0] for v in t.pic.j["straw"]), d * near(q, o)))
         # (no fade while the other one is on)
-        H["parent"] = j; H["own"]["thing"] = T; return H
+        H["parent"] = j; H["own"].update({q: T for q in ("thing", "straw", "front") if q in H["own"]}); return H
 
     def held(self, p, h):
         """opacity of what is held, on the way from hanging: with the same thing in another pose's hand it is there all the time"""
@@ -335,10 +350,10 @@ class Free(arms.Rig):
             def draw():
                 S_ = [pair[s] for s in "rl"]
                 for h_, p_, n_, N_, r_, mv, f in S_: self.low(p_, n_, {p_.hand: h_}, N_, f, r_, mv)
-                self._lay(S_[0][0], "thing"); self._lay(S_[0][0], "swing"); [self._lay(x[0], "fingers") for x in S_]
+                self._held(S_[0][0]); [self._lay(x[0], "fingers") for x in S_]
             self.late.append((p.over, 1, draw))
         G = self.go[p.key]; self._tell(p, A, A.E, self.r0[p.side], long, H, n, both=p.name, lead="R", free=True, soft=r, hub=[round(float(v), 1) for v in G["hub"]], turn=[round(float(v), 1) for v in G["d"]], cuff=f"Cuff{n}" if p.cuff else None, **self.said(p))
-        if p.side == "l": self.info[p.key]["hands"][p.hand] |= {q: v for q, v in self.info[p.name]["hands"][next(x.hand for x in self.poses if x.key == p.name)].items() if q in ("thing", "swing", "thing_name")}
+        if p.side == "l": self.info[p.key]["hands"][p.hand] |= {q: v for q, v in self.info[p.name]["hands"][next(x.hand for x in self.poses if x.key == p.name)].items() if q in ("thing", "straw", "front", "swing", "thing_name", "straw_at")}
 
 
 def hold(V, T, p):
