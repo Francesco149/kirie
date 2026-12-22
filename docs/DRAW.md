@@ -158,6 +158,53 @@ A pose for both arms is drawn on her right side, the other is its mirror image. 
 
 **What it takes.** Suzu: three poses (one for both arms), four hands, two things and a charm. 14 parts by Opus medium in 29 minutes and $7.30, the charm and one asked change $1, two reviews with their mends by Opus high 45 minutes and $12.60 (on a machine busy with other work). Hands and sleeves passed the gates at the first try; what the reviews found (23 faults a viewer would see in the first round, 17 in the second) no gate sees: a nail that sits crooked, fingers without joints, a pattern that breaks off. The gates measure, they do not see: look at every hand enlarged.
 
+### A picture of the pose first
+
+An arm that is drawn part by part is right in its measures and easily lifeless. Better: one picture of the pose on her whole figure, judged as a picture, then its parts traced (`arms/design/POSE.png`). It may come from an artist, from an image model, or from here (`kirie/easel_design.py`):
+
+```
+kirie draw NAME --arms --ref                      # trace the arms that ref.png shows, as [traces.*] names them: hand, cuff, sleeve
+kirie draw NAME --arms --design POSE --draft      # lay them into the pose: seconds, no model
+kirie draw NAME --arms --design POSE              # a session goes over the draft, a judge looks, his faults are mended (--say "WORDS": what to change; --tag X: beside what is there)
+python -m kirie.easel_design NAME --sabotage POSE # does each measure notice what it is for
+```
+
+1. **Her own picture** nearly always shows a hand or two. Traced on the easel, turned, mirrored and scaled, they are the artist's own hands in a new pose. A hand that rests on a table edge is a hand that holds a cup.
+2. **A real hand's surface** for every other gesture (`kirie/handmesh.py`, 25 KB, from the CC0 base mesh of MakeHuman): bent at its joints, closed round a thing of a given width, made `soft`, `average` or `slim`, and taken down as fills and swelling ink lines. Kinds: `wave`, `peace`, `point`, `fist`, `grip`, `side`, `under`, `hang`. The guide of the parts (`hands.py`) comes off it too.
+3. **The session** turns the draft into a drawing: knuckles, shadows of the fingers on the thing, the cuff's opening, folds. It may write `hand KIND at x,y size S look .. index ..` and see another hand at once.
+
+```toml
+[traces.raised_fore]                # raised_upper, raised_inside, raised_hand, raised_fore: one arm, back to front; places in pixels of ref.png
+part = "the forearm of the sleeve with its ribbed cuff .."
+box = [0, 940, 900]                 # the window it lies in
+side = "r"
+elbow = [188, 1678]
+wrist = [453, 1045]
+hand = [383, -173]                  # from the wrist to the longest fingertip
+[traces.rest_hand]                  # a hand alone can be laid too
+part = "the resting hand .."
+box = [1340, 2010, 400]
+side = "l"
+wrist = [1395, 2075]
+tips = [1625, 2275]
+
+[designs.tea]                       # places as shares of the master
+say = "she holds a tall cup in front of her right collarbone, relaxed"
+hand = "rest"                       # a trace, or a kind of handmesh.py
+behind = ["thumb", "nail_thumb"]    # shapes of that hand which lie behind what it holds
+holds = "tea"                       # [things.tea], drawn in draw/things/tea.txt
+at = [0.384, 0.593]                 # its middle
+elbow = [0.133, 0.795]
+wrist = [0.280, 0.578]
+tips = [0.428, 0.596]
+cuff = 14                           # degrees the cuff is turned with the hand
+wide = 1.2                          # the sleeve wider than its trace, where the forearm comes towards us
+[designs.mug]
+side = "both"                       # then [designs.mug.l] says the same for her left arm
+```
+
+**Measured**: hand's length to the head .46 to .58, wrist .32 to .50 of the hand, palm .42 to .64, cuff at least .56, a finger .11 to .185 thick and slimmer at its tip, ink .05 to .16 of a finger. They keep out stalks, sausages and paws; whether it is a good hand only eyes say.
+
 ## Who draws, and what it costs
 
 Without `--by` and `--by2`: **Claude** where there is a `claude` command (Opus at medium effort draws, Opus at high mends what did not pass), else **Codex** (GPT-6.3 Astra at medium, mended at high).

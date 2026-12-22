@@ -1,0 +1,92 @@
+# Pictures of Suzu's poses that a language model makes alone (docs/DRAW.md, "A picture of the pose first"). Goes to the end of the cast.toml after arms_drawn.toml; then `kirie draw NAME --arms --ref`, `kirie draw NAME --arms --design wave`.
+
+# what of her arms the user's own picture shows (pixels of ref.png), back to front
+[traces.raised_upper]
+part = "of the raised arm on the LEFT side of the picture, what is seen of the sleeve's UPPER ARM behind the forearm: the lilac knit cloth with its dark folds to the left of the forearm, below the off-shoulder band"
+box = [0, 1010, 780]
+hidden = "It goes on underneath the forearm by 80 pixels"
+without = "the forearm, the ribbed collar band, hair, skin, the pink edge of the machine"
+[traces.raised_inside]
+part = "of the raised arm on the LEFT side of the picture, what is seen of the INSIDE of the cuff behind the hand: the dark opening below the wrist, and the far rim above it if any of it shows"
+box = [290, 900, 340]
+hidden = "It fills the whole opening of the cuff, also behind the wrist: a flat dark oval with its ink line"
+without = "the near side of the cuff, the hand"
+[traces.raised_hand]
+part = "the raised HAND on the LEFT side of the picture, making a peace sign: the back of the hand, the index and the middle finger with their black nails, the two folded fingers with their creases and shadows. Index and middle finger are fills of their own (`index`, `middle`) that grow out of `palm` without a line there; the folded ones `ring`, `pinky`. Nails: `nail_index`, `nail_middle`, each with its light"
+box = [390, 700, 470]
+hidden = "The wrist runs on into the cuff by 60 pixels, as broad as it is at the rim"
+without = "the cuff, hair, face"
+[traces.raised_fore]
+side = "r"
+elbow = [188, 1678]
+wrist = [453, 1045]
+hand = [383, -173]
+part = "of the raised arm on the LEFT side of the picture, the FOREARM of the sleeve with its ribbed cuff: from the cuff's rim round the wrist, over the cable pattern, down to the elbow, with its folds and dark shadows and the big shadow on its underside. The cuff is a fill of its own (`cuff`) with its ribs, lying on the sleeve; where the cuff ends the cloth gathers"
+box = [0, 940, 900]
+without = "the hand, the dark inside of the cuff, the body of the sweater, the collar band, hair, the pink edge of the machine"
+[traces.rest_hand]
+side = "l"
+wrist = [1395, 2075]
+tips = [1625, 2275]
+part = "the resting HAND at the lower RIGHT corner of the picture: the back of the hand, the four bent fingers side by side with their knuckles and black nails, the thumb with its nail. Each finger is a fill of its own (`index` beside the thumb, `middle`, `ring`, `pinky`), with its nail and its light (`nail_index` ..), and grows out of `palm` without a line there"
+box = [1340, 2010, 400]
+hidden = "The wrist runs on into the cuff by 60 pixels, as broad as it is at the rim"
+without = "the cuff, the machine and its buttons"
+[traces.rest_fore]
+side = "l"
+elbow = [1640, 1900]
+wrist = [1440, 2130]
+hand = [250, 130]
+part = "of the arm at the lower RIGHT corner of the picture, the FOREARM of the sleeve with its ribbed cuff above the resting hand: the lilac cloth from the elbow at the right edge to the cuff, its folds and dark shadows. The cuff is a fill of its own (`cuff`) with its ribs"
+box = [1100, 1680, 640]
+without = "the hand, the body of the sweater, hair, the machine"
+
+[designs.peace]
+say = "a bratty peace sign held slanting across her cheek, the back of the hand to us, the index finger's tip on her blush."
+hand = "raised"
+elbow = [0.1329, 0.7518]
+wrist = [0.2728, 0.5016]
+
+[designs.wave]
+cuff = -22
+say = "a small teasing wave beside her head, the palm to us, not covering her face."
+hand = "wave"
+elbow = [0.0935, 0.7564]
+wrist = [0.1765, 0.494]
+
+[designs.tea]
+say = "she holds a tall cup of bubble tea in front of her right collarbone, upright, relaxed."
+hand = "grip"
+holds = "tea"
+at = [0.3839, 0.5926]
+scale = 1.18
+elbow = [0.1200, 0.8000]
+wide = 1.2
+
+[designs.sip]
+say = "the same cup lifted, the straw's end at her lips: she is about to sip."
+hand = "rest"
+behind = ["thumb", "nail_thumb", "tb", "nl", "web2"]
+cuff = 10
+wrist = [0.3682, 0.5064]
+tips = [0.5166, 0.5171]
+holds = "tea"
+at = [0.47, 0.5305]
+scale = 1.18
+elbow = [0.1537, 0.7673]
+wide = 1.1
+
+
+[designs.mug]
+say = "both hands on one big mug before her chest: her right hand round its wall, her left hand supports it from below. Cosy."
+side = "both"
+hand = "side"
+holds = "mug"
+at = [0.5063, 0.7436]
+elbow = [0.107, 0.8333]
+wide = 1.15
+[designs.mug.l]
+hand = "under"
+elbow = [0.9055, 0.8488]
+wrist = [0.6500, 0.8270]
+wide = 1.15
