@@ -121,7 +121,7 @@ def load(cast):
         if v and not (p.free and mids[v].free): raise Bad(f"[arms.{p.name}] via = {v!r}: only for arms without a round joint")
         if v: p.via, p.via_name = _side(mids[v], p), v
         if p.turn and not p.free: raise Bad(f"[arms.{p.name}] turn: only for arms without a round joint")
-    for p in [*poses, *(p.via for p in poses if p.via)]: p.free and _inked(p)
+    for p in [*poses, *(p.via for p in poses if p.via)]: p.free and (_inked(p), _behind(p))
     if any(p.free for p in poses): hands = {n: _tuck(h) for n, h in hands.items()}
     return sorted(poses, key=lambda p: p.both), hands, things                              # (of two poses that are on the later one is seen: one for both arms goes before all others)
 
@@ -162,6 +162,36 @@ def _tuck(h):
     return replace(h, palm=Pic(a, h.palm.box, h.palm.j))
 
 
+def horns(m, W, v, r, steep=45.0):
+    """where a cuff goes round from its near rim to the far one. m: the mask of a forearm with the near rim, W: the wrist, v: the forearm's direction, r: half the cuff's width, all in the mask's own pixels. The near rim runs from one end of the opening to the other; an end is where it has turned to run along the arm. What of the cloth lies past it is a horn
+    -> polygons, at most one on either side: each begins with the two ends of the cut, the rim's end and the place nearest to it on the outside, no further along the arm than the rim's end"""
+    L = cv2.findContours(m.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]
+    if not L: return []
+    C = max(L, key=cv2.contourArea)[:, 0].astype(float); X = C - W; t, n = X @ v, X @ np.array([-v[1], v[0]]); near = np.abs(n) < .15 * r
+    if len(C) < 60 or not near.any(): return []
+    i0 = int(np.flatnonzero(near)[t[near].argmax()]); far = int(3.2 * r); G = np.stack([nd.gaussian_filter1d(c, max(1.0, .035 * r), mode="wrap") for c in C.T], 1); o = []
+    for d in (1, -1):
+        I = (i0 + d * np.arange(min(far, len(C) // 2))) % len(C); g = G[I]; D = np.gradient(g, axis=0); out = np.sign(np.median((D @ np.array([-v[1], v[0]]))[:max(5, int(.3 * r))])) or 1.0; a = np.degrees(np.arctan2(np.abs(D @ v) * np.sign(D @ v), out * (D @ np.array([-v[1], v[0]])))); side = out * n[I]; up = np.flatnonzero((a > steep) & (side > .35 * r))
+        if not len(up) or side[up[0]] < .35 * r: continue
+        k = int(up[0]); top = k + int(t[I][k:k + int(1.3 * r)].argmax())                    # (the horn's tip)
+        if t[I][top] - t[I][k] < .06 * r: continue
+        J = np.arange(top + 1, min(len(I), top + int(1.6 * r))); J = J[np.abs(t[I][J] - t[I][k] + .2 * r) < .3 * r]
+        if not len(J): continue
+        e = int(J[np.hypot(*(C[I][J] - C[I][k]).T).argmin()]); q = C[I][k:e + 1]; o.append(np.r_[q[:1], q[::-1]])
+    return o
+
+
+def _behind(p, R=6):
+    """the cuff's side corners belong behind the hand: they go from the forearm's picture to that of the cuff's inside, which gets a little of what lies this side of the cut as well, so that no gap shows"""
+    f = p.fore; x, y, q = f.box; v = _unit(p.W - p.E); s = sides(f, p.E, p.W - .12 * (p.W - p.E)); r = float(s[-6:].mean()); H = horns(f.a[..., 3] > 128, (p.W - [x, y]) / q, v, r / q)
+    if not H: return
+    m = np.zeros(f.a.shape[:2], np.uint8); [cv2.fillPoly(m, [h.round().astype(np.int32)], 1) for h in H]; m = m > 0; al = f.a[..., 3] > 0; near = nd.distance_transform_edt(~m); m |= al & (near < 3) & ~(f.a[..., 3] > 128); lap = al & (near < max(2, round(R * 3 / q))); a = f.a.copy(); a[m] = 0; b = f.a.copy(); b[~(m | lap)] = 0; c = p.cuff      # (the soft edge of the outline goes along)
+    if c: x0, y0, x1, y1 = min(x, c.box[0]), min(y, c.box[1]), max(x + q * al.shape[1], c.box[0] + c.box[2] * c.a.shape[1]), max(y + q * al.shape[0], c.box[1] + c.box[2] * c.a.shape[0])
+    else: x0, y0, x1, y1 = x, y, x + q * al.shape[1], y + q * al.shape[0]
+    size = int(np.ceil((x1 - x0) / q)), int(np.ceil((y1 - y0) / q)); put = lambda g, bx: cv2.warpAffine(np.dstack([g[..., :3] * (g[..., 3:] / 255.), g[..., 3]]).astype(np.float32), np.float32([[bx[2] / q, 0, (bx[0] - x0) / q], [0, bx[2] / q, (bx[1] - y0) / q]]), size, flags=cv2.INTER_LINEAR); hi = put(b, f.box); lo = put(c.a, c.box) if c else np.zeros_like(hi); z = hi + lo * (1 - hi[..., 3:] / 255); z[..., :3] /= np.maximum(z[..., 3:], 1e-3) / 255; z = z.round().clip(0, 255).astype(np.uint8); ys, xs = np.nonzero(z[..., 3]); z = z[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    p.fore, p.cuff = Pic(a, f.box, f.j), Pic(z, (x0 + q * float(xs.min()), y0 + q * float(ys.min()), q), c.j if c else f.j)
+
+
 def _mirror(p, x):
     """a picture and its joints, turned over at the line x"""
     X, Y, q = p.box; w = p.a.shape[1] * q; j = {k: [2 * x - v[0], v[1]] if k in ("S", "E", "W") else v for k, v in p.j.items()}; return Pic(p.a[:, ::-1].copy(), (2 * x - X - w, Y, q), j)
@@ -175,6 +205,7 @@ def hanging(cast, hands):
         if not L: continue
         if miss := [h for h in L if h not in hands or hands[h].holds]: raise Bad(f"[body.arm_{s}] hands: {miss[0]!r} is no hand of [hands] that holds nothing")
         n = f"hang_{s}"; u, f = _pic(d / n / "upper.png", ("S", "E")), _pic(d / n / "fore.png", ("E", "W")); p = _pic(d / f"hands/own_{s}/palm.png", ("W", "dir", "width")); hands[f"own_{s}"] = Hand(f"own_{s}", p, None, np.array(p.j["W"], float), _unit(p.j["dir"]), float(p.j["width"]), s, None, None, None); o[s] = Pose(n, s, u, f, np.array(u.j["S"], float), np.array(f.j["E"], float), np.array(f.j["W"], float), f"own_{s}", "body", (0, 0, 0), (0, 0, 0, 0), None, [f"own_{s}", *L], cuff=_pic(d / n / "cuff.png") if (d / n / "cuff.png").exists() else None)
+        if o[s].cuff: _behind(o[s])
     return o
 
 
