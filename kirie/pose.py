@@ -262,6 +262,11 @@ class Arm:
         cuff = float(np.nanpercentile(Wd[i0 + int(.60 * n):i0 + int(.80 * n)], 60)); r = np.minimum(Wd / 2, .75 * cuff); C = nd.gaussian_filter1d(np.interp(np.arange(al.shape[0]), rows, (E - side * r)[rows]), .03 * n); at = lambda t: np.array([C[int(i0 + t * n)] * q + box[0], (i0 + t * n) * q + box[1]])
         top = float(np.nanmedian(r[i0 + int(.05 * n):i0 + int(.15 * n)])) / n; s = spec or {}; self.r = float(s["wide"][0]) / 2 if "wide" in s else cuff / 2 * q; self.S = np.array(s.get("shoulder", at(max(top, .06))), float); self.E = np.array(s.get("elbow", at(.47)), float); self.Wr = np.array(s.get("wrist", at(.80)), float); self.tip = at(.99)
         low = [i for i in rows if i > i0 + .45 * n]; x = np.arange(al.shape[1]); far = [float((-side * (x[al[i]] - C[i])).max()) for i in low]; self.span = max(self.r, float(np.percentile(far, 99.5)) * q / 1.45 if far else 0.0)      # how far towards the body forearm and hand reach: all of that turns with them. Measured from a slim wrist alone, the fingertips stayed behind and smeared
+        if "elbow" in s or "wrist" in s:                                                   # joints that somebody named: a wide sleeve lies differently about them than about the ones measured above
+            yy, xx = np.nonzero(al[::8, ::8]); P = np.stack([xx, yy], 1) * 8 * q + [box[0], box[1]]
+            for J, from_ in ((self.Wr, self.E), (self.E, self.S)):
+                d = (J - from_) / np.hypot(*(J - from_)); n = np.array([-d[1], d[0]]); v = (P - J)[(P - J) @ d > -.65 * self.r] @ n * np.sign(np.array([-side, 0]) @ n)
+                if len(v): self.span = max(self.span, float(np.percentile(v, 99.8)) / 1.45)
 
     def bend(self, P, elbow, wrist):
         """degrees, + is outwards and up. What turns with a joint is settled on the arm as it is drawn: a hand that the wrist has already turned inwards is still a hand, and goes with the elbow whole"""

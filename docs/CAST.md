@@ -299,6 +299,19 @@ The rig reads nothing but these files, whoever made them. Each picture is an RGB
 | `design/POSE.png` | `at`, `px` | not read by the rig: the picture that `kirie draw NAME --arms` traces ([DRAW.md](DRAW.md) "From a design picture"). Traced `upper` and `fore` have `"free": true`: they end as the design shows them, without the half circle, and at rest lie over each other as in the design |
 | `hang_r/upper.png`, `fore.png`, `hands/own_r/palm.png` | as above | her hanging arm without its hand, and that hand; only with `hands` in `[body.arm_r]` |
 
+**Arms without a round joint** (`"free": true` in the json of `upper.png` and `fore.png`; all poses of a character are of one kind). They are cut from one drawing of the whole arm, or drawn after one, and nobody has to draw a joint:
+
+- `upper.png` and `fore.png` are what that drawing shows. The forearm has the whole ink of the elbow that can be seen. Where it hides the upper arm, that goes on underneath as cloth would, well past the joint, with an ink line where it ends.
+- `POSE/cuff.png` (left out: none) is what one sees of the cuff's inside: its far rim and the dark opening. It lies behind the hand and goes with the forearm. The near rim is part of `fore`; the wrist goes on under it.
+- `side = "both"`: `upper_l`, `fore_l`, `cuff_l` and a hand of its own, `hand_l = "NAME"` in `[arms.POSE]` (its `side` is "l", it holds the same thing).
+- `palm.json` may say `wrist` (width of the wrist) and `view` ("palm", "back" or "grip"): the gate `size` measures by them. `[arm_size]` in the character file has other proportions than the soft hand and wide cuff it expects: `length`, `palm`, `wrist`, `cuff`, each `[from, to]` (docs/GATES.md).
+- One thing in two poses: a second picture of it says `same = "tea"` in its `[things.NAME]`. Straight from the one pose to the other it is then never gone, stands upright and stays at one place while the hands change. `straw = [foot, tip]` in the json of both: the straw leans over on the way.
+- `design/POSE.png`, `POSE.json` (`at`, `px`): the picture they come from. The gate `rest` compares.
+- The hanging arm needs no pieces: it bends as one picture. `joints` in `[body.arm_r]` (`shoulder`, `elbow`, `wrist`, shares of the master) says where, if measuring gets it wrong in a wide sleeve; `wide = [0.17, 0]` there is the sleeve's width at the elbow: the wider, the softer it bends. Another hand on it (`hands` in `[body.arm_r]`) needs `hang_r/upper.png`, `fore.png`, `cuff.png` and `hands/own_r/palm.png`.
+- Between a pose of one arm and one of both let the arm hang for a moment. Straight across works, but the sleeve is crushed for some frames.
+
+`python -m kirie.arms_cut RUN SPEC.py` cuts all of these files out of design pictures by rough polygons; `examples/suzu/arms_cut.py` and `arms_traced.toml` are Suzu's.
+
 `kirie/arms.py` checks them and says what is missing. Its `cut()` makes the two pieces with their joint from an arm drawn in one. `examples/suzu/arms.toml` and `arms.py` are a character with stand-ins made that way, to try all this before anything is drawn; `examples/suzu/arms_drawn.toml` is one for `kirie draw NAME --arms` ([DRAW.md](DRAW.md)), where a language model draws all of these files.
 
 | Parameter | |

@@ -1,0 +1,103 @@
+# Suzu's arms in other poses, cut out of design pictures (arms_cut.py) or drawn after them (`kirie draw --arms`). In [body.arm_r] of the figure: hands = ["wave"], and in both arms the joints of the wide sleeve (shares of the master):
+#   arm_r: joints = {shoulder = [0.17226, 0.72254], elbow = [0.11998, 0.84637], wrist = [0.09033, 1.16635], wide = [0.17, 0.0]}
+#   arm_l: joints = {shoulder = [0.83014, 0.71186], elbow = [0.87985, 0.84637], wrist = [0.91909, 1.16635], wide = [0.17, 0.0]}
+
+[arms.tea]
+side = "r"
+elbow = [0.1138, 0.8658]
+wrist = [0.1941, 0.6550]
+part = "her right arm raised in front of her, a cup of bubble tea in the hand"
+hand = "tea"
+hands = []
+over = "hair"
+depth = [0.0, 0.3, 0.7]
+reach = [0.25, 0.4, 0.5, 0.3]
+way = "in"
+
+[arms.sip]
+side = "r"
+elbow = [0.1447, 0.8381]
+wrist = [0.3053, 0.6624]
+part = "her right arm raised, the cup at her mouth, the straw between her lips"
+hand = "sip"
+hands = []
+over = "hair"
+depth = [0.0, 0.3, 0.8]
+reach = [0.2, 0.3, 0.4, 0.3]
+way = "in"
+
+[arms.peace]
+side = "r"
+elbow = [0.0977, 0.7964]
+wrist = [0.2213, 0.4977]
+part = "her right arm raised, a peace sign held at her cheek, the back of the hand to us"
+hand = "peace"
+hands = ["wave"]
+over = "head"
+depth = [0.0, 0.2, 0.7]
+reach = [0.3, 0.3, 0.3, 0.3]
+way = "in"
+
+[arms.wave]
+side = "r"
+elbow = [0.0829, 0.8011]
+wrist = [0.1015, 0.5209]
+part = "her right arm raised beside her, a small wave, the palm to us"
+hand = "wave"
+hands = ["peace"]
+over = "head"
+depth = [0.0, 0.1, 0.3]
+reach = [0.3, 0.3, 0.3, 0.3]
+way = "in"
+
+[arms.mug]
+side = "both"
+elbow = [0.1509, 0.9028]
+wrist = [0.2991, 0.8242]
+part = "both arms bent before her chest, both hands round one mug"
+hand = "mug"
+hand_l = "mug_l"
+over = "hair"
+depth = [0.0, 0.3, 0.7]
+reach = [0.3, 0.3, 1.5, 0.2]
+
+[hands.tea]
+side = "r"
+part = "her right hand closed round a cup, seen from the back"
+holds = "tea"
+
+[hands.sip]
+side = "r"
+part = "her right hand round the same cup, held up to her mouth"
+holds = "tea_sip"
+
+[hands.peace]
+side = "r"
+part = "her right hand making a peace sign, its back to us"
+
+[hands.wave]
+side = "r"
+part = "her right hand open, the palm to us"
+
+[hands.mug]
+side = "r"
+part = "her right hand round the side of a mug, seen from the back"
+holds = "mug"
+
+[hands.mug_l]
+side = "l"
+part = "her left hand under the mug, the thumb on its front"
+holds = "mug"
+
+[things.tea]
+part = "a clear cup of bubble tea with a lid and a lilac straw"
+upright = 1.0
+
+[things.tea_sip]
+part = "the same cup, its straw leaning over to her lips"
+upright = 1.0
+same = "tea"
+
+[things.mug]
+part = "a big round black mug with a cat's face, whipped cream and two pink marshmallows on it"
+upright = 1.0

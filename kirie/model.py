@@ -1,7 +1,7 @@
 """A thin builder over Mochi Maker's command file. Every object is described by a function from parameter values to where
 its rest points go, in master pixels; this turns that into keyforms in each deformer's own space. Because all rest spaces
 are straight rectangles, a point's place in a deformer is arithmetic."""
-import itertools, json, pathlib, shutil, subprocess
+import itertools, json, os, pathlib, shutil, subprocess
 import numpy as np
 from PIL import Image
 
@@ -10,7 +10,7 @@ PIN = "3974fe221d6fcbd8036bf67a31a929ef62e05431"
 
 
 def mochi(*a, **k):
-    r = subprocess.run(["node", "--max-old-space-size=6144", str(TOOL / "packages/cli/bin/mochi-maker.js") if (TOOL / "packages/cli/bin/mochi-maker.js").exists() else str(TOOL / "packages/cli/dist/main.js"), *map(str, a)], capture_output=True, text=True, **k)
+    r = subprocess.run(["node", "--max-old-space-size=6144", str(TOOL / "packages/cli/bin/mochi-maker.js") if (TOOL / "packages/cli/bin/mochi-maker.js").exists() else str(TOOL / "packages/cli/dist/main.js"), *map(str, a)], capture_output=True, text=True, env={**os.environ, "MOCHI_MAKER_FEATURES": "glue"}, **k)
     if r.returncode: raise SystemExit(f"mochi-maker {a[0]}: {(r.stderr or r.stdout).strip()[-1800:]}")
     return r.stdout
 

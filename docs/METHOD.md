@@ -82,6 +82,11 @@ A hand that is led up to the mouth does not turn its arm like the hands of a clo
 What two hands hold hangs on neither: two arms that each carry their hand would let it slide. The thing goes with her chest, the hands are part of it, and each arm reaches for its hand.
 A hand changes in the flick of a wrist, but a cup in it can not be gone in one frame. So the arm dips towards the place where poses change and the cup fades on the way down; the new hand comes up. Nothing else on her is ever half transparent.
 
+**A sleeve has no joint.** Upper arm and forearm that end in the same half circle turn like two sausages on a pin. Drawn from life the elbow is one sack of cloth, and most of it belongs to the forearm. So the arm is drawn whole and cut where the drawing has a line, and both pieces bend by one field about the elbow (`kirie/arms_free.py`):
+each place takes part in the elbow's turn by a share that depends on where it lies, not on which piece it is on. What met at rest meets in every pose. A model file has no such thing as shares, but it has glue: every piece is there three times, on the upper arm's chain, on the forearm's, and on one that turns by half; two are never seen and glue draws the third to them,
+point by point. That works at any angle and for any number of causes, where keyforms would have to be made for all of them together.
+The drawing changes where the two are most alike: that angle is looked for, and just before it the sleeve that goes takes on the outline of the one that comes. Both sides of the change run through one smooth curve, so the arm is fast there. Two poses with the same cup meet half way: both hands turn in their wrists until the cup stands at one place.
+
 **An open jacket is five parts**, not two: each sleeve with its hand, each front panel, and the inside of its back. Panel and sleeve in one picture look fine until the elbow bends.
 
 ## 5. Gates, tickets, and a loop

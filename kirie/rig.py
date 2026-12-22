@@ -415,7 +415,7 @@ def build(cast, f, out, atlas=4096):
         section("HairTucked", T[below])
         return lambda: section("HairFront", T[~below])
 
-    made, hats = {}, {}; poses = arms.Rig(cast, B, m, P, S, phys)
+    made, hats = {}, {}; poses = arms.rig(cast, B, m, P, S, phys)
     if poses.poses and not {f"arm_{p.side}" for p in poses.poses} <= set(far): raise ValueError("[arms] needs the whole figure (kirie whole): an upper body has no arm that could go")
     for k in cast.order:
         if cast.parts[k].get("shape") == "hat": _solid(cast, H, k, None, None, tex, (W_, H_), hats); H.cover = hats[k].cover()
@@ -544,7 +544,7 @@ def build(cast, f, out, atlas=4096):
     owner = {"HairBack": "hair_back", "Body": "body", "Neck": "body", "Head": "head", "EarR": "head", "EarL": "head", "FarCheekR": "head", "FarCheekL": "head", "HairFront": "hair_front", "HairTucked": "hair_front", **{"".join(w.title() for w in k.split("_")): k for k in cast.order}}; owner |= {n + c: k for k, n in NAMES.items() for c in "LR"}
     if far: owner = {i: q for i, q in owner.items() if i not in ("Body", "Neck")}
     mine = {"Body": "body", "Neck": "body", **{"".join(w.title() for w in q.split("_")): q for q in far if q != "body"}} if far else {}
-    (m.out / "parts.json").write_text(json.dumps(dict(cels={i: owner[i] for i in m.meshes if i in owner}, sheets={i: [far[q][0].sheet, q] for i, q in mine.items() if i in m.meshes}, at=m.at.tolist(), size=[m.W, m.H], drawn=drawn, meshes=m.meshes, **({"arms": poses.info} if poses.info else {}), **({"hanging": poses.hands_down} if poses.hands_down else {})))); log = m.write(cast.t.get("name", cast.name), extra, atlas=o.get("atlas", atlas)); return m, log
+    (m.out / "parts.json").write_text(json.dumps(dict(cels={i: owner[i] for i in m.meshes if i in owner}, sheets={i: [far[q][0].sheet, q] for i, q in mine.items() if i in m.meshes}, at=m.at.tolist(), size=[m.W, m.H], drawn=drawn, meshes=m.meshes, **({"arms": poses.info} if poses.info else {}), **({"twins": sum(poses.twins.values(), [])} if getattr(poses, "twins", None) else {}), **({"hanging": poses.hands_down} if poses.hands_down else {})))); log = m.write(cast.t.get("name", cast.name), extra, atlas=o.get("atlas", atlas)); return m, log
 
 
 FPS = 60                                                                                # the physics steps at this rate whatever the program draws at: without it a swing takes twice as long to settle at 30 frames a second as at 120

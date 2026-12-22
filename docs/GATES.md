@@ -58,8 +58,8 @@ Only where the character file has `[arms]`. `joint` and `hand` look at the files
 | Gate | Measures | Catches |
 |---|---|---|
 | `joint` | upper arm and forearm as shares of the hanging arm's (0.5 to 1.08); how far its shoulder is from hers, in half face widths; how much wider one side of the elbow is than the other; `POSE+HAND`: the hand's width in that of the cuff | an arm that does not fit her |
-| `hand` | the palm's width in half face widths, its ink line against that of her arm, its skin against hers (largest difference of a channel) | a hand from another drawing |
-| `switch` | at eleven points of every switch, from the hanging arm, from pose to pose and from hand to hand: one whole arm a side with one hand, nothing half transparent. `begins`, `changes`: how far the outline of the arm jumps where one drawing takes over from the other, in half face widths, nine tenths of it, without the hand | two arms, no arm, an arm that fades, a jump |
+| `hand` | the palm's width in half face widths, its ink line against that of her arm (0.6 to 1.5; arms without a round joint from 0.3: fingers want a thinner line than sleeves), its skin against hers (largest difference of a channel) | a hand from another drawing |
+| `switch` | at eleven points of every switch, from the hanging arm, from pose to pose and from hand to hand: one whole arm a side with one hand, nothing half transparent. `begins`, `changes`: how far the outline of the arm jumps where one drawing takes over from the other, in half face widths, nine tenths of it, without the hand (0.12; arms without a round joint 0.15, from pose to pose 0.26: whole drawings of their own differ more than two halves of one sleeve do; looked at frame by frame) | two arms, no arm, an arm that fades, a jump |
 | `switch` `POSE THING` | how much of what she holds comes or goes within a tenth of a change (0.65 at most) | a cup that is there in one frame and gone in the next |
 | `switch` `hanging` | another hand on the hanging arm: one arm, one hand, no jump where the stiff copy takes over | the same |
 | `elbow` | from the elbow to the nearest gap, and how far the outline stands out on its outer side, in radii of the joint (0.8 to 1.2); `going`: the hanging arm on its way | a joint that opens, a pinch, a knuckle |
@@ -67,6 +67,11 @@ Only where the character file has `[arms]`. `joint` and `hand` look at the files
 | `through` | the share of forearm, hand and thing that is covered by something they should lie over | an arm that goes behind her hair |
 | `through` `under` | the longest edge of a skirt, a torso, a leg that runs along the hanging arm's outline just inside it, in half face widths. By its shape: on black cloth ink cannot be told from paint, and `bare` sees nothing there | a cel that ends where the arm hung: a hole as soon as it goes up |
 | `grip` | how far the thing moves in the palm; how much of it can be seen, how much the fingers cover; by how many degrees it tips where it should stand upright | a cup that slides, floats or spills |
+| `size` | arms without a round joint: the hand's length (wrist to farthest fingertip) in her head's height, the palm's width, the wrist's and the cuff's in the hand's length. A hand round a thing: only wrist and cuff, and only whether they are too thin | thin hands, wrists like stalks, cuffs that fit like a ring |
+| `rest` `arm POSE` | the posed arm on the figure against its design picture: per cent of the arm's pixels with another colour (6 at most) | a piece out of place, a gap, a missing part |
+| `hole` `arm POSE` | arms without a round joint: how much of the sleeve is holes and clefts when it bends and on its way, in half face widths squared, above what it has at rest | upper arm and forearm that come apart |
+| `elbow` on such an arm | the share of the cloth that lies on its face: in the reach of the pose, and on the way there | a bend so sharp that the cloth folds over itself |
+| `switch` `POSE+POSE THING` | one thing in two poses: its least opacity on the way, and how far it jumps when the hands change | a cup that blinks |
 | `cloth` | on any figure with wide sleeves: how far the cloth below the hand leaves the vertical when the arm is spread and bent, in degrees (20 at most) | a sleeve that bends like a hook |
 | `bare`, `stretch` | as above, with the arms up | what was never drawn under the arm; an arm like rubber |
 
@@ -76,9 +81,12 @@ cels.
 `rig/core-check.mjs` loads the file in Live2D's own Cubism Core (their library, from their server, under their licence) and compares every
 point with ours.
 
+**Where the limits of `size` come from.** A reviewer measured a reference picture of a soft, chubby figure (hand .46 to .56 of the head, wrist .33 to .46 and cuff .58 to .85 of the hand). Pictures that were then approved by eye have .59 to .61, .27 to .32 and .54 to .59, measured from the wrist joint, which lies inside the cuff. The limits hold both
+(.46 to .62, .26 to .46, .40 to .85; palm .45 to .70, for some drawers count the ball of the thumb in). A slim or a small figure needs its own: `[arm_size]`.
+
 ## Can they be trusted?
 
-`kirie sabotage NAME` breaks a good character on purpose, one fault at a time (19 of the cels, 27 of the rig, 17 of arms in other poses; a few need long hair, a whole figure, something worn on the head or a raised arm), and looks whether the gate meant for it fails. Every gate has at least one. `--only FAULT...` tries single ones. It has been worth
+`kirie sabotage NAME` breaks a good character on purpose, one fault at a time (19 of the cels, 27 of the rig, 24 of arms in other poses; a few need long hair, a whole figure, something worn on the head or a raised arm), and looks whether the gate meant for it fails. Every gate has at least one. `--only FAULT...` tries single ones. It has been worth
 its time: the first run missed three faults. Two were repaired by a later step before any gate saw them. The third was a real blind spot: a
 clean cut counted as "inked" because dark strands cross it.
 
