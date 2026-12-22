@@ -127,7 +127,7 @@ class Layer:
             if a < z: k = (u >= a) & (u <= z); P, u = P[k], u[k]
             else: P, u = np.vstack([P[u >= a], P[u <= z]]), np.r_[u[u >= a], u[u <= z] + n]
         W = np.interp(np.linspace(0, 1, len(P)), np.linspace(0, 1, len(given)), given) if len(given) > 1 else np.full(len(P), given[0])
-        if b.rimw is not None and len(P): m = np.interp(u % n, np.arange(n + 1), np.r_[b.rimw, b.rimw[0]]); W = np.where(m > 0, m, W); W = nd.gaussian_filter1d(W, 14 / step, mode="nearest")
+        if b.rimw is not None and len(P): m = np.interp(u % n, np.arange(n + 1), np.r_[b.rimw, b.rimw[0]]); W = np.where(m > 0, m, W); W = nd.gaussian_filter1d(W, 6 / step, mode="nearest")
         for c in np.flatnonzero(b.corner):                                                 # at a sharp tip two lines run into one: each gives half
             i = int(np.argmin(np.abs(u % n - c))) if len(P) else 0
             if 6 < i < len(P) - 7: v, w = P[i - 6] - P[i], P[i + 6] - P[i]; a = np.degrees(np.arccos(np.clip(v @ w / max(np.hypot(*v) * np.hypot(*w), 1e-6), -1, 1))); t = np.hypot(*(P - P[i]).T) / max(1.6 * W[i], 1e-6) if a < 70 else None; W = W if t is None else W * (1 - (.62 - .62 * a / 70) * np.exp(-t * t))
@@ -267,3 +267,49 @@ class Snap:
             two = (rimw[k] > 0) & ok; w = w.sum(0) + q; md = float(np.percentile(w[two], 40)) if two.sum() > 5 else 0.0; w = np.where(two, np.clip(w, .5 * md, 1.3 * md), np.where(ok & dark[np.arange(len(S)), c0], md, 0)); near_ = lambda v: (lambda i: float(np.median(i)) if len(i) else 0.0)(w[(np.abs(u - v) < .35) & (w > 0)]); s.rimw = np.array([near_(v) for v in keep]); z = s.rimw > 0; s.rimw = np.where(z, np.where(z, nd.median_filter(np.where(z, s.rimw, md), 3, mode="wrap"), 0), 0)      # one point beside a junction does not make the line fat
         if s.kind == "ink": s.width = [max(1.0, float(v)) for v in np.interp(keep, u, w)]
         return float(ok.mean()), float(np.abs(d[ok]).mean())
+
+    def follow(self, s, hidden=None):
+        """the last hand on a line that lies on the master's already: its middle and its width are read off the master's two edges, all along, so it swells and tapers as the artist's does. Where the line runs
+        into something dark, or something lies over it, it goes on as it did. -> share of it that was read"""
+        if s.kind not in ("fill", "ink") or s.blur or s.alpha != 1 or len(s.P) < 2: return 0.0
+        step = 1.5; B = pieces(s.P, s.corner, s.closed); S, u = sample(B, step); S, u = (S[:-1], u[:-1]) if s.closed else (S, u); n = len(S)
+        if n < 12: return 0.0
+        wrap = "wrap" if s.closed else "nearest"; T = (np.roll(S, -2, 0) - np.roll(S, 2, 0)) if s.closed else np.gradient(S, axis=0); N = np.c_[-T[:, 1], T[:, 0]] / np.maximum(np.hypot(*T.T), 1e-9)[:, None]
+        q = .5; w0 = self.line; far = 3.2 * w0; off = np.arange(-far, far + q / 2, q); mid = len(off) // 2; L = self._look(S, N, off); ink = self.ink if s.kind == "fill" or s.color is None else lab(np.array([[s.color]], np.float32))[0, 0]; D = np.sqrt(((L - ink) ** 2).sum(-1)); row = np.arange(n)
+        near = int(round(.7 * w0 / q)); band = D[:, mid - near:mid + near + 1] + .15 * np.abs(off[mid - near:mid + near + 1])[None]; c0 = band.argmin(1) + mid - near; ok = D[row, c0] < 16; E = np.zeros((2, n))
+        for a, sg in enumerate((1, -1)):                                                    # from the darkest place outwards: where it is half as light as what lies beyond
+            i = np.clip(c0[:, None] + sg * np.arange(0, int(2.6 * w0 / q)), 0, len(off) - 1); d = np.take_along_axis(D, i, 1); top = np.maximum.accumulate(d, 1)[:, -1]; th = .5 * np.minimum(top, 70) + .5 * D[row, c0]; ok &= top > 26; over = d > th[:, None]; j = np.maximum(over.argmax(1), 1); hit = over.any(1); ok &= hit; a0, a1 = d[row, j - 1], d[row, j]; E[a] = (j - 1 + np.clip((th - a0) / np.maximum(a1 - a0, 1e-6), 0, 1)) * q
+        w = E.sum(0); d = off[c0] + (E[0] - E[1]) / 2; ok &= (w < 2.4 * w0) & (w > .8)
+        if hidden is not None: ok &= ~hidden(S)
+        k = max(9, int(3 * w0 / step) | 1); ok &= (np.abs(d - nd.median_filter(d, k, mode=wrap)) < .45 * w0) & (np.abs(w - nd.median_filter(w, k, mode=wrap)) < .7 * w0); ok = nd.binary_opening(ok, iterations=2)
+        if s.closed and s.corner.any():                                                    # at a corner the cut across the line says nothing
+            at = np.searchsorted(u, np.flatnonzero(s.corner)); c = np.zeros(n, bool); c[at[at < n]] = True; ok &= ~nd.binary_dilation(np.tile(c, 3), iterations=max(2, int(.8 * w0 / step)))[n:2 * n]
+        if ok.mean() < .08: return float(ok.mean())
+        z = np.flatnonzero(ok); x = np.arange(n); full = (lambda v: np.interp(x, np.r_[z - n, z, z + n], np.tile(v[z], 3))) if s.closed else (lambda v: np.interp(x, z, v[z])); gap = nd.distance_transform_edt(~np.tile(ok, 3))[n:2 * n] * step if s.closed else nd.distance_transform_edt(~ok) * step if not ok.all() else np.zeros(n)
+        d = full(d) * np.exp(-np.maximum(gap - 4 * w0, 0) / (4 * w0)); d = nd.gaussian_filter1d(d, 3.5 / step * 1.5, mode=wrap); w = nd.gaussian_filter1d(nd.median_filter(full(w), 5, mode=wrap), 2.5, mode=wrap); w = np.where(gap > 8 * w0, 0, w) if s.kind == "fill" else np.where(gap > 4 * w0, np.minimum(w, s.widths(u)), w)
+        Q = S + N * d[:, None]; m = len(s.P); U = np.r_[u, m] if s.closed else u; QQ = np.vstack([Q, Q[:1]]) if s.closed else Q; ww = np.r_[w, w[0]] if s.closed else w; f = lambda v: np.c_[np.interp(v, U, QQ[:, 0]), np.interp(v, U, QQ[:, 1])]; g = lambda v: np.interp(v, U, ww); keep, cn = list(np.arange(m, dtype=float)), list(s.corner)
+        for _ in range(4):                                                                 # its own points, and more where the way or the width asks for them
+            C, cu = sample(pieces(f(np.array(keep)), cn, s.closed), step); kk = np.array(keep + [m]) if s.closed else np.array(keep); v = np.interp(cu, np.arange(len(kk)), kk); e = np.maximum(np.hypot(*(C - f(v)).T), .7 * np.abs(g(v) - np.interp(v, kk, g(kk)))); new = []
+            for a in range(len(kk) - 1):
+                y = (cu >= a) & (cu < a + 1)
+                if y.sum() > 8 and e[y].max() > .9: new.append(float(np.interp(a + .5, np.arange(len(kk)), kk)))
+            if not new or len(keep) > 5 * m + 12: break
+            a = sorted([(v, c) for v, c in zip(keep, cn)] + [(v, False) for v in new]); keep, cn = [v for v, _ in a], [c for _, c in a]
+        # an edge of this shape that ends somewhere counts in its points
+        s.remap = (np.arange(m, dtype=float), np.searchsorted(keep, np.arange(m))) ; s.P, s.corner = f(np.array(keep)), np.array(cn, bool)
+        if s.kind == "fill": s.rimw = g(np.array(keep))
+        else:
+            v = g(np.array(keep)); given = np.asarray(s.width, float); x = np.linspace(0, 1, len(keep)); shape = np.interp(x, np.linspace(0, 1, len(given)), given) / max(given.max(), 1e-6)
+            for a, r in ((0, x), (-1, 1 - x)):                                             # an end that was meant to be thin runs out
+                if given[a] < .6 * given.max(): v = np.minimum(v, v.max() * np.clip(given[a] / given.max() + r / .18, 0, 1))
+            s.width = [max(.8, float(q)) for q in v]
+        return float(ok.mean())
+
+
+def reink(layer, snap, hidden=None, held=()):
+    """`Snap.follow` on every line of a part, but for those `held`"""
+    for s in layer.shapes:
+        if s.kind in ("fill", "ink") and s.id not in held: snap.follow(s, hidden)
+    for s in layer.shapes:
+        if s.kind == "edge" and s.span and (b := layer[s.on[0]]) is not None and getattr(b, "remap", None): a, i = b.remap; s.span = tuple(float(np.interp(v, a, i)) for v in s.span)
+    for s in layer.shapes: s.__dict__.pop("remap", None)

@@ -12,7 +12,7 @@ def waves(order, parts, only=None):
     """order: back to front -> [[parts of one session, ..], ..], front to back. The small parts of an eye share a session. A wave holds sessions whose parts lie beside each other: the features and what is in front of them, head and body, what hangs on the body"""
     S = []
     for k in order[::-1]:
-        if only and k not in only: continue
+        if only is not None and k not in only: continue
         if S and parts[k].get("tile") and parts[S[-1][-1]].get("tile"): S[-1].append(k)
         else: S.append([k])
     W = []; kind = lambda q: "tile" if parts[q[0]].get("tile") else "body" if q[0] in ("head", "body") or parts[q[0]].get("on") == "body" else q[0]
@@ -29,14 +29,14 @@ def hands():
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="kirie.easel_all", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("--by", help="who draws, as claude:MODEL:EFFORT or codex:MODEL:EFFORT. Without it: Astra low where codex is, else Opus low"); ap.add_argument("--by2", help="who mends what did not pass: the same, medium"); ap.add_argument("--dir", default="draw"); ap.add_argument("--only"); ap.add_argument("--minutes", type=float, default=25); ap.add_argument("--no-export", action="store_true")
+    ap = argparse.ArgumentParser(prog="kirie.easel_all", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("--by", help="who draws, as claude:MODEL:EFFORT or codex:MODEL:EFFORT. Without it: Astra low where codex is, else Opus low"); ap.add_argument("--by2", help="who mends what did not pass: the same, medium"); ap.add_argument("--dir", default="draw"); ap.add_argument("--only"); ap.add_argument("--minutes", type=float, default=25); ap.add_argument("--no-export", action="store_true"); ap.add_argument("--finish", action="store_true", help="everything is drawn: only the finished figure is judged and mended")
     a = ap.parse_args(argv); a.by = a.by or hands()[0]; a.by2 = a.by2 or hands()[1]; print(f"drawn by {a.by}, mended by {a.by2}", flush=True); c = Cast(a.run); D = c.run / a.dir; D.mkdir(exist_ok=True); t0 = time.time(); total = []; from .easel import Board
     judge = Board(str(c.run), dir=a.dir); ok = lambda s, p: judge.passes(p, {"bare": 0, **s})
-    def session(parts, by, mend=False):
-        d = f"{a.dir}/_{parts[0]}{'_2' if mend else ''}"; q = [sys.executable, "-m", "kirie.easel_run", str(c.run), ",".join(parts), "--by", by, "--dir", d, "--seed", a.dir, "--minutes", str(a.minutes), *(["--mend"] if mend else [])]; (c.run / d).mkdir(parents=True, exist_ok=True); r = subprocess.run(q, capture_output=True, text=True, cwd=ROOT)
+    def session(parts, by, mend=False, say=""):
+        d = f"{a.dir}/_{parts[0]}{'_3' if say else '_2' if mend else ''}"; q = [sys.executable, "-m", "kirie.easel_run", str(c.run), ",".join(parts), "--by", by, "--dir", d, "--seed", a.dir, "--minutes", str(a.minutes), *(["--mend"] if mend else []), *(["--say", say] if say else [])]; (c.run / d).mkdir(parents=True, exist_ok=True); r = subprocess.run(q, capture_output=True, text=True, cwd=ROOT)
         if r.returncode: print(f"  {parts}: {r.stderr[-400:]}", flush=True); return None
         R = json.loads(r.stdout.strip().splitlines()[-1]); total.append(R); return R, c.run / d
-    for w in waves(judge.order, c.parts, a.only and a.only.split(",")):
+    for w in waves(judge.order, c.parts, [] if a.finish else a.only and a.only.split(",")):
         with ThreadPoolExecutor(3) as ex: done = list(ex.map(lambda p: session(p, a.by), w))
         for parts, r in zip(w, done):
             if r is None: continue
@@ -46,8 +46,14 @@ def main(argv=None):
                 for p in bad:
                     s, z = r2[0]["parts"].get(p), R["parts"][p]; better = s and (ok(s, p) or s["found"] + s["colour"] - s["false"] - .01 * min(s["blob"], 2000) - .02 * s.get("bare", 0) > z["found"] + z["colour"] - z["false"] - .01 * min(z["blob"], 2000) - .02 * z.get("bare", 0)); print(f"            {p}: the second hand is {'better' if better else 'no better'}: {s}", flush=True)
                     if better: (D / f"{p}.txt").write_text((r2[1] / f"{p}.txt").read_text())
-    B = Board(str(c.run), dir=a.dir); share, o = B.left(); print(f"{share}% of her is drawn" + ("; nobody has drawn " + ", ".join(f"x {b[0]}-{b[2]} y {b[1]}-{b[3]}" for _, b in o) if o else "")); a.no_export or B.export(c.cels)
-    T = dict(minutes=round((time.time() - t0) / 60, 1), dollars=round(sum(r["dollars"] or 0 for r in total), 2), out=sum(r["tokens"]["out"] for r in total), sessions=len(total), drawn=share); (D / "total.json").write_text(json.dumps(dict(T, sessions_=total), indent=1)); print(json.dumps(T))
+    B = Board(str(c.run), dir=a.dir); W = B.whole(); by_part = {}                          # the finished figure: what no part was asked for goes back to the part it is nearest to, once
+    for _, p, w in W: by_part.setdefault(p, []).append(f"- {w}"); print(f"  the whole: {p}: {w}", flush=True)
+    for p, w in by_part.items():
+        if (r := session([p], a.by2 or a.by, True, "\n".join(w[:8]))) and (r[1] / f"{p}.txt").exists():
+            old = (D / f"{p}.txt").read_text(); was = B.passes(p, B.gate(p)[0]); (D / f"{p}.txt").write_text((r[1] / f"{p}.txt").read_text()); B2 = Board(str(c.run), dir=a.dir); size = lambda Q: sum(z for z, q, _ in Q if q == p); ok2 = (B2.passes(p, B2.gate(p)[0]) or not was) and size(B2.whole()) < size(W); print(f"            {p}: {'mended' if ok2 else 'no better, the old one stays'}", flush=True)
+            if not ok2: (D / f"{p}.txt").write_text(old)
+    B = Board(str(c.run), dir=a.dir); share, _ = B.left(); W = B.whole(); print(f"{share}% of her is drawn, {len(W)} places left"); a.no_export or B.export(c.cels)
+    T = dict(minutes=round((time.time() - t0) / 60, 1), dollars=round(sum(r["dollars"] or 0 for r in total), 2), out=sum(r["tokens"]["out"] for r in total), sessions=len(total), drawn=share, places=len(W)); (D / "total.json").write_text(json.dumps(dict(T, sessions_=total), indent=1)); print(json.dumps(T))
 
 
 if __name__ == "__main__": main()

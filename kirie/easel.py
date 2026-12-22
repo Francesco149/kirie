@@ -9,17 +9,17 @@ as pictures, so it cannot trace it with a script.
     python -m kirie.easel RUN --check [PART]                                         the same gates, by hand
 
 Parts are drawn from the front to the back. So all that covers a part is there when its turn comes, and what of it must show is known exactly."""
-import argparse, base64, io, json, sys, time
+import argparse, base64, io, json, re, sys, time
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 from .cast import FEATURES, Cast
-from .draw import INK, Layer, Shape, Snap, hexa, lab, parse
+from .draw import INK, Layer, Shape, Snap, hexa, lab, parse, reink
 from .ground import ground
 
 cv2.setNumThreads(3)
-LIM = dict(found=90.0, false=8.0, colour=98.5, blob=350, miss=30, bare=60, feature=93.0, speck=150, step=12.0, near=.4, border=88.0, stray=5.5)      # shares in percent, lengths and areas in units of the frame
+LIM = dict(found=90.0, false=8.0, colour=98.5, blob=350, miss=30, bare=60, feature=93.0, speck=150, step=12.0, near=.4, border=88.0, stray=5.5, hole=6)      # shares in percent, lengths and areas in units of the frame
 
 
 _far = lambda m: cv2.distanceTransform((~m).astype(np.uint8), cv2.DIST_L2, 5)               # how far every pixel is from the marked ones
@@ -244,12 +244,12 @@ class Board:
         C, A = self.mine(frame, None if part not in self.new else [p for p in self.order if p not in FEATURES or p in ("eye_white", part)], ss=2); R = self.ref(frame).astype(np.float32); o = C * A[..., None] + (255 - (255 - R) * .22) * (1 - A[..., None]); w = max(self.line / (frame[2] / 1000), 1.5); r_, m_ = self.thin(R, w), self.thin(C, w); z = nd.binary_dilation(A > .5, iterations=5); miss = r_ & z & (_far(m_) > 3.0); l, n = nd.label(nd.binary_dilation(miss, iterations=1)); sz = np.bincount(l.ravel()); sz[0] = 0; miss &= sz[l] > 40; o[miss] = (255, 0, 200); return Image.fromarray(o.clip(0, 255).astype(np.uint8))
 
     def gate(self, part):
-        """the part as a whole: tiles, so nothing small is lost in a large one -> (numbers, faults with the frame they are in)"""
+        """the part as a whole: tiles, so nothing small is lost in a large one -> (numbers, faults with the frame they are in). A part of which nothing shows has only its edges judged"""
         f = self.frame_of(part); n = max(1, round(f[2] / 1100)); s = f[2] / n; T, B = [], []
         for t in self.sides(part) if self.tile(part) else [(f[0] + i * s, f[1] + j * s, s) for j in range(n) for i in range(n)]:
             S, bad = self.judge(t, part)
             if S["area"] > 200: T.append(S); B += [(a, t, w) for a, w in bad]
-        a = sum(t["area"] for t in T) or 1; S = {k: round(sum(t[k] * t["area"] for t in T) / a, 1) for k in ("found", "false", "colour")}; S["blob"] = max([t["blob"] for t in T], default=0); E = self.raw_edges = self.edges(part, f); S["bare"] = int(sum(n for n, _ in E)); return S, sorted(B, key=lambda b: -b[0]), [(f, w) for _, w in E]
+        T = T or [dict(found=100.0, false=0.0, colour=100.0, blob=0, area=1)]; a = sum(t["area"] for t in T); S = {k: round(sum(t[k] * t["area"] for t in T) / a, 1) for k in ("found", "false", "colour")}; S["blob"] = max([t["blob"] for t in T], default=0); E = self.raw_edges = self.edges(part, f); S["bare"] = int(sum(n for n, _ in E)); return S, sorted(B, key=lambda b: -b[0]), [(f, w) for _, w in E]
 
     def done(self, part, leave=""):
         self.count["done"] += 1
@@ -264,9 +264,39 @@ class Board:
         if (ok or leave) and not nx: c, o = self.left(); out.append(f"Drawn by now: {c}% of her." + (" Nobody has drawn: " + "; ".join(f"x {b[0]}-{b[2]} y {b[1]}-{b[3]}" for _, b in o) if o else ""))
         (self.dir / "scores.json").write_text(json.dumps({**(json.loads((self.dir / "scores.json").read_text()) if (self.dir / "scores.json").exists() else {}), part: dict({k: float(v) for k, v in S.items()}, ok=bool(ok), leave=leave)}, indent=1)); return "\n".join(out), self.picture(self.frame_of(part), part)
 
+    def ink_all(self, part):
+        """the finished part once more along the master's own ink (`Snap.follow`), so its lines swell and taper as the artist's do. A shape that this makes worse keeps the line it had"""
+        import copy
+        if part in self.new or part not in self.layers: return
+        old = self.layers[part]; S0, B0, _ = self.gate(part); held = set(); hid = self.hidden(part)
+        for _ in range(4):
+            L = Layer(part); L.shapes = copy.deepcopy(old.shapes); reink(L, self.snap, hid, held); self.layers[part] = L; S, B, _ = self.gate(part); worse = [(a, f, w) for a, f, w in B if w.startswith("colour") and a > max(120, S0["blob"] * .6) and not any(w[:14] == w0[:14] and abs(a - a0) < 60 for a0, _, w0 in B0)]
+            if not worse and (self.passes(part, S) or not self.passes(part, S0)): return
+            for a, f, w in worse:
+                x, y = (float(v) for v in re.search(r"at (\d+),(\d+)", w).groups()); at, k = self.window(f); p = np.array([x * k + at[0], y * k + at[1]])
+                for s in old.shapes:
+                    if s.kind in ("fill", "ink") and len(s.P) and np.hypot(*(s.curve(6.0)[0] - p).T).min() < max(24 * k, 2.5 * self.line): held.add(s.id)
+            if not worse: break
+        self.layers[part] = old
+
+    def whole(self):
+        """gate on the finished figure: what no part is asked for. -> [(size, part, words)]: places of her that nobody drew, and paint where the drawing is empty, each with the part it most likely belongs to"""
+        s = float(max(self.W, self.H)); n = 1600; f = ((self.W - s) / 2, (self.H - s) / 2, s); C, A = self.mine(f, None, n); k = s / n; e = np.abs(self._ref(f, n).astype(np.float32) - self.bg).max(-1); w = max(2, int(round(.45 * self.line / k))); out = []; back = [p for p in self.order if p in self.layers and p not in self.new and not self.tile(p)]
+        near = {p: _far(cv2.resize(self.alpha(p, f), (n, n)) > .5) for p in back}
+        for name, m in (("nobody has drawn this place of her", (e > 24) & (A < .5)), ("there is paint where the drawing is empty", (e < 6) & (A > .5))):
+            l, c = nd.label(nd.binary_opening(m, iterations=w))
+            for i, z in enumerate(nd.find_objects(l)):
+                q = l[z] == i + 1; a = int(q.sum() * k * k / self.line ** 2)
+                if a < LIM["hole"]: continue
+                touch = [(float(np.percentile(near[p][z][q], 20)), p) for p in back]; best = min(t for t, _ in touch); p = next(p for p in back if near[p][z][q].min() <= max(best, 2) + 5 * self.line / k); b = [(z[1].start) * k + f[0], z[0].start * k + f[1], z[1].stop * k + f[0], z[0].stop * k + f[1]]; m_ = max(b[2] - b[0], b[3] - b[1]); r = max(2.2 * m_, 300.0); fr = ((b[0] + b[2] - r) / 2, (b[1] + b[3] - r) / 2, r); u = [int((b[j] - fr[j % 2]) * 1000 / r) for j in range(4)]
+                out.append((a, p, f"frame {self._f(fr)}: {name}: x {u[0]}-{u[2]}, y {u[1]}-{u[3]}"))
+        for p in back: out += [(int(a), p, f"frame {self._f(f)}: {w}") for a, f, w in self.gate(p)[1] if w.startswith("colour") and a > LIM["blob"] * .4]      # patches it passed with that an eye still finds
+        return sorted(out, reverse=True)
+
     def export(self, cels):
         """the parts as cels where kirie looks for them, and each as an SVG"""
         from .cels import face_box
+        [self.ink_all(p) for p in self.order[::-1]]
         cels.mkdir(parents=True, exist_ok=True)
         for p, L in sorted(self.layers.items(), key=lambda q: bool(self.cast.parts.get(q[0], {}).get("tile"))):      # the face tile is found from the head
             if self.cast.parts.get(p, {}).get("tile"): b = face_box(self.cast); at, k, size = b[:2], (b[2] - b[0]) / 2048, (2048, 2048)

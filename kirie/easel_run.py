@@ -17,18 +17,19 @@ def claude():
     c = sorted(pathlib.Path.home().glob(".vscode/extensions/anthropic.claude-code-*/resources/native-binary/claude")); return str(c[-1]) if c else sys.exit("no claude command here")
 
 
-def task(c, parts, size, mend=False):
+def task(c, parts, size, mend=False, say=""):
     t = [f"The drawing is {size[0]} x {size[1]} pixels. Draw, in this order (from the front to the back):", ""]
     for k in parts: p = c.parts[k]; p = {q: str(p.get(q, "")).lstrip("+, ") if isinstance(p.get(q), str) else p.get(q) for q in p}; t += [f"`{k}`: {p['part']}.", f"  Hidden places: {p.get('hidden', '')}", f"  Not on it: {p.get('without', '')}.", *([f"  {p['note']}"] if p.get("note") else []), ""]
+    if say: return "\n".join(t + ["This is drawn already and has passed. But on the finished figure something is still wrong here, and this part is the likeliest place for it:", say, "Look at each place in the drawing, and let a `draw` with that frame show you yours. If it belongs to this part, put it right: add what is missing, take back what is too much. If it belongs to something else, leave it. Change nothing else. End with done."])
     return "\n".join(t + ["Another hand has drawn these already and they did not pass. Begin with `done` on each: it says what is wrong and shows it. Put that right, a whole window at a time: replace shapes by id, delete what does not belong, add what is missing. Keep what is good." if mend else "Begin with looks."])
 
 
 def main():
-    ap = argparse.ArgumentParser(prog="kirie.easel_run", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("parts"); ap.add_argument("--by", default="claude:sonnet:medium"); ap.add_argument("--raw", action="store_true"); ap.add_argument("--dir"); ap.add_argument("--minutes", type=float, default=25); ap.add_argument("--seed", help="a folder with parts that are drawn already (what lies in front)"); ap.add_argument("--mend", action="store_true", help="the parts are drawn already, by somebody else, and did not pass: put them right")
+    ap = argparse.ArgumentParser(prog="kirie.easel_run", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("parts"); ap.add_argument("--by", default="claude:sonnet:medium"); ap.add_argument("--raw", action="store_true"); ap.add_argument("--dir"); ap.add_argument("--minutes", type=float, default=25); ap.add_argument("--seed", help="a folder with parts that are drawn already (what lies in front)"); ap.add_argument("--say", default="", help="with --mend: what is wrong, and where"); ap.add_argument("--mend", action="store_true", help="the parts are drawn already, by somebody else, and did not pass: put them right")
     a = ap.parse_args(); kind, model, effort = a.by.split(":"); parts = a.parts.split(","); c = Cast(a.run); d = a.dir or f"draw_{model}-{effort}{'-raw' if a.raw else ''}"; D = c.run / d; D.mkdir(exist_ok=True)
     from PIL import Image
     if a.seed: [shutil.copy(f, D / f.name) for f in (c.run / a.seed).glob("*.txt") if a.mend or f.stem not in parts]
-    size = Image.open(c.master).size; brief = (ROOT / "prompts/easel.txt").read_text(); ask = task(c, parts, size, a.mend); srv = [sys.executable, "-m", "kirie.easel", str(c.run), "--dir", d, "--log", str(D / "log.jsonl"), *(["--raw"] if a.raw else [])]; env = {"PYTHONPATH": str(ROOT)}; t0 = time.time(); work = D / "empty"; work.mkdir(exist_ok=True); (D / "log.jsonl").unlink(missing_ok=True)
+    size = Image.open(c.master).size; brief = (ROOT / "prompts/easel.txt").read_text(); ask = task(c, parts, size, a.mend, a.say); srv = [sys.executable, "-m", "kirie.easel", str(c.run), "--dir", d, "--log", str(D / "log.jsonl"), *(["--raw"] if a.raw else [])]; env = {"PYTHONPATH": str(ROOT)}; t0 = time.time(); work = D / "empty"; work.mkdir(exist_ok=True); (D / "log.jsonl").unlink(missing_ok=True)
     (D / "brief.md").write_text(brief)
     if kind == "claude":
         cfg = D / "mcp.json"; cfg.write_text(json.dumps(dict(mcpServers=dict(easel=dict(command=srv[0], args=srv[1:], env=env)))))
