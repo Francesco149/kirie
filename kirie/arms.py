@@ -100,8 +100,9 @@ def load(cast):
     for n, t in T["arms"].items():
         s = t.get("side", "r")
         if (h := t.get("turn")) and (h not in hands or hands[h].holds or s == "both" or T["hands"].get(t.get("hand"), {}).get("holds")): raise Bad(f"[arms.{n}] turn = {h!r}: a hand of [hands] that holds nothing, for a pose of one arm that holds nothing")
-        for h in t.get("through", []):
-            if h not in hands or hands[h].holds or s == "both": raise Bad(f"[arms.{n}] through: {h!r} has to be a hand of [hands] that holds nothing, for a pose of one arm")
+        for q, k in (("through", "l" if s == "l" else "r"), ("through_l", "l")):           # (a pose of both arms has a list for each hand)
+            for h in t.get(q, []):
+                if h not in hands or hands[h].holds or hands[h].side != k or q == "through_l" and s != "both": raise Bad(f"[arms.{n}] {q}: {h!r} has to be a hand of [hands] that holds nothing, side = {k!r}" + (", and the pose one of both arms" if q == "through_l" else ""))
         if s not in ("r", "l", "both"): raise Bad(f"[arms.{n}] side = {s!r}: \"r\", \"l\" or \"both\"")
         if (h := t.get("hand")) not in hands: raise Bad(f"[arms.{n}] hand = {h!r}, and there is no [hands.{h}]")
         if (o := t.get("over", "hair")) not in OVER: raise Bad(f"[arms.{n}] over = {o!r}: one of {', '.join(OVER)}")
@@ -129,8 +130,8 @@ def load(cast):
 
 
 def steps(t):
-    """the hands on the way into a pose, in order: `through = ["a", "b"]`; `turn = "a"` is the short form for one"""
-    return list(t.get("through") or [t["turn"]] if t.get("through") or t.get("turn") else [])
+    """the hands on the way into a pose, in order: `through = ["a", "b"]`; `turn = "a"` is the short form for one; `through_l` those of her left hand, where the pose is one of both arms"""
+    return [*(t.get("through") or ([t["turn"]] if t.get("turn") else [])), *t.get("through_l", [])]
 
 
 def _leans(t, f):
