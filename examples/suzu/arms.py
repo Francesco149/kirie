@@ -21,14 +21,11 @@ def save(f, a, at, px, **j):
     f.with_suffix(".json").write_text(json.dumps(dict(at=[round(float(at[0] + x0 * px), 2), round(float(at[1] + y0 * px), 2)], px=px, **{k: np.round(v, 4).tolist() if not isinstance(v, str) else v for k, v in j.items()}), indent=1))
 
 
-def lay(a, box, M, to):
-    """a cel through a 2 x 3 matrix (master pixels to master pixels), on a sheet with its corner at `to` -> 1 px = 1 master pixel"""
-    p = a.astype(np.float32); p[..., :3] *= p[..., 3:] / 255; q = box[2]; T = np.array(M, float); T = np.c_[T[:, :2] * q, T[:, :2] @ np.array(box[:2]) + T[:, 2] - np.array(to[:2])]; o = cv2.warpAffine(p, T, (to[2], to[3]), flags=cv2.INTER_CUBIC).clip(0, 255); al = o[..., 3:]; return np.dstack([np.where(al > .5, o[..., :3] * 255 / np.maximum(al, .5), 0), al]).round().clip(0, 255).astype(np.uint8)
-
-
-def along(P0, P1, Q0, Q1):
-    """the bone P0 > P1 laid on Q0 > Q1: turned, and shortened along itself only (that is what foreshortening does to a sleeve)"""
-    u, v = _unit(np.subtract(P1, P0)), _unit(np.subtract(Q1, Q0)); k = np.hypot(*np.subtract(Q1, Q0)) / np.hypot(*np.subtract(P1, P0)); n, w = np.array([-u[1], u[0]]), np.array([-v[1], v[0]]); A = k * np.outer(v, u) + np.outer(w, n); return np.c_[A, np.array(Q0) - A @ np.array(P0)]
+def lay(a, box, P0, P1, Q0, Q1, to):
+    """a cel with the bone P0 > P1 laid on Q0 > Q1, on a sheet with its corner at `to`, 1 px = 1 master pixel: turned, and seen shorter as arms.pull does it: only the middle of a sleeve gives, both joints stay round"""
+    p = a.astype(np.float32); p[..., :3] *= p[..., 3:] / 255; q = box[2]; L, k = np.hypot(*np.subtract(P1, P0)), np.hypot(*np.subtract(Q1, Q0)) / np.hypot(*np.subtract(P1, P0)); u, v = _unit(np.subtract(P1, P0)), _unit(np.subtract(Q1, Q0)); yy, xx = np.mgrid[:to[3], :to[2]].astype(float); X, Y = xx + to[0] - Q0[0], yy + to[1] - Q0[1]; t, n = X * v[0] + Y * v[1], -X * v[1] + Y * v[0]
+    s = np.linspace(-2 * L, 3 * L, 5000); t = np.interp(t, s + (k - 1) * L * np.clip((s / L - .12) / .66, 0, 1), s); x, y = ((P0[0] + t * u[0] - n * u[1] - box[0]) / q).astype(np.float32), ((P0[1] + t * u[1] + n * u[0] - box[1]) / q).astype(np.float32)
+    o = cv2.remap(p, x, y, cv2.INTER_CUBIC).clip(0, 255); al = o[..., 3:]; return np.dstack([np.where(al > .5, o[..., :3] * 255 / np.maximum(al, .5), 0), al]).round().clip(0, 255).astype(np.uint8)
 
 
 def own(q):
@@ -41,7 +38,7 @@ def own(q):
 
 
 def pose(name, q, S, E, W):
-    A, box, sleeve, hand, Wr = own(q); up, fo, e, r = arms.cut(sleeve, box, A.S, A.E, Wr); lo = np.min([S, E, W], 0) - 750; hi = np.max([S, E, W], 0) + 750; to = (*lo, *(hi - lo).astype(int)); save(f"{name}/upper.png", lay(up, box, along(A.S, e, S, E), to), lo, 1.0, S=S, E=E); save(f"{name}/fore.png", lay(fo, box, along(e, Wr, E, W), to), lo, 1.0, E=E, W=W); print(name, "elbow", round(r), "bones", round(np.hypot(*np.subtract(E, S))), round(np.hypot(*np.subtract(W, E))), "hanging", round(np.hypot(*(A.E - A.S))), round(np.hypot(*(Wr - A.E))))
+    A, box, sleeve, hand, Wr = own(q); up, fo, e, r = arms.cut(sleeve, box, A.S, A.E, Wr); lo = np.min([S, E, W], 0) - 750; hi = np.max([S, E, W], 0) + 750; to = (*lo, *(hi - lo).astype(int)); save(f"{name}/upper.png", lay(up, box, A.S, e, S, E, to), lo, 1.0, S=S, E=E); save(f"{name}/fore.png", lay(fo, box, e, Wr, E, W, to), lo, 1.0, E=E, W=W); print(name, "elbow", round(r), "bones", round(np.hypot(*np.subtract(E, S))), round(np.hypot(*np.subtract(W, E))), "hanging", round(np.hypot(*(e - A.S))), round(np.hypot(*(Wr - e))))
 
 
 class Ink:
