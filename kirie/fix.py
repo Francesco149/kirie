@@ -75,6 +75,7 @@ def _trim(cast, R, tries):
 
 def run(cast, rounds=3, painter=None):
     from .painter import choose, config
+    if not (painter or choose("paint")): raise SystemExit(f"kirie fix sends cels back to an image model, and none is set up here. Cels that a language model drew go back to it: kirie check {cast.name}, then kirie draw {cast.name} --fix (docs/DRAW.md)")
     peels = config().get("painter", {}).get(painter or choose("paint"), {}).get("kind") == "comfy"; tries = cast.run / "tries"; tries.mkdir(exist_ok=True); log = []; done = set(); R = look(cast); n0 = len(R.bad())
     R = _trim(cast, R, tries)
     for k in [k for k in cast.parts if cast.parts[k].get("code") and badness(R, k)]: R = _code(cast, k, R, tries, log)      # a surface nobody sees at rest: code first, it costs nothing
