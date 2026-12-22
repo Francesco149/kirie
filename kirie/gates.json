@@ -13,6 +13,33 @@
  "restack_blob": 1.5,
  "restack_total": 8.0,
  "pair": 0.6,
+ "even": {
+  "long": 12,
+  "slant": 3,
+  "high": 2.5,
+  "in": 6,
+  "thick": 15,
+  "bend": 2,
+  "shape": 1.5
+ },
+ "even_eyes": 3.5,
+ "even_ears": 8,
+ "even_mend": {
+  "long": 30,
+  "slant": 12,
+  "high": 7,
+  "in": 12,
+  "thick": 20,
+  "bend": 5,
+  "shape": 1.5
+ },
+ "even_model": {
+  "long": 3,
+  "slant": 1,
+  "high": 0.8,
+  "in": 1.5,
+  "bend": 0.8
+ },
  "rest_total": 12.0,
  "bare_run": 6,
  "gap_area": 0.35,

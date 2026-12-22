@@ -110,7 +110,7 @@ notice at once. The brief became much stricter for the three whole figures: it n
 **What these runs do not prove.** Beni was started cold, and she did not go through untouched: several faults in this code came to light and were repaired on the way, and three of her parts (the coat, the dress, the back hair) needed tickets written by hand.
 So expect a new kind of hairstyle or coat to find something new. The gates will say where.
 
-**Other checks.** All exports were loaded in Live2D's own Cubism Core 5.1: consistent, every point within 0.0005 px of ours. `kirie sabotage` breaks a character in up to 35 ways, and the gate meant for each has to catch it ([docs/GATES.md](docs/GATES.md)).
+**Other checks.** All exports were loaded in Live2D's own Cubism Core 5.1: consistent, every point within 0.0005 px of ours. `kirie sabotage` breaks a character in up to 41 ways, and the gate meant for each has to catch it ([docs/GATES.md](docs/GATES.md)).
 The viewer's face tracking was driven with a test video in place of a webcam: head, mouth and gaze follow. Five models were loaded and driven by a live face in VTube Studio on Windows, with the settings `kirie vts` writes. Not tested: hand tracking, and phones.
 
 ## Limits

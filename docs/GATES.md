@@ -19,6 +19,7 @@ Limits are in `kirie/gates.json`. Lengths are permille of the canvas width, area
 | `nape` | how far the inner back hair hangs below the chin, in half face widths | a dark wedge over the shoulder in a tilt |
 | `chest` | where `bust` lies: head lengths (crown to chin) below the chin and face widths apart. Every character made so far: 0.66 to 1.03 below, 0.54 to 1.15 apart; limits 0.5 to 1.4 and 0.4 to 1.4 | a chest set on the collar: the collar and the clasp swing when she breathes, hops or dances, and her breasts stay still (0.25, found by the owner's eye on one character) |
 | `pair` | smaller against larger side of eyes, lashes, brows | one eye missing |
+| `even` | what comes in pairs is a pair: brows, lashes, creases, whites, irises, and the ears when both show. The picture's left one is laid on the right one in a mirror (its line runs through the middle between the eyes and leans as far as everything drawn at the eyes agrees on, 1.5 degrees at most): length, slant, height, distance from the middle, thickness, bend, and the shape that is left. The number is the worst of them, 1 = as far apart as good hand-drawn pairs go. Where hair or a lid covers one side, only what shows on both counts. `eyes`: how much higher one eye sits. `odd = true` on a part: the pair is meant to differ | one brow longer, turned or higher than the other; one eye that sits higher |
 | `restack` | all cels laid on each other against the master, and there the **shape**: a line, a mark or an outline that is missing, extra or somewhere else. Charged to the cel that causes it; the open middle of the face is looked at harder and counts five times (the printed number has that in it). `all` is what no part was charged for | a missing mole, a different nose, a lost strand |
 | `shade` | the other half of `restack`: the same drawing in another tone, or with its shadow laid otherwise. **A note, never a failure, never a ticket**: nobody sees it who does not hold the master beside it, and a new picture has another tone again | |
 | `finish` | where the painted cel agrees with the master and the finished one no longer does | our own finishing code cutting into good paint. Not a ticket: a bug |
@@ -44,6 +45,7 @@ Limits are in `kirie/gates.json`. Lengths are permille of the canvas width, area
 | `ghost lash` | a slow blink at eleven openings: the share of the lash ink that is half transparent | the open and the shut lash fading into each other at two heights, both grey |
 | `leak` | iris and white that can be seen while the painted shut lash lies there (four openings, plain to smiling), in percent of the eye | a sliver of iris colour above a shut lash: the iris is only masked by the white, and a mask does not ask how opaque it is |
 | `window` | in every turn and tilt: background inside the outline of the head. Each such place is carried back to rest by every part round it; it counts when all of them say something covered it there. In percent of a square as wide as half the face | hair that ends right behind an ear or a headband: the wall shows beside the ear |
+| `even` | both brows and both lids as they are drawn on screen, mirrored: at rest, in every expression but the wink, with each brow parameter at both ends. What `[rest]` gives one side only is meant, and is set alike on both for the look | a face with two different brows |
 | `physics` | four seconds of head shaking, then rest: every output moves, comes to rest, is not stuck at its limit | dead or frozen hair |
 | `size` | points and megabytes | |
 
@@ -55,7 +57,7 @@ point with ours.
 
 ## Can they be trusted?
 
-`kirie sabotage NAME` breaks a good character on purpose, one fault at a time (15 of the cels, 20 of the rig; a few need long hair, a whole figure or something worn on the head), and looks whether the gate meant for it fails. Every gate has at least one. `--only FAULT...` tries single ones. It has been worth
+`kirie sabotage NAME` breaks a good character on purpose, one fault at a time (18 of the cels, 23 of the rig; a few need long hair, a whole figure or something worn on the head), and looks whether the gate meant for it fails. Every gate has at least one. `--only FAULT...` tries single ones. It has been worth
 its time: the first run missed three faults. Two were repaired by a later step before any gate saw them. The third was a real blind spot: a
 clean cut counted as "inked" because dark strands cross it.
 
@@ -70,6 +72,11 @@ missing eyelid shading, a lash tip coming off when the hair moved.
 
 `bend` and `seat` were added after a person saw both faults and no gate had. All ten characters were measured as they had been and as they are: the fringe bent by 10 to 18 degrees before and by 4 to 6 after (limit 7.5); a hat lagged by 0.25, the mask and the
 horns by 0.08, now 0.06 at most (limit 0.066).
+
+`even` came the same way: a person saw brows of two lengths in three expressions. Twenty drawings were measured. Thirteen have brows within 10% in length, 1.3 degrees in slant and 1.3% of half the face's width in height, three more within 2.9 degrees; the four a person calls uneven begin at 17%, 5 degrees and 3.8%. The limits
+(12%, 3 degrees, 2.5%) lie between. An eye may sit 3.5% higher than the other (seen: 3.1 at most); hairlines (crease, lower lash) may differ twice as far.
+**Uneven brows are no failure as long as the rig can even them out** (`even_mend`: 30% in length, 12 degrees, 7% in height): it lays both half way between the two by moving points, at rest and in every key, and `check` prints a line that says so. More than that, or another shape or thickness, needs a new picture, and the ticket says what.
+On screen the brows have to agree within 3%, 1 degree and 0.8%, about twice what measuring a rendered picture is off by. Before the mend five of six models failed that (up to 6.7 times over), after it none.
 
 ## What was tuned on what
 

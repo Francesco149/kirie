@@ -368,7 +368,32 @@ def check_cels(cast, R, f=None, only=None):
         for k in FEATURES:
             if k not in cast.parts or not (cast.cels / f"{k}.png").exists() or (only and k != only): continue
             a, box = load(cast, k); S = {s: v.sum() for s, v in sides(a, box, f["head"]["cx"]).items()}; q = min(S.values()) / max(max(S.values()), 1); R.add("pair", k, round(float(q), 2), LIM["pair"], q >= LIM["pair"], ticket=f"{nm_(cast, k)} must be there for both eyes, each complete, at the same size and place as in the master.")
+        if not only and not cast.sheet: check_even(cast, R, f, C)
     return C
+
+
+def check_even(cast, R, f, C):
+    """even: what comes in pairs is a pair: the picture's left one against the right one in a mirror. The value says how many times further apart they are than good hand-drawn pairs go; the brows may be further apart than that, as far as the rig evens them out by moving points"""
+    from . import even
+    L = LIM["even"]; M, S = even.pairs(cast, f); odd = lambda k: cast.parts.get(k, {}).get("odd"); W, H = f["size"]; at = lambda k: (lambda P: [pct((*P.min(0), *P.max(0)), (W, H))])(np.concatenate([p for p, _ in S[k][0].values()]))
+    def seen(k):                                                                          # what hair, a hat or, for what lies in the eye, the lid covers in the master is the painter's guess
+        z = C.above(k) if k in C.order else np.zeros((H // C.f + 1, W // C.f + 1), bool)
+        if k in ("iris", "eye_white"): z = z | np.any([C.a[q][..., 3] > 128 for q in ("lash_up", "lash_low") if q in C.a] or [z], 0) | (C.a["eye_white"][..., 3] < 128 if k == "iris" else False)
+        def fn(P): i = np.round(P / C.f).astype(int); ok = (i >= 0).all(1) & (i[:, 0] < z.shape[1]) & (i[:, 1] < z.shape[0]); i = np.clip(i, 0, [z.shape[1] - 1, z.shape[0] - 1]); return ok & ~z[i[:, 1], i[:, 0]]
+        return fn
+    for k, (q, px) in S.items():
+        if odd(k): continue
+        skip = {"iris": ("in",), "lash_shut": ("long", "slant", "high", "in", "bend")}.get(k, ()); two = even.pair(M, q, px); d = even.differ(two["L"], two["R"], skip); v, _ = even.worst(d, L, k); note = ""      # (she may look to a side; and the rig lays a shut lash along its own line, at the eye's width)
+        if v > 1 and k != "lash_shut":
+            t = even.pair(M, q, px, seen(k)); w = 0.0 if t is None else even.worst(e := even.differ(t["L"], t["R"], skip), L, k)[0]
+            if w < v: note = "where both sides show; under the hair or the lid they differ more"; v, d = w, (d if t is None else e)
+        say = even.words(d, L, k); mend = k == "brow" and v > 1 and even.worst(d, LIM["even_mend"])[0] <= 1
+        R.add("even", k, round(v, 2), 1, v <= 1 or mend, at(k) if v > 1 else [], note=f"{say}{': the rig evens it out' if mend else ''}" if v > 1 else note,
+              ticket=f"{nm_(cast, k)} are no pair: {say}. The two mirror each other about the middle of the face: the same length, slant, height, thickness and shape. Where the master itself draws them unevenly do not trace the difference: draw both the way that lies half way between the two." if v > 1 else "")
+    if "eye_white" in S and not odd("eye_white"):
+        v = abs(M.high); R.add("even", "eyes", round(v, 1), LIM["even_eyes"], v <= LIM["even_eyes"], at("eye_white") if v > LIM["even_eyes"] else [], note=f"the eye on the picture's {'left' if M.high > 0 else 'right'} sits {v:.1f} % of half the face's width higher than the other" if v > LIM["even_eyes"] else "")
+    if (e := even.ears(cast, f, M, seen("head"))) and not odd("head"):
+        n = ("top", "lower end", "outer edge"); d = [b - a for a, b in zip(e["L"], e["R"])]; i = int(np.argmax(np.abs(d) / [1, 1, 1.6])); v = abs(d[i]) / (1.6 if i == 2 else 1); R.add("even", "ears", round(v, 1), LIM["even_ears"], v <= LIM["even_ears"], note=f"the {n[i]} of the ear on the picture's right lies {abs(d[i]):.0f} % of half the face's width further {('up' if d[i] > 0 else 'down') if i < 2 else ('out' if d[i] > 0 else 'in')} than the other's" if v > LIM["even_ears"] else "", ticket="The two ears are no pair: they sit at the same height, stand out equally far and have the same size, as in a mirror.")
 
 
 def nm_(cast, k): return cast.parts[k]["part"].split(":")[0]
@@ -384,4 +409,6 @@ def show(R, stage=""):
     for r in R.rows:
         if not r["ok"]: print(f"  FAIL {r['gate']:8} {r['part']:11} {r['value']} (limit {r['limit']}) {'at ' + str(r['where'][:3]) if r['where'] else ''} {r['note']}")
     if any(r["gate"] == "shade" for r in R.rows): print("  shade    in another tone than the master, drawn the same; nothing to repaint: " + ", ".join(f"{r['part']} {r['value']}" for r in R.rows if r["gate"] == "shade"))
+    for r in R.rows:
+        if r["gate"] == "even" and r["ok"] and r["note"].endswith("evens it out"): print(f"  even     {r['part']} {r['value']}: {r['note']}")
     ok = sum(r["ok"] for r in R.rows); print(f"  {stage}{ok}/{len(R.rows)} gates passed")

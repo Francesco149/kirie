@@ -54,6 +54,7 @@ For `[parts.NAME]`, and for `[body.NAME]`, `[legs.NAME]`, `[back.NAME]` of the w
 | `code = "hair_inside"` | kirie can draw it in code from the front hair (the inner back hair): with local models it does, with a cloud painter when the gates like that drawing better |
 | `window` | where it is, `[x0, y0, x1, y1]`: for painting with local models, which get small things from an enlarged window (docs/LOCAL.md) |
 | `peel` | local models only: `"own"`, it has a step of its own and the other requests do not speak of it; or `"behind"`, `"worn"`, `"things"`, `"extras"`, the group they name it in (else found) |
+| `odd = true` | on the brows, a lash, the iris ...: the two sides are meant to differ (one raised brow, a scar, an eye patch, hair over one eye). Gate `even` leaves the pair alone, and the rig keeps each brow as it is drawn instead of laying both half way between the two |
 
 ## `swing`: what hangs
 

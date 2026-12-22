@@ -59,7 +59,7 @@ Everything is cached by what was asked: running a step again costs nothing unles
 
 ## Where you are needed
 
-1. **The master.** Compare it with the reference: is it the same person, with the same attitude? Same marks, on the same side? Say what is
+1. **The master.** Compare it with the reference: is it the same person, with the same attitude? Same marks, on the same side? Are the two brows, and the two eyes, one pair? (Small differences the rig evens out; one brow raised on purpose is `odd = true`.) Say what is
    wrong in `kirie new NAME picture.png --notes "..."` and draw again. Two more candidates cost less than one wrong character.
    If the drawing has become smoother and sweeter than the reference, another painter may keep the hand better: `--painter NAME`, the names are in `kirie.toml`.
    `kirie master` then has it drawn again sharp.
