@@ -70,7 +70,7 @@ Everything is cached by what was asked: running a step again costs nothing unles
    `kirie master` then has it drawn again sharp.
 2. **The character file.** Go over the master from back to front and ask of each thing: *does it move on its own, or lie between two
    other things?* Then it is a part. What hangs (a braid, an earring, a tassel) gets `swing`; what is worn on the head (a hat, a mask, horns) gets a `shape`. docs/CAST.md has a worked example.
-   Arms in other poses, other hands, a cup to hold: docs/CAST.md "Arms in other poses"; `kirie draw NAME --arms` draws them (docs/DRAW.md).
+   Arms in other poses, other hands, a cup to hold: docs/CAST.md "Arms in other poses". First one picture of her in each pose, `kirie design NAME POSE`, and look at its hands beside the reference: too slim or stiff here stays so. Then `kirie draw NAME --arms` traces it into parts (docs/DRAW.md).
    For the whole figure say what she wears below the waist and how she is built; then describe her parts in `[body.*]` and `[legs.*]`. An upper body alone needs none of that.
 3. **A request that is refused.** Image services refuse a picture now and then, mostly for bare skin. Ask once more (`--take 1`); say in `wear` or `part` plainly what she wears; or let another painter do that one part (`--painter`).
 4. **What the loop could not settle.** `kirie check` prints every failure with a place. First ask whether the part is defined right:
