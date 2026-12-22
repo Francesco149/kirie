@@ -34,6 +34,7 @@ DIP, FADE, DROP = .55, .34, 1.15                                                
 FLICK = 15.0                                                                            # degrees the wrist turns while a hand changes
 OVER = ("body", "hair", "head")
 POP = ((0, 0), (.1, .12), (.2, .42), (.3, .76), (.4, 1.02), (.5, 1.12), (.6, 1.05), (.7, .97), (.86, 1), (1, 1))      # how large a thing is that comes into the hand with a pop, over the second half of the switch: out of the hand, a little too large, settled
+SEEN = .11                                                                              # before that it is a speck between her fingers, and not shown
 
 
 class Bad(ValueError): pass
@@ -317,7 +318,7 @@ class Rig:
     def pops(self, h): return self.things[h.holds].comes == "pop"
     def held(self, p, h):
         """axes and opacity, or size, of what a hand holds while its pose comes"""
-        if self.pops(h): k = self.param(p); return {k: (0, *(.5 + x / 2 for x, _ in POP))}, lambda q: dict(angle=0.0, scale=popped(2 * q[k] - 1))
+        if self.pops(h): k = self.param(p); return {k: (0, *sorted((*(.5 + x / 2 for x, _ in POP), .5 + SEEN / 2 - .0025, .5 + SEEN / 2)))}, lambda q: dict(angle=0.0, scale=popped(2 * q[k] - 1), opacity=float(2 * q[k] - 1 >= SEEN - 1e-6))
         return {self.param(p): (0, .5, .5 + FADE / 2, 1)}, lambda q: dict(angle=0.0, opacity=float(np.clip((q[self.param(p)] - .5) / (FADE / 2), 0, 1)))
 
     def lean(self, a): return a                                                             # by how much a thing that should stand upright does not, as it is drawn

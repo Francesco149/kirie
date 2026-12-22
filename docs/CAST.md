@@ -272,6 +272,7 @@ holds = "cup"
 [things.cup]
 part = "a tall clear cup with a thick straw"
 upright = 1.0                    # 1: it stays upright and the wrist gives way (a drink). 0: it goes with the hand (a wand, a phone)
+comes = "pop"                    # how it gets into her hand: "pop", opaque all the time, it grows out of the hand, a little too large, and settles; or "fade". Left out: "pop" for arms without a round joint, "fade" for the others
 swing = {part = "a small star charm on a ribbon", root = [0.46, 0.33], amount = 16, length = 6}      # what hangs from it. root: from the place it is held at, to the right and up, in shares of its width and height
 size = [0.66, 1.15]              # these four are only for `kirie draw --arms`: width and height in half face widths,
 grip = 0.46                      # how far below its top it is held, as a share of its height,
@@ -308,7 +309,10 @@ The rig reads nothing but these files, whoever made them. Each picture is an RGB
 - One thing in two poses: a second picture of it says `same = "tea"` in its `[things.NAME]`. Straight from the one pose to the other it is then never gone, stands upright and stays at one place while the hands change. `straw = [foot, tip]` in the json of both: the straw leans over on the way.
 - `design/POSE.png`, `POSE.json` (`at`, `px`): the picture they come from. The gate `rest` compares.
 - The hanging arm needs no pieces: it bends as one picture. `joints` in `[body.arm_r]` (`shoulder`, `elbow`, `wrist`, shares of the master) says where, if measuring gets it wrong in a wide sleeve; `wide = [0.17, 0]` there is the sleeve's width at the elbow: the wider, the softer it bends. Another hand on it (`hands` in `[body.arm_r]`) needs `hang_r/upper.png`, `fore.png`, `cuff.png` and `hands/own_r/palm.png`.
-- Between a pose of one arm and one of both let the arm hang for a moment. Straight across works, but the sleeve is crushed for some frames.
+- **Where the drawing changes the two hands meet:** the hanging one turns in its wrist by up to 45 degrees and grows or shrinks towards the size of the drawn one, which comes to meet it by up to 30. The same on the way from pose to pose. Nothing has to be said for it; `wrist`, `dir` and a hand drawn in the right size do it.
+- **A thing for both hands** is fetched from below: the elbows go out, the hands meet low before her belly, and the thing pops up between them on the way to its place. The forearms are seen half way between their drawn and their hanging length there. `ParamArmRY` = 1 lifts it by the third number of `reach` and brings it a tenth nearer to us: make that number just large enough for the rim to reach her lips with her head bowed (Suzu: 1.75).
+- From a pose of one arm straight to one of both needs no stop between: the arm goes low to where the hands meet. The outline of the sleeve jumps more there than elsewhere (`switch` says so); letting the arm hang for a moment looks calmer.
+- A pop runs with the pose parameter, there and back alike: 5 to 7 frames of 30 a second at the .45 s of the expressions. Whoever wants it gone quicker than it came moves the parameter back quicker.
 
 `python -m kirie.arms_cut RUN SPEC.py` cuts all of these files out of design pictures by rough polygons; `examples/suzu/arms_cut.py` and `arms_traced.toml` are Suzu's.
 
@@ -317,7 +321,7 @@ The rig reads nothing but these files, whoever made them. Each picture is an RGB
 | Parameter | |
 |---|---|
 | `ParamPoseR_NAME`, `ParamPoseL_NAME` | 0 to 1: the arm goes to its pose. Up to the middle it is the hanging arm that moves, from there the drawn one. Of two on one side the later one in the file wins; going from one to the other needs no stop between |
-| `ParamHandR_NAME`, `ParamHandL_NAME` | 0 to 1: this hand instead of the pose's own, changed in a flick of the wrist. If one of the two holds something, the arm dips on the way and the thing fades: give it half a second |
+| `ParamHandR_NAME`, `ParamHandL_NAME` | 0 to 1: this hand instead of the pose's own, changed in a flick of the wrist. If one of the two holds something, the arm dips on the way and the thing goes and comes as its `comes` says: give it half a second |
 | `ParamPose_NAME` | 0 to 1: a pose for both arms |
 | `ParamArmRX`, `ParamArmRY` (`L`) | -1 to 1: leads the hand, to the picture's right and up. Shoulder and elbow follow |
 | `ParamArmRA`, `RB`, `ParamHandR` (`L`) | shoulder, elbow, wrist by hand, as on the hanging arm |

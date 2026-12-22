@@ -61,6 +61,8 @@ Only where the character file has `[arms]`. `joint` and `hand` look at the files
 | `hand` | the palm's width in half face widths, its ink line against that of her arm (0.6 to 1.5; arms without a round joint from 0.3: fingers want a thinner line than sleeves), its skin against hers (largest difference of a channel) | a hand from another drawing |
 | `switch` | at eleven points of every switch, from the hanging arm, from pose to pose and from hand to hand: one whole arm a side with one hand, nothing half transparent. `begins`, `changes`: how far the outline of the arm jumps where one drawing takes over from the other, in half face widths, nine tenths of it, without the hand (0.12; arms without a round joint 0.15, from pose to pose 0.26: whole drawings of their own differ more than two halves of one sleeve do; looked at frame by frame) | two arms, no arm, an arm that fades, a jump |
 | `switch` `POSE THING` | how much of what she holds comes or goes within a tenth of a change (0.65 at most) | a cup that is there in one frame and gone in the next |
+| `switch` `POSE THING` that pops | how much its size grows or shrinks within a tenth of a change (0.72 at most), and how large it gets (1.04 to 1.2 of its size). Never half transparent, unless it is still smaller than a twentieth | a ghost of a cup; a cup that is there in one frame; one that swells like a balloon without settling |
+| `switch` `POSE hands` | arms without a round joint: where one hand takes over from the other, by how many degrees they point apart (20; from pose to pose 40), and how much larger the one is (1.25) | a hand that is swapped instead of turned |
 | `switch` `hanging` | another hand on the hanging arm: one arm, one hand, no jump where the stiff copy takes over | the same |
 | `elbow` | from the elbow to the nearest gap, and how far the outline stands out on its outer side, in radii of the joint (0.8 to 1.2); `going`: the hanging arm on its way | a joint that opens, a pinch, a knuckle |
 | `lead` | how far the wrist is from where `ParamArmRX`, `ParamArmRY` and a turn should bring it, between the keys too, in half face widths. With both hands on one thing: how far each forearm is from its hand | a hand that misses the mouth, or sticks to the chest in a turn; a hand that comes out of its cuff |
@@ -71,7 +73,7 @@ Only where the character file has `[arms]`. `joint` and `hand` look at the files
 | `rest` `arm POSE` | the posed arm on the figure against its design picture: per cent of the arm's pixels with another colour (6 at most) | a piece out of place, a gap, a missing part |
 | `hole` `arm POSE` | arms without a round joint: how much of the sleeve is holes and clefts when it bends and on its way, in half face widths squared, above what it has at rest | upper arm and forearm that come apart |
 | `elbow` on such an arm | the share of the cloth that lies on its face: in the reach of the pose, and on the way there | a bend so sharp that the cloth folds over itself |
-| `switch` `POSE+POSE THING` | one thing in two poses: its least opacity on the way, and how far it jumps when the hands change | a cup that blinks |
+| `switch` `POSE+POSE THING` | one thing in two poses: how little of it is there on the way (opacity times size), that it does not swell either, and how far it jumps when the hands change | a cup that blinks |
 | `cloth` | on any figure with wide sleeves: how far the cloth below the hand leaves the vertical when the arm is spread and bent, in degrees (20 at most) | a sleeve that bends like a hook |
 | `bare`, `stretch` | as above, with the arms up | what was never drawn under the arm; an arm like rubber |
 
@@ -82,11 +84,11 @@ cels.
 point with ours.
 
 **Where the limits of `size` come from.** A reviewer measured a reference picture of a soft, chubby figure (hand .46 to .56 of the head, wrist .33 to .46 and cuff .58 to .85 of the hand). Pictures that were then approved by eye have .59 to .61, .27 to .32 and .54 to .59, measured from the wrist joint, which lies inside the cuff. The limits hold both
-(.46 to .62, .26 to .46, .40 to .85; palm .45 to .70, for some drawers count the ball of the thumb in). A slim or a small figure needs its own: `[arm_size]`.
+(.46 to .62, .26 to .46, .40 to .85; palm .45 to .80, for some drawers count the ball of the thumb in, or a thumb that is spread). A slim or a small figure needs its own: `[arm_size]`.
 
 ## Can they be trusted?
 
-`kirie sabotage NAME` breaks a good character on purpose, one fault at a time (19 of the cels, 27 of the rig, 24 of arms in other poses; a few need long hair, a whole figure, something worn on the head or a raised arm), and looks whether the gate meant for it fails. Every gate has at least one. `--only FAULT...` tries single ones. It has been worth
+`kirie sabotage NAME` breaks a good character on purpose, one fault at a time (19 of the cels, 27 of the rig, 26 of arms in other poses; a few need long hair, a whole figure, something worn on the head or a raised arm), and looks whether the gate meant for it fails. Every gate has at least one. `--only FAULT...` tries single ones. It has been worth
 its time: the first run missed three faults. Two were repaired by a later step before any gate saw them. The third was a real blind spot: a
 clean cut counted as "inked" because dark strands cross it.
 

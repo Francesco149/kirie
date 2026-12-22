@@ -288,7 +288,7 @@ class Free(arms.Rig):
     def held(self, p, h):
         """opacity of what is held, on the way from hanging: with the same thing in another pose's hand it is there all the time"""
         k = self.param(p); twin = [self.param(o) for o in self.of(p.side) if o is not p and not p.both and not o.both and self.same(p, o)]
-        if self.pops(h): ax, fn = super().held(p, h); return {**ax, **{o: (0, .06, 1) for o in twin}}, lambda q: (lambda w: dict(angle=0.0, scale=w + (1 - w) * fn(q)["scale"]))(max([0.0, *[min(1.0, q[o] / .06) for o in twin]]))      # (one cup in two poses: from the one to the other nothing pops)
+        if self.pops(h): ax, fn = super().held(p, h); return {**ax, **{o: (0, .06, 1) for o in twin}}, lambda q: (lambda w, d: dict(angle=0.0, scale=w + (1 - w) * d["scale"], opacity=max(d["opacity"], float(w > 0))))(max([0.0, *[min(1.0, q[o] / .06) for o in twin]]), fn(q))      # (one cup in two poses: from the one to the other nothing pops)
         return {k: (0, .5, .5 + SHOW, 1), **{o: (0, .2, .3, 1) for o in twin}}, lambda q: dict(angle=0.0, opacity=max([float(np.clip((q[k] - .5) / SHOW, 0, 1)), *[float(q[o] >= .3) for o in twin]]))
 
     def _lay(self, h, q):
