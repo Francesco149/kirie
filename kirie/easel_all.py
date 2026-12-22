@@ -1,8 +1,11 @@
-"""A whole character drawn by a language model: python -m kirie.easel_all RUN [--by codex:gpt-6.3-astra:low] [--by2 ...] [--dir draw] [--only PART,..]
+"""A whole character drawn by a language model: kirie draw RUN [--by claude:opus:medium] [--by2 ...] [--dir draw] [--only PART,..]
 
 Front to back, in waves: a part is drawn when all that covers it is there. The small parts of the face are one session, every other part has one of its own. A part whose gates
 do not pass is given to the second drawer (--by2) once, on top of what is there. At the end the parts are written as cels (kirie's own gates, `kirie fix` and `kirie rig` go on from there)
-and as SVG."""
+and as SVG.
+
+Who draws, without --by and --by2: Claude where there is a `claude` command (Opus at medium effort draws, high mends), else Codex (GPT-6.3 Astra, medium and high). Sonnet and Haiku are not
+recommended: docs/DRAW.md "Who draws"."""
 import argparse, json, shutil, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from .cast import ROOT, Cast
@@ -22,15 +25,29 @@ def waves(order, parts, only=None):
     return W
 
 
+HANDS = dict(claude=("claude:opus:medium", "claude:opus:high"), codex=("codex:gpt-6.3-astra:medium", "codex:gpt-6.3-astra:high"))      # (first hand, second hand: docs/DRAW.md "Who draws")
+
+
+def drawers():
+    """the language models this machine can draw with -> {"claude": command, "codex": command}, the preferred one first"""
+    from .easel_run import claude
+    d = {}
+    try: d["claude"] = claude()
+    except SystemExit: pass
+    if (c := shutil.which("codex")): d["codex"] = c
+    return d
+
+
 def hands():
-    """the drawers this machine has: first hand, second hand"""
-    if shutil.which("codex"): return "codex:gpt-6.3-astra:low", "codex:gpt-6.3-astra:medium"
-    return "claude:opus:low", "claude:opus:medium"
+    """first hand, second hand: Claude where there is a claude command, else Codex"""
+    d = drawers()
+    if not d: raise SystemExit("kirie draw: no language model here to draw with. It needs the `claude` command (Claude Code) or `codex` (Codex), signed in; `kirie doctor` says what is there")
+    return HANDS[next(iter(d))]
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="kirie.easel_all", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("--by", help="who draws, as claude:MODEL:EFFORT or codex:MODEL:EFFORT. Without it: Astra low where codex is, else Opus low"); ap.add_argument("--by2", help="who mends what did not pass: the same, medium"); ap.add_argument("--dir", default="draw"); ap.add_argument("--only"); ap.add_argument("--minutes", type=float, default=25); ap.add_argument("--no-export", action="store_true"); ap.add_argument("--ask", nargs=2, metavar=("PART", "WORDS"), help="change one thing on a part that is drawn, said in words; `frame X,Y,SIZE:` in front says where, in pixels of the master"); ap.add_argument("--fix", action="store_true", help="after `kirie check`: every failed gate that a drawer can mend goes to the second hand, with its place"); ap.add_argument("--finish", action="store_true", help="everything is drawn: only the finished figure is judged and mended"); ap.add_argument("--whole", action="store_true", help="the rest of the figure, down to the soles: torso, arms, legs and what else [body] and [legs] have (easel_whole.py). The upper body is drawn first if it is not there"); ap.add_argument("--reviews", type=int, default=2, help="with --whole: how often a fresh pair of eyes looks at the finished figure")
-    a = ap.parse_args(argv); a.by = a.by or hands()[0]; a.by2 = a.by2 or hands()[1]; print(f"drawn by {a.by}, mended by {a.by2}", flush=True); c = Cast(a.run)
+    ap = argparse.ArgumentParser(prog="kirie.easel_all", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("--by", help="who draws, as claude:MODEL:EFFORT or codex:MODEL:EFFORT. Without it: see Who draws above"); ap.add_argument("--by2", help="who mends what did not pass: the same model, one effort higher"); ap.add_argument("--dir", default="draw"); ap.add_argument("--only"); ap.add_argument("--minutes", type=float, default=25); ap.add_argument("--no-export", action="store_true"); ap.add_argument("--ask", nargs=2, metavar=("PART", "WORDS"), help="change one thing on a part that is drawn, said in words; `frame X,Y,SIZE:` in front says where, in pixels of the master"); ap.add_argument("--fix", action="store_true", help="after `kirie check`: every failed gate that a drawer can mend goes to the second hand, with its place"); ap.add_argument("--finish", action="store_true", help="everything is drawn: only the finished figure is judged and mended"); ap.add_argument("--whole", action="store_true", help="the rest of the figure, down to the soles: torso, arms, legs and what else [body] and [legs] have (easel_whole.py). The upper body is drawn first if it is not there"); ap.add_argument("--reviews", type=int, default=2, help="with --whole: how often a fresh pair of eyes looks at the finished figure")
+    a = ap.parse_args(argv); a.by = a.by or hands()[0]; a.by2 = a.by2 or HANDS.get(a.by.split(":")[0], (a.by, a.by))[1]; print(f"drawn by {a.by}, mended by {a.by2}", flush=True); c = Cast(a.run)
     if a.whole and ((c.run / a.dir / "body.txt").exists() or (c.cels / "body.png").exists()): from . import easel_whole; return easel_whole.main(a)
     D = c.run / a.dir; D.mkdir(exist_ok=True); t0 = time.time(); total = []; from .easel import Board
     judge = Board(str(c.run), dir=a.dir); ok = lambda s, p: judge.passes(p, {"bare": 0, **s})
@@ -62,13 +79,13 @@ def main(argv=None):
                 for p in bad:
                     s, z = r2[0]["parts"].get(p), R["parts"][p]; better = s and (ok(s, p) or s["found"] + s["colour"] - s["false"] - .01 * min(s["blob"], 2000) - .02 * s.get("bare", 0) > z["found"] + z["colour"] - z["false"] - .01 * min(z["blob"], 2000) - .02 * z.get("bare", 0)); print(f"            {p}: the second hand is {'better' if better else 'no better'}: {s}", flush=True)
                     if better: (D / f"{p}.txt").write_text((r2[1] / f"{p}.txt").read_text())
-    B = Board(str(c.run), dir=a.dir); W = B.whole(); by_part = {}                          # the finished figure: what no part was asked for goes back to the part it is nearest to, once
+    B = Board(str(c.run), dir=a.dir); gone = [p for p in B.order if p not in B.new and p not in B.layers]; gone and a.only and print(f"not drawn yet: {', '.join(gone)}. The finished figure is judged when every part is there", flush=True); W = [] if gone and a.only else B.whole(); by_part = {}                          # the finished figure: what no part was asked for goes back to the part it is nearest to, once
     for _, p, w in W: by_part.setdefault(p, []).append(f"- {w}"); print(f"  the whole: {p}: {w}", flush=True)
     for p, w in by_part.items():
         if (r := session([p], a.by2 or a.by, True, "\n".join(w[:8]))) and (r[1] / f"{p}.txt").exists():
             old = (D / f"{p}.txt").read_text(); was = B.passes(p, B.gate(p)[0]); (D / f"{p}.txt").write_text((r[1] / f"{p}.txt").read_text()); B2 = Board(str(c.run), dir=a.dir); size = lambda Q: sum(z for z, q, _ in Q if q == p); ok2 = (B2.passes(p, B2.gate(p)[0]) or not was) and size(B2.whole()) < size(W); print(f"            {p}: {'mended' if ok2 else 'no better, the old one stays'}", flush=True)
             if not ok2: (D / f"{p}.txt").write_text(old)
-    B = Board(str(c.run), dir=a.dir); share, _ = B.left(); W = B.whole(); print(f"{share}% of her is drawn, {len(W)} places left"); a.no_export or B.export(c.cels)
+    B = Board(str(c.run), dir=a.dir); share, _ = B.left(); W = [] if gone and a.only else B.whole(); print(f"{share}% of her is drawn" + ("" if gone and a.only else f", {len(W)} places left")); a.no_export or B.export(c.cels)
     T = dict(minutes=round((time.time() - t0) / 60, 1), dollars=round(sum(r["dollars"] or 0 for r in total), 2), out=sum(r["tokens"]["out"] for r in total), sessions=len(total), drawn=share, places=len(W)); (D / "total.json").write_text(json.dumps(dict(T, sessions_=total), indent=1)); print(json.dumps(T))
     if a.whole: from . import easel_whole; easel_whole.main(a)
 

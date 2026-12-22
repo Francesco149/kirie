@@ -1,6 +1,6 @@
 name = "Suzu"
 mouth = "plain"
-bust = {at = [[0.385, 0.69], [0.615, 0.69]], r = [0.125, 0.10], give = 1.0}
+bust = {side = [[0.213, 0.77], [0.787, 0.77]], under = [[0.345, 0.865], [0.655, 0.865]], give = 1, hang = 1}
 
 [parts.hair_back]
 without = " (the two twin tails, the black bows)"

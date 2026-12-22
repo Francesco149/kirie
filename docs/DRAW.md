@@ -14,7 +14,33 @@ python -m kirie.easel NAME --check                                              
 python -m kirie.easel_sheet NAME hair_front out.jpg DIR...                                # several drawings of a part side by side, with their cost
 ```
 
-`--by` is `claude:MODEL:EFFORT` (the claude command or the editor's extension) or `codex:MODEL:EFFORT`: your subscription's, no key. Then `kirie rig`, `kirie check` and `kirie sheet` go on as ever: a drawn cel is a cel.
+`--by` is `claude:MODEL:EFFORT` (the claude command or the editor's extension) or `codex:MODEL:EFFORT`: your subscription's, no key. Without it, see [Who draws](#who-draws-and-what-it-costs). Then `kirie rig`, `kirie check` and `kirie sheet` go on as ever: a drawn cel is a cel.
+
+## With no image model at all
+
+The whole path to a moving upper body asks nothing of an image model:
+
+```sh
+kirie doctor                     # "drawer": which language model is there, and signed in
+kirie new NAME picture.png       # no painter: your picture is the only candidate, and it says what it has to be -> LOOK
+kirie master NAME 0              # narrower than 3300 px: enlarged as it is, not drawn again
+$EDITOR runs/NAME/cast.toml      # docs/CAST.md
+kirie draw NAME                  # about 45 to 75 minutes
+kirie rig NAME && kirie check NAME
+kirie draw NAME --fix            # what the gates found goes back to the drawer; then rig and check again
+kirie sheet NAME                 # -> LOOK
+kirie view NAME
+```
+
+**What it still needs from you: a clean frontal drawing of the character**, with flat colours and ink lines. Head upright and seen from the front, both eyes open, mouth closed, arms hanging, nothing held or in front of the face, hair
+to waist and cut off by the bottom edge, one flat backdrop or a transparent one, the long side 2000 px or more. A smaller picture works, with softer lines: one of 1536 px, enlarged, still passed most of the gates of a drawing made at 3500 px, and the small things (a bell, an iris) lost a few points.
+Turning a picture in another pose into this one is still an image model's job. Three ways:
+
+- **One picture from an image model**: a key in `private/.env` ([ADAPT.md](ADAPT.md)); `kirie new` then redraws her, and `kirie draw` does the rest.
+- **A chat window, by hand**: `kirie new NAME picture.png --painter manual --takes 1` writes the request to the screen and waits for you to save the answer.
+- **The artist** draws it. A layered file is not needed.
+
+What this path does not give: the figure below the waist (`kirie whole` buys its pictures), and soft painting.
 
 ## Why it works
 
@@ -94,7 +120,14 @@ The cels go to `body/cels` and `legs/cels` with the numbers the rig asks for (`s
 
 ## Who draws, and what it costs
 
-One part, one run each, the same easel, the same page of instructions; dollars at list price (on a subscription it is usage, not money). Lines found / false lines in percent, minutes. December 2026.
+Without `--by` and `--by2`: **Claude** where there is a `claude` command (Opus at medium effort draws, Opus at high mends what did not pass), else **Codex** (GPT-6.3 Astra at medium, mended at high).
+
+- **Claude Opus** is what we recommend, at medium or high.
+- **GPT-6.3 Astra** is usable. At high it is about as good as Opus at high, for twice the time and a third more money. At medium it leaves pale paint outside the outline where another part covers it. At low it is the messiest.
+- **Sonnet** draws simple parts and falls apart on hair.
+- **Haiku** fails.
+
+The numbers behind this: one part, one run each, the same easel, the same page of instructions; dollars at list price (on a subscription it is usage, not money). Lines found / false lines in percent, minutes. December 2026.
 
 | | bows (simple) | front hair (hard) |
 |---|---|---|
@@ -109,7 +142,6 @@ One part, one run each, the same easel, the same page of instructions; dollars a
 | Sonnet, high | 91 / 6, 3.0 min, $0.39 | 92 / 5, 15 min, $2.09, faulty edges |
 | Haiku, medium | fails | not tried |
 
-- **Astra low draws, medium mends.** More effort buys a little accuracy for three to four times the price; the ink pass at the end gives more for nothing.
-- **With Claude alone**: Opus low draws, Opus medium mends, two to three times the price. Sonnet medium does the simple parts and the eyes ($0.58 for all of an eye's parts, Opus medium $0.92).
+- **The numbers count lines, not cleanliness.** Look at the drawings side by side before you trust a score: a part can find its lines and still leave paint outside them. More effort buys a little for three to four times the price; the ink pass at the end gives more for nothing.
 - **The move onto the master's lines is what Claude needs**: without it (`--raw`) Opus and Sonnet medium find 86 to 87 % of the lines and fail, Astra medium finds 92 % and passes. Astra reads places off a picture almost exactly.
 - A whole upper body: 14 parts, 1.25 hours, $7.10, unattended. A second one of another kind (a witch in thin lines, with much ornament), after the easel had become three times faster: 45 minutes, $4.04, and $0.40 for two mends. The picture-model path took 33 pictures for the same character's whole figure.

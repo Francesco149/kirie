@@ -29,11 +29,13 @@ def spilled(c): a = rgba(c.cels / "body.png").copy(); W = a.shape[1]; y = int(a.
 def one_eyed(c): a = rgba(c.cels / "iris.png").copy(); a[:, :a.shape[1] // 2] = 0; save(c, "iris", a)
 def ringed(c): a = rgba(c.cels / "eye_white.png").copy(); z = a[..., 3] > 128; a[nd.binary_dilation(z, iterations=14) & ~z] = (12, 10, 14, 255); save(c, "eye_white", a)
 def framed(c): a, w = rgba(c.cels / "lash_low.png").copy(), rgba(c.cels / "eye_white.png")[..., 3] > 128; a[nd.binary_dilation(w, iterations=12) & ~w] = (12, 10, 14, 255); save(c, "lash_low", a)
-def collar(c):
-    """the bust set a quarter head below the chin, on the collar, as on a character made before the gate"""
-    import re, tomllib
-    f = json.loads((c.run / "face.json").read_text()); h = f["head"]; y = (h["chin"] + .25 * (h["chin"] - h["crown"])) / f["size"][1]; p = c.run / "cast.toml"; s = p.read_text(); b = tomllib.loads(s)["bust"]
-    new = "bust = {at = [" + ", ".join(f"[{x}, {y:.3f}]" for x, _ in b["at"]) + "]" + s[s.index("bust = {at = "):].split("]]", 1)[1].split("\n", 1)[0]; p.write_text(re.sub(r"^bust = \{at = .*$", new, s, count=1, flags=re.M))
+def _marks(c, up):
+    """the marks of the bust, so many head lengths higher"""
+    import re
+    f = json.loads((c.run / "face.json").read_text()); h = f["head"]; d = up * (h["chin"] - h["crown"]) / f["size"][1]; C = pose.Chest(c.opt("bust"), (1, 1)); p = c.run / "cast.toml"; w = lambda q: "[" + ", ".join(f"[{x:.4f}, {y - d:.4f}]" for x, y in q) + "]"; b = c.opt("bust")
+    p.write_text(re.sub(r"^bust = \{.*$", f"bust = {{side = {w(C.side)}, under = {w(C.under)}, give = {b.get('give', 1.0)}, hang = {b.get('hang', .8)}}}", p.read_text(), count=1, flags=re.M))
+def collar(c): _marks(c, .75)                                                              # the bust on the collar, as on a character made before the gate
+def neckline(c): _marks(c, .24)                                                           # the bust a quarter head too high, its lower edge on the neckline: the first Suzu
 def long_nape(c):
     """the inner hair hangs down over the shoulders"""
     k = "hair_back"; a = rgba(c.cels / f"{k}.png").copy(); h = json.loads((c.run / "face.json").read_text())["head"]; z = a[..., 3] > 128; y = np.flatnonzero(z.any(1)); x = np.abs(np.arange(a.shape[1]) - h["cx"]) < .9 * h["R"]; t = np.median(a[z], 0).astype(np.uint8); w = np.zeros_like(z); w[int(h["chin"]):int(h["chin"] + 1.5 * h["R"]), x] = True; a[w & ~z] = t; save(c, k, a)
@@ -87,6 +89,14 @@ def parted(): _meshes("Neck", lambda q, o, p, V: (q + [.4 * p.get("ParamAngleX",
 def wide_inside(): _meshes("HairBack", lambda q, o, p, V: (V.mean(0) + 1.3 * (q - V.mean(0)), o))                             # the inner hair as wide as the long hair on it
 def shifted(): _meshes("HairFront", lambda q, o, p, V: (q + [.06 * np.ptp(V[:, 0]) / 2, 0], o))                               # the hair is not where the artist drew it
 def stops_short(): finish._spread = lambda cast, a, H: a                                  # the inner hair ends behind the ear, where the tails begin
+def stone():
+    """the swing comes to rest at the breasts' own outline: her neckline moves, the undersides do not"""
+    t = pose.Chest.shape
+    def shape(s, P): w, a = t(s, P); q = np.stack([np.hypot((P[:, 0] - x) / rx, (P[:, 1] - y) / ry) for (x, y), rx, ry in zip(s.at, s.rx, s.ry)], 1); return w * pose.ss(1.0, .4, q), a
+    pose.Chest.shape = shape
+def wet_box():
+    """a half figure held fast at the lower edge of the picture"""
+    t = pose.Body.sway; pose.Body.sway = lambda s, P, x, y, z: np.asarray(P, float) + (t(s, P, x, y, z) - P) * (pose.ss(s.floor if s.edge is None else s.edge, s.base, np.asarray(P, float)[:, 1]) ** 1.5)[:, None] * [1.6, 1]
 def giraffe(): pose.NOD[:] = .6, .6                                                       # the head goes up as far as it goes down, on a neck that grows
 def heavy(): t = rig.grid; rig.grid = lambda a, step, *b, **k: t(a, .5 * step, *b, **k)
 def stiff(): rig.HAIR[:] = [("ParamBreath", 1, "X")]
@@ -103,10 +113,10 @@ def sliced(c):
     finish._neck_on = bad
 
 
-CELS = [(moved, ("place", "restack")), (grown, ("place", "restack")), (veiled, ("veil",)), (boxed, ("backdrop",)), (cut, ("cut",)), (hole, ("hole",)), (doubled, ("double",)), (spilled, ("spill",)), (one_eyed, ("pair",)), (ringed, ("ring",)), (framed, ("frame",)), (lost, ("restack",)), (long_nape, ("nape",)), (collar, ("chest",)), (sliced, ("finish",)), (long_brow, ("even",)), (turned_brow, ("even",)), (raised_eye, ("even",))]
-RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (loose_back, ("travel",)), (corner, ("bend",)), (sticker, ("seat",)), (sliding, ("stand",)), (rubber, ("stand",)), (short_neck, ("bare", "gap")), (giraffe, ("neck",)), (floating_lid, ("lid",)), (stiff, ("physics",)), (torn, ("stretch", "fold")), (open_shut, ("shut",)), (two_lashes, ("ghost lash",)), (iris_stays, ("leak",)), (crossed, ("gaze",)), (parted, ("seam",)), (wide_inside, ("ghost",)), (shifted, ("rest",)), (heavy, ("size",)), (stops_short, ("window",)), (crooked, ("even",)), (longer, ("even",)), (lifted, ("even",))]
+CELS = [(moved, ("place", "restack")), (grown, ("place", "restack")), (veiled, ("veil",)), (boxed, ("backdrop",)), (cut, ("cut",)), (hole, ("hole",)), (doubled, ("double",)), (spilled, ("spill",)), (one_eyed, ("pair",)), (ringed, ("ring",)), (framed, ("frame",)), (lost, ("restack",)), (long_nape, ("nape",)), (collar, ("chest",)), (neckline, ("chest",)), (sliced, ("finish",)), (long_brow, ("even",)), (turned_brow, ("even",)), (raised_eye, ("even",))]
+RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (loose_back, ("travel",)), (corner, ("bend",)), (sticker, ("seat",)), (sliding, ("stand",)), (rubber, ("stand",)), (short_neck, ("bare", "gap")), (giraffe, ("neck",)), (stone, ("chest",)), (wet_box, ("aslant",)), (floating_lid, ("lid",)), (stiff, ("physics",)), (torn, ("stretch", "fold")), (open_shut, ("shut",)), (two_lashes, ("ghost lash",)), (iris_stays, ("leak",)), (crossed, ("gaze",)), (parted, ("seam",)), (wide_inside, ("ghost",)), (shifted, ("rest",)), (heavy, ("size",)), (stops_short, ("window",)), (crooked, ("even",)), (longer, ("even",)), (lifted, ("even",))]
 # what a fault needs to be one: a whole figure, something worn on the head, long hair, tails, an inside of the hair drawn in code
-NEED = {collar: lambda c: bool(c.opt("bust")), stops_short: lambda c: "hair_back" in c.parts and "hair_long" not in c.parts and any(p.get("rides") == "hair_back" for p in c.parts.values()), sliding: lambda c: bool(c.sheets()), rubber: lambda c: bool(c.sheets()), sticker: lambda c: any(_worn(p, k) for k, p in c.parts.items()), wide_inside: lambda c: {"hair_long", "hair_back"} <= c.parts.keys(), long_nape: lambda c: c.parts.get("hair_back", {}).get("code") and "hair_long" not in c.parts, shifted: lambda c: "hair_front" in c.parts}
+NEED = {**dict.fromkeys((collar, neckline, stone), lambda c: bool(c.opt("bust"))), wet_box: lambda c: not c.sheets(), stops_short: lambda c: "hair_back" in c.parts and "hair_long" not in c.parts and any(p.get("rides") == "hair_back" for p in c.parts.values()), sliding: lambda c: bool(c.sheets()), rubber: lambda c: bool(c.sheets()), sticker: lambda c: any(_worn(p, k) for k, p in c.parts.items()), wide_inside: lambda c: {"hair_long", "hair_back"} <= c.parts.keys(), long_nape: lambda c: c.parts.get("hair_back", {}).get("code") and "hair_long" not in c.parts, shifted: lambda c: "hair_front" in c.parts}
 
 
 def _copy(run, d):

@@ -5,7 +5,13 @@ import numpy as np
 from PIL import Image
 from concurrent.futures import ThreadPoolExecutor
 from .cast import ROOT
-from .painter import Painter
+from .painter import Painter, choose
+
+OWN = """  No image model is set up here, so your picture cannot be drawn again from the front: it is the only candidate, as master_0.png.
+  That works if it already is the drawing a master is: seen from the front, head upright, both eyes open, mouth closed, arms hanging, nothing held and nothing before her face; hair to waist, cut off
+  by the bottom edge (crop a whole figure down to that), room above and beside her; one flat backdrop, or a transparent one; flat colours and ink lines; the long side 2000 px or more if you can.
+  A picture in another pose has to be drawn from the front first. One picture from an image model does it: a key in private/.env (docs/ADAPT.md); or by hand in a chat window,
+  kirie new {name} {ref} --painter manual --takes 1; or the artist draws it. Then give kirie that picture."""
 
 
 def faults(f):
@@ -24,7 +30,22 @@ def faults(f):
     return out
 
 
+def flat(f):
+    """a picture as it will be measured: what is see-through in it lies on the plain grey a master has"""
+    im = Image.open(f)
+    if "A" not in im.getbands() and im.info.get("transparency") is None: return im.convert("RGB")
+    a = im.convert("RGBA"); o = Image.new("RGBA", a.size, (200, 200, 200, 255)); o.alpha_composite(a); return o.convert("RGB")
+
+
+def own(cast, ref):
+    """the start without an image model: the user's own picture is the master candidate"""
+    im = flat(ref); cast.run.mkdir(parents=True, exist_ok=True); shutil.copy(ref, cast.run / "ref.png"); f = cast.run / "master_0.png"; im.save(f)
+    print(OWN.format(name=cast.name, ref=ref)); fl = faults(f); print(f"  master_0: {'; '.join(fl) if fl else 'frame and background are clean'}" + (f"; only {max(im.size)} px on the long side: its lines will be soft" if max(im.size) < 2000 else ""))
+    print(f"look at {f}, then: kirie master {cast.name} 0")
+
+
 def draw(cast, ref, takes=2, notes="", painter=None):
+    if painter is None and not choose("master"): return own(cast, ref)
     P = Painter(painter, cast.run, role="master"); cast.run.mkdir(parents=True, exist_ok=True); r = cast.run / "ref.png"      # (no painter: nothing is begun)
     if not r.exists() or r.read_bytes() != open(ref, "rb").read(): shutil.copy(ref, r)
     t = (ROOT / "prompts/master.txt").read_text().format(bg="a light neutral grey (#C8C8C8)", notes=notes).strip()
@@ -72,10 +93,12 @@ def mend(cast, f, what, painter=None):
 
 def sharpen(cast, f, painter=None):
     """A model that keeps an artist's hand best may draw small. Its picture is then drawn again, stroke for stroke, by the painter that keeps lines in place, at the size the cels are painted in."""
-    im = Image.open(f).convert("RGB")
-    if im.width >= 3300:
-        shutil.copy(f, cast.master)
-        if Painter(painter, cast.run).spec["kind"] == "comfy":                             # small models need a backdrop that is far from her colours
+    im = flat(f); cast.run.mkdir(parents=True, exist_ok=True); hand = painter is None and not choose("paint")      # (hand: no image model; the picture is taken as it is)
+    if not (cast.run / "ref.png").exists(): shutil.copy(f, cast.run / "ref.png")            # (a drawing of the user's own, given without `kirie new`)
+    if im.width >= 3300 or hand:
+        if hand and im.width < 3300: was = im.size; im = im.resize((3504, round(im.height * 3504 / im.width)), Image.LANCZOS); print(f"  no image model: {was[0]} x {was[1]} enlarged to {im.width} x {im.height} as it is, not drawn again. Its lines are softer than a painted master's; a larger original is better")
+        o = Image.open(f); shutil.copy(f, cast.master) if (o.format, o.mode, o.size) == ("PNG", "RGB", im.size) else im.save(cast.master)
+        if not hand and Painter(painter, cast.run).spec["kind"] == "comfy":                             # small models need a backdrop that is far from her colours
             from . import comfy
             o, c = comfy.paper(im)
             if c: o.save(cast.master); print(f"  the backdrop was too near her colours: it is {c} now")

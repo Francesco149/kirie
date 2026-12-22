@@ -5,10 +5,10 @@
 <link rel="icon" href="icon.png"><link rel="preload" href="fonts/SofiaSansCondensed-BlackItalic.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="site.css">
 <body data-who="suzu">
 <div class="hero">
-  <nav><a class="mark" href="./">kirie</a><a href="#how">How it works</a><a href="#yours">Make your own</a><a href="local.html">Cloud or home?</a><a href="https://github.com/Francesco149/kirie">GitHub</a></nav>
+  <nav><a class="mark" href="./">kirie</a><a href="#how">How it works</a><a href="#yours">Make your own</a><a href="drawn.html">Drawn</a><a href="local.html">Cloud or home?</a><a href="https://github.com/Francesco149/kirie">GitHub</a></nav>
   <div class="say">
     <h1>One picture of a character becomes a figure that moves</h1>
-    <p>Your coding agent runs it, an image model of your choice paints, and code does the rest. The result opens in VTube Studio and other Live2D programs. Free and open source, and with a strong graphics card <a href="local.html">painted at home for nothing</a>.</p>
+    <p>Your coding agent runs it, an image model of your choice paints, and code does the rest. The result opens in VTube Studio and other Live2D programs. Free and open source, with a strong graphics card <a href="local.html">painted at home for nothing</a>, and with no image model at all <a href="drawn.html">drawn by a language model</a>.</p>
     <p class="go"><a class="button" href="#yours">Give it to your agent</a><a href="https://github.com/Francesco149/kirie/releases/latest">Download Suzu and Beni</a></p>
     <figure class="from"><img id="ref" alt="" src="<!--REF_suzu-->"><figcaption>This picture went in</figcaption></figure>
   </div>
@@ -28,7 +28,7 @@
 <div class="prompt"><p id="ask">Clone https://github.com/Francesco149/kirie, read AGENTS.md, and make a VTuber model of the character in this picture. Tell me first what you need from me and what it will cost.</p><button id="copy">Copy</button></div>
 <div class="cols">
   <div><h3>What it does with that</h3><p>It checks your machine, tells you what is missing and how to get it, and asks what it cannot see in the picture: the shoes, the skirt, how tall she is. Then it runs for one to two hours. You look twice, at the first drawing and at the result.</p></div>
-  <div><h3>What you bring</h3><p>A picture that is yours, commissioned or free to use. An agent that can see pictures. And an account with an image model: a character took us 19 to 64 pictures, 3 to 8 dollars at today's prices, mistakes included.</p></div>
+  <div><h3>What you bring</h3><p>A picture that is yours, commissioned or free to use. An agent that can see pictures. And an account with an image model: a character took us 19 to 64 pictures, 3 to 8 dollars at today's prices, mistakes included. Without one, the agent's own model <a href="drawn.html">draws the upper body</a> from a picture seen from the front.</p></div>
   <div><h3>Try it for nothing</h3><p>Suzu's finished parts are a free download. Rig her and move her in your browser before you pay anybody:</p><pre>git clone https://github.com/Francesco149/kirie
 cd kirie
 uv venv &amp;&amp; uv pip install -e .
@@ -45,6 +45,7 @@ uv venv &amp;&amp; uv pip install -e .
 <tr><td>A second pair of eyes, optional</td><td><b>GPT-6.3 Astra</b></td><td>It did not do the work, so it sees what is still wrong.</td><td>Another model, or you.</td></tr>
 </tbody></table></div>
 <p>The simplest way to both image models is one <a href="https://openrouter.ai/keys">OpenRouter</a> key. An account with Google, OpenAI or Higgsfield can be used instead, or just a chat window. Your agent finds what you have. <a href="https://github.com/Francesco149/kirie/blob/main/docs/ADAPT.md">How to bring your own</a></p>
+<p>No image model? The language model in Claude Code or Codex can draw the parts itself, for flat colours and ink lines: <a href="drawn.html">see what it draws</a></p>
 <p>With a strong graphics card, open models can do the drawing and the painting, for nothing. They are close, not equal: <a href="local.html">compare them up close</a></p>
 <p class="fine">These are recommendations from use. None of these companies is connected with this project, and nobody paid for a mention. Names and prices are of December 2026.</p>
 </div></div>

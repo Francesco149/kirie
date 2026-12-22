@@ -1,6 +1,6 @@
 name = "Beni"
 mouth = "plain"
-bust = {at = [[0.375, 0.735], [0.625, 0.735]], r = [0.13, 0.10], give = 1.0}
+bust = {side = [[0.213, 0.76], [0.782, 0.76]], under = [[0.35, 0.857], [0.65, 0.857]], give = 1, hang = 0.6}
 
 [parts.head]
 part = "the bare HEAD: the face skin and the human ears, bald, with no facial features at all"

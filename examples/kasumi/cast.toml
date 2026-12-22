@@ -1,6 +1,6 @@
 name = "Kasumi"
 mouth = "plain"
-bust = {at = [[0.40, 0.70], [0.60, 0.70]], r = [0.10, 0.08], give = 0.7}
+bust = {side = [[0.282, 0.69], [0.718, 0.69]], under = [[0.385, 0.765], [0.615, 0.765]], give = 0.7, hang = 0.4}
 
 [parts.head]
 part = "the bare HEAD: the face skin, bald, with no facial features at all and no ears"
