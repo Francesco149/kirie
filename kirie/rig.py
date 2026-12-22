@@ -267,8 +267,8 @@ def build(cast, f, out, atlas=4096):
             n = [f"ParamBust{s}{q}" for q in ("X", "Y", "Tip")]; [P(q, -1, 1) for q in n]
             m.warp(f"Bust{s}", top, all_ if not far else _rect(torso, far["body"][1], .1), 34, 28, {q: (-1, 0, 1) for q in n}, lambda p, g, i=i, n=n: C_.move(g, i, *(p[q] for q in n))); top = f"Bust{s}"
             L = 8.6 if i else 7.6                                                          # no two are alike: two of one length swing as one for ever
-            phys.append((f"Bust{s}X", [("ParamBodyAngleX", 60, "X"), ("ParamAngleX", 20, "X"), ("ParamBodyAngleZ", 40, "Angle")], [(n[0], 1, .9)], [(0, 0, 1, 1, 1, 0), (0, L, .92, .9, 1.35, L)]))
-            phys.append((f"Bust{s}Y", [("ParamBodyAngleY", 60, "X"), ("ParamAngleY", 20, "X"), ("ParamBreath", 20, "X"), ("ParamBodyAngleX", 35, "X", i == 0)], [(n[1], 1, 1.0), (n[2], 2, .8)], [(0, 0, 1, 1, 1, 0), (0, L, .92, .9, 1.3, L), (0, 1.6 * L, .9, .8, 1.2, .6 * L)]))      # in a turn one side comes forward and up while the other goes back
+            phys.append((f"Bust{s}X", [("ParamBodyAngleX", 60, "X"), ("ParamAngleX", 20, "X"), ("ParamBodyAngleZ", 40, "Angle")], [(n[0], 1, .9)], [(0, 0, 1, 1, 1, 0), (0, L, .955, .9, 1.35, L)]))
+            phys.append((f"Bust{s}Y", [("ParamBodyAngleY", 60, "X"), ("ParamAngleY", 20, "X"), ("ParamBreath", 20, "X"), ("ParamBodyAngleX", 35, "X", i == 0)], [(n[1], 1, 1.0), (n[2], 2, .8)], [(0, 0, 1, 1, 1, 0), (0, L, .965, .9, 1.3, L), (0, 1.6 * L, .93, .8, 1.2, .6 * L)]))      # in a turn one side comes forward and up while the other goes back
     m.rotation("Skull", "Breath", H.pivot, dict(ParamAngleZ=(-30, 0, 30)), lambda p: ROLL * p["ParamAngleZ"] / 30)
 
     XY = dict(ParamAngleX=X5, ParamAngleY=Y5); turns = {}
