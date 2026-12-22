@@ -63,7 +63,7 @@ def rest(cast, m3, info, r, R):
         j = json.loads(f.with_suffix(".json").read_text()); S = Shot(m3, [{q["param"]: 1}]); both = [q] + [z for z in info.values() if z is not q and z.get("both") and z.get("both") == q.get("both")]; mine = {i for z in both for i in _pieces(z)}; z = np.concatenate([S.points(0, i) for i in mine if S.op[0, S.ids.index(i)] > 0]); box = (*(z.min(0) - 5), *(z.max(0) + 5)); w = 700; seen = None
         odd = {z["hands"][z["hand"]].get("thing") for z in both if (cast.t.get("things", {}).get(z["hands"][z["hand"]].get("thing_name")) or {}).get("same")}      # (the same cup as in another picture has that one's colours, not this one's)
         for i, a in S.layers(0, box, w): k = a[..., 3]; seen = np.zeros_like(k) if seen is None else seen; seen = np.maximum(seen * (1 - k), k * (i in mine - odd))
-        im = np.asarray(Image.open(f).convert("RGB").crop([int(round((box[i] - j["at"][i % 2]) / j["px"])) for i in range(4)]).resize(seen.shape[::-1], Image.BOX)).astype(float); d = np.abs(ndi(S.draw(0, box, w, smooth=2)) - ndi(im)).max(-1); m = nd.binary_erosion(seen > .5, iterations=2); v = 100 * float((d[m] > 60).mean()); ok = v <= LIM["arm_rest"]; R.add("rest", f"arm {n}", round(v, 2), LIM["arm_rest"], ok, note="" if ok else "per cent of the arm that are not what the design shows there")
+        im = np.asarray(Image.open(f).convert("RGB").crop([int(round((box[i] - j["at"][i % 2]) / j["px"])) for i in range(4)]).resize(seen.shape[::-1], Image.BOX)).astype(float); mine_ = np.asarray(Image.fromarray(S.draw(0, box, w, smooth=2)).resize(seen.shape[::-1])); d = np.abs(ndi(mine_) - ndi(im)).max(-1); m = nd.binary_erosion(seen > .5, iterations=2); v = 100 * float((d[m] > 60).mean()); ok = v <= LIM["arm_rest"]; R.add("rest", f"arm {n}", round(v, 2), LIM["arm_rest"], ok, note="" if ok else "per cent of the arm that are not what the design shows there")
 
 
 ndi = lambda a: nd.gaussian_filter(np.asarray(a, float), (1.2, 1.2, 0))
@@ -151,7 +151,7 @@ def switches(m3, info, r, R):
             A, B = (A[:1], B) if name == "begins" else (A, B)
             z = np.concatenate([S.points(i + k, x) for k, G in ((a, A), (b, B)) for x in G]); box = (*(z.min(0) - 20), *(z.max(0) + 20)); x, y = _edge(S, i + a, A, box), _edge(S, i + b, B, box)
             if name == "changes": x, y = (e[(e - w) @ arms._unit(w - c) < 0] for e, G, k in ((x, A, a), (y, B, b)) for c, w in [ends(G, i + k)])      # (from the cuff on it is another hand: that is what the switch is for)
-            d = _apart(x, y) / r; ok = d <= LIM["switch_jump"]; R.add("switch", f"{n} {name}", round(d, 3), LIM["switch_jump"], ok, note="" if ok else f"the arm jumps by this many half face widths at {say(P[i + b])}")
+            d = _apart(x, y) / r; lim = LIM["free_jump"]["+" in n] if name == "changes" and info[by[s][0]].get("free") else LIM["switch_jump"]; ok = d <= lim; R.add("switch", f"{n} {name}", round(d, 3), lim, ok, note="" if ok else f"the arm jumps by this many half face widths at {say(P[i + b])}")
         i += len(V)
 
 
