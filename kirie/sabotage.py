@@ -189,12 +189,12 @@ def stuck_straw(c):
     """each hand keeps the straw as it leans there: when the hands change it stands otherwise from one frame to the next"""
     from .arms_free import Free; t = Free._lay
     def lay(s, h, q):
-        if q == "straw": v = h["lean"][1](dict.fromkeys(h["lean"][0], 0.0)); h["lean"] = ({}, lambda p: v)
+        if q == "straw" and h["lean"]: v = h["lean"][1](dict.fromkeys(h["lean"][0], 0.0)); h["lean"] = ({}, lambda p: v)
         t(s, h, q)
     Free._lay = lay
 def flipped(c):
     """nobody sees the drawing of the hand that turns over"""
-    from . import arms_free; arms_free.TURNED = arms_free.TURNED_NEAR = .06
+    from . import arms_free; arms_free.TURNS = .004
 def ghostly(c): _kind(c).pops = lambda s, h: False                             # what should pop out of her hand fades in: half transparent for some frames
 def limp(c):
     """no hand turns in its wrist to meet the other one: where the drawing changes it points elsewhere from one frame to the next"""

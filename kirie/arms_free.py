@@ -19,7 +19,7 @@ DROP = 1.1                                                                      
 SHOW = .17                                                                              # over how much of its way what she holds comes to be there, where it fades in
 TURN = 45.0, 30.0                                                                       # where the drawing changes one hand has to lie on the other: so far the hanging hand turns in its wrist for that, and so far the drawn one comes to meet it
 NEAR = .10                                                                              # what two hands lift to her mouth comes towards us: by so much larger at the end of its reach
-TURNED, TURNED_NEAR = .79, .65                                                          # until where on the switch a hand that turns over is seen from its edge: coming up, and straight from another pose. Two or three frames
+TURNS = .15                                                                             # over how much of the switch a hand that turns over is seen from its edge, from where the pose's own arm comes. Two or three frames
 SWAY = .3                                                                               # so far of the way to the drawing between a hand sinks that turns over from one pose to another
 SIZE = .82, 1.22                                                                        # and so much may the one be larger than the other for both to come to the middle
 SOFT = .95                                                                              # how far the bend reaches on either side of the elbow, in half widths of the sleeve. Less: a kink; more: a hose
@@ -232,7 +232,10 @@ class Free(arms.Rig):
             U, _, TU = low(a.upper); F, _, TF = low(a.fore); L.append((U, at(U, pull(a.lay(U) if a.lay else U, a.S, a.E, g1), "upper"), TU, F, at(F, pull(F, a.E, a.W, g2, *(GIVE if o.both and not a.both else ())) + E - a.E, "fore"), TF, D))
         (U, P, TU, F, Q, TF, D), (_, P2, TU2, _, Q2, TF2, _) = L; z = np.r_[P, Q, P2, Q2]; B = (*(z.min(0) - 3 * q), *(z.max(0) + 3 * q)); d = onto(rim(cover(P, TU, B, q) | cover(Q, TF, B, q), B, q), rim(cover(P2, TU2, B, q) | cover(Q2, TF2, B, q), B, q), np.r_[P, Q], self.R, .4)
         def fn(V, d): f = RBFInterpolator(V, d, neighbors=24, smoothing=1.0, kernel="linear"); k = lambda X: np.hypot(*(X[:, None] - V[None]).transpose(2, 0, 1)).min(1); return lambda X: f(X) * (1 - ss(150, 500, k(X)))[:, None]
-        return fn(U, rot(d[:len(U)], -D[0])), fn(F, rot(d[len(U):], -(D[0] + D[1])))
+        f, g = fn(U, rot(d[:len(U)], -D[0])), fn(F, rot(d[len(U):], -(D[0] + D[1])))
+        if o.both or not p.via: return f, g
+        def rim_(V, B): u = B - p.E; t = np.clip((V - p.E) @ u / (u @ u), 0, 1); return ss(.1, .85, np.hypot(*(V - p.E - np.outer(t, u)).T) / self.r1(p))[:, None]      # (the edge of the sleeve gives, the bone in it stays: or the arm would be longer in one frame than in the next)
+        return lambda V: f(V) * rim_(V, p.S), lambda V: g(V) * rim_(V, p.W)
 
     def _pose(self, p, A, shoulder, elbow, later, others, long):
         C = p.side.upper(); n = f"{C}_{p.name}"; k = self.param(p); R = self.R; S, E, W = p.S, p.E, p.W; G = self.go[p.key]; r = self.r1(p); XY = {f"ParamArm{C}X": (-1, -.5, 0, .5, 1), f"ParamArm{C}Y": (-1, -.5, 0, .5, 1), "ParamBodyAngleX": (-10, 0, 10)}
@@ -250,7 +253,7 @@ class Free(arms.Rig):
         for o in others: j = self._turn(f"Arm{n}_by_{o.name}", j, S, both_(o), by[o.name][0])
         for o in later: j = self._turn(f"Arm{n}_{o.name}", j, S, {self.param(o): ON}, lambda q, k=self.param(o): dict(angle=0.0, opacity=float(q[k] < .5)))
         j = self._turn(f"Arm{n}_lead", j, S, XY, lambda q: led(q)[0]); u = self._turn(f"Arm{n}_A", j, S, *shoulder)
-        meets = {o.name: self.meet(p, o) for o in others}; legs = [(o.name, both_(o), (lambda q, o=o: near(q, o)), ratio[o.name], meets[o.name], 1.0 if o.both else .5, GIVE if o.both else ()) for o in others] + self.leg(p, others, near, way)
+        meets = {o.name: self.meet(p, o) for o in others}; legs = [(o.name, both_(o), (lambda q, o=o: near(q, o)), ratio[o.name], meets[o.name], 1.0 if o.both or p.via else .5, GIVE if o.both else ()) for o in others] + self.leg(p, others, near, way)
         N = self.joint(f"Fore{n}", u, E, [("E", key, lambda q: back(q, 1)), *[(f"by_{o.name}", both_(o), by[o.name][1]) for o in others], ("lead", XY, lambda q: led(q)[1]), ("B", *elbow)], [*[(f"off_{o}", axes, lambda q, w=w, l=l[0]: S + l ** w(q) * (E - S)) for o, axes, w, l, *_ in legs], ("lead", XY, lambda q: S + led(q)[2] * (E - S))])
         def warped(id, j, pic, A_, B_, x):
             """on the way to another pose both arms take on the length and the outline of the middle"""
@@ -265,11 +268,11 @@ class Free(arms.Rig):
         twin = [o for o in others if self.same(p, o)]; first = p is self.poses[next(i for i, q in enumerate(self.poses) if q.side == p.side)]; swing = lambda q: back(q, 1) + back(q, 0) + sum(by[o.name][0](q) + by[o.name][1](q) for o in twin)
         H = {h: self._hand(p, self.hands[h], j, dict(lead=(XY, lambda q: sum(led(q)[:2])), A=shoulder, B=elbow, bz=({"ParamBodyAngleZ": (-10, 0, 10)}, lambda q: 7.0 * .45 * q["ParamBodyAngleZ"] / 10), go=({**(key if not twin else {k: K}), **{self.param(o): O_ for o in twin}}, swing)), first, twin, near, self.wrists(p, h, back, by, near, both_, others, twin)) for h in p.hands}
         if p.turn: self.over(p, H[p.hand], [self.param(o) for o in others])
-        self.late.append((p.over, 1, lambda: self.low(p, n, H, N, f_, r, (XY, lambda q, V: pull(V, E, W, led(q)[3]))))); self._tell(p, A, A.E, self.r0[p.side], long, H, n, free=True, soft=r, hub=[round(float(v), 1) for v in G["hub"]], turn=[round(float(v), 1) for v in G["d"]], match=self.info_match[p.key], cuff=f"Cuff{n}" if p.cuff else None, straight=[o.name for o in others], **({"turns": [TURNED, TURNED_NEAR]} if p.turn else {}), **self.said(p))
+        self.late.append((p.over, 1, lambda: self.low(p, n, H, N, f_, r, (XY, lambda q, V: pull(V, E, W, led(q)[3]))))); self._tell(p, A, A.E, self.r0[p.side], long, H, n, free=True, soft=r, hub=[round(float(v), 1) for v in G["hub"]], turn=[round(float(v), 1) for v in G["d"]], match=self.info_match[p.key], cuff=f"Cuff{n}" if p.cuff else None, straight=[o.name for o in others], **({"turns": TURNS} if p.turn else {}), **self.said(p))
 
     def over(self, p, H, others):
         """the hand turns over: when the pose's own arm comes one sees a drawing of the hand from its edge first, then the hand itself. On its way out the same"""
-        t = self.hands[p.turn]; k = self.param(p); W = p.W; flip = -1.0 if t.side != p.side else 1.0; base = wrap(ang(p.W - p.E) - ang(t.dir * [flip, 1])); near = lambda q: any(q[o] > .2 for o in others); at = lambda q: TURNED_NEAR if near(q) else TURNED; e = .001; ax = {k: (0, *(c + s for c in sorted((TURNED_NEAR, TURNED)) for s in (-e, 0, e)), 1), **{o: (0, .2, .201, 1) for o in others}}; n = f"{p.side.upper()}_{p.name}"; j = H["parent"]
+        t = self.hands[p.turn]; k = self.param(p); W = p.W; flip = -1.0 if t.side != p.side else 1.0; base = wrap(ang(p.W - p.E) - ang(t.dir * [flip, 1])); near = lambda q: any(q[o] > .2 for o in others); A, B = .5 + TURNS, self.start(p) + TURNS; at = lambda q: A if near(q) else B; e = .001; ax = {k: (0, *(c + s for c in sorted({A, B}) for s in (-e, 0, e)), 1), **{o: (0, .2, .201, 1) for o in others}}; n = f"{p.side.upper()}_{p.name}"; j = H["parent"]
         H["own"]["turn"] = self._turn(f"Turning{n}", j, W, ax, lambda q: dict(angle=0.0, opacity=float(q[k] <= at(q) + e / 9))); H["parent"] = self._turn(f"Turned{n}", j, W, ax, lambda q: dict(angle=0.0, opacity=float(q[k] >= at(q) - e / 9)))
         H["L"]["turn"] = (t.palm, lambda V: W + rot((np.asarray(V, float) - t.W) * [flip, 1], base)); H["ids"]["turn"] = H["ids"]["palm"].replace("_palm", "_turn"); H["tex"]["turn"] = f"Hand_{t.name}_palm"
 
