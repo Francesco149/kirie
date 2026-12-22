@@ -1,5 +1,6 @@
 """A picture of an arm in a new pose, made by a language model alone: first the arms that the user's own picture of her shows are traced (`Ref`), then a pose is composed of them and drawn on her whole figure (`Design`).
 
+    python -m kirie.easel_design RUN --design POSE[,..] [--draft] [--by ..]           the picture of a pose of [designs.*] -> draw/design/POSE/*.txt (shapes), arms/own_design/POSE.png
     python -m kirie.easel_design RUN --ref [PART,..] [--by claude:opus:medium]        trace what [traces.*] of the character file names in ref.png -> draw/ref/PART.txt
 
 [traces.NAME]  part = "what it is", box = [x, y, size] the window of ref.png it lies in, hidden, without. Back to front in the order of the file."""
@@ -9,10 +10,10 @@ import cv2
 import numpy as np
 from PIL import Image
 from scipy import ndimage as nd
-from . import easel
+from . import easel, easel_whole as tall
 from . import handmesh as hm
 from .cast import ROOT, Cast
-from .draw import Layer, Snap, lab, parse, rgb
+from .draw import Layer, Shape, Snap, lab, parse, rgb
 from .easel import Board
 from .easel_run import PRICE, claude
 from .easel_whole import Tall
@@ -87,11 +88,13 @@ def fit(a, b, c, d, flip=False, wide=1.0):
 class Design(Tall):
     """the finished figure in full colour without the arm (or both) that is drawn anew, and the new arm: `upper` (under the clothes of the torso), `inside` (what is seen of the cuff behind the hand), `hand`, `thing`, `fingers` (what lies before the thing), `fore` (forearm and cuff); of her left arm `upper_l` and so on"""
     ONE = ("inside", "hand", "thing", "fingers", "fore")
-    def __init__(self, run, pose, dir="draw/design"):
-        super().__init__(run, raw=True, dir="draw/whole"); c = self.cast; self.pose = pose; self.t = c.t.get("designs", {}).get(pose, {}); self.arms_ = self.t.get("side", "r"); self.dir = c.run / dir / pose; self.dir.mkdir(parents=True, exist_ok=True); self.traces = {k: L for k, L in Ref(run).layers.items()} if c.t.get("traces") else {}; self.H0_, self.H0 = self.H0, 0; self.drawn = True; self.hanging = {k: self.layers.get(k) for k in ("arm_r", "arm_l")}
+    def __init__(self, run, pose, dir="draw/design", sub=""):
+        super().__init__(run, raw=True, dir="draw/whole"); c = self.cast; self.pose = pose; self.t = c.t.get("designs", {}).get(pose, {}); self.arms_ = self.t.get("side", "r"); self.dir = c.run / dir / (pose + (f"_{sub}" if sub else "")); self.dir.mkdir(parents=True, exist_ok=True); self.traces = {k: L for k, L in Ref(run).layers.items()} if c.t.get("traces") else {}; self.H0_, self.H0 = self.H0, 0; self.drawn = True; self.hanging = {k: self.layers.get(k) for k in ("arm_r", "arm_l")}
         two = self.arms_ == "both"; self.figure = [p for p in self.order if p in self.layers and not (p == "arm_r" and self.arms_ != "l" or p == "arm_l" and self.arms_ != "r")]; o = []
         for p in self.order: o += ["upper"] if p == "arm_r" and self.arms_ != "l" else ["upper_l"] if p == "arm_l" and self.arms_ != "r" else [p]
         self.parts_ = [p for p in o if p.startswith("upper")] + [q for p in self.ONE for q in ([p, p + "_l"] if two and p != "thing" else [p] if self.arms_ != "l" or p == "thing" else [p + "_l"])]; self.order = [p for p in o if p in self.figure or p in self.parts_] + [p for p in self.parts_ if not p.startswith("upper")]; self.mine_ = {p: None for p in self.parts_}; self.design = Layer("design"); q = self.M[::6, ::6].reshape(-1, 3).astype(np.float32)
+        q = json.loads((c.run / "face.json").read_text()).get("mouth", {}).get("line")          # her closed mouth, which kirie makes itself: without it no pose can be judged
+        if q and "head" in self.layers and not self.layers["head"]["mouth"]: self.layers["head"].shapes.append(Shape("mouth", "ink", (np.array(q) + [self.ox, 0])[::8], [False] * len(q[::8]), self.ink, (), [.4 * self.inner, 1.3 * self.inner, .4 * self.inner]))
         for p in self.parts_:
             c.parts[p] = dict(part=p, hidden="", without="")
             if (f := self.dir / f"{p}.txt").exists(): self.layers[p] = Layer(p); self.layers[p].shapes = [parse(l) for l in f.read_text().splitlines() if l.strip()]
@@ -101,6 +104,13 @@ class Design(Tall):
     def put(self, part, shapes, new=True):
         L = self.layers.setdefault(part, Layer(part)); L.shapes = list(shapes) if new else [*L.shapes, *shapes]; (self.dir / f"{part}.txt").write_text(L.text())
     def paper(self, frame, n=1000, guide=True, parts=None): return self.mine(frame, None, n, None, 2)[0].clip(0, 255).astype(np.uint8)
+    def picture(self, frame, part=None): return Image.fromarray(self.paper(frame))
+    def edges(self, part, frame): return []
+    def done(self, part, leave=""):
+        self.count["done"] += 1; M, bad = self.measure(); return "\n".join(["Measured: " + "; ".join(f"{a} {b}" for m in M.values() for a, b in m.items()) + ".", *[f"- {b}" for b in bad], "NOT DONE: mend these." if bad and not leave else "PASSED. Measures do not see: is it a good drawing, small and enlarged?"]), Image.fromarray(self.paper((60, 330, 4700)))
+    def window_(self, box, w):
+        """a window that is no square"""
+        x, y, a, b = box; h = round(w * b / a); n = max(w, h); s = max(a, b); return self.paper((x + self.ox, y, s), n)[:h, :w]
 
 
     # -- the draft: made of what the character file says, for nothing
@@ -126,12 +136,23 @@ class Design(Tall):
                 if kind.holds and thing is not None: r = thing[0] / 2 / size * 1000; P, c = hm.around(P, r, t.get("build", "soft")); m = c @ hm.view(P.look).T; W = g - np.array([-m[0] if tag else m[0], -m[1]]) * size / 1000 + np.array(t.get("shift", (0, 0))) * H; th = (c, r, (900, 900))
                 else: W = self.at(t["wrist"])
                 self.mesh(P, W, size, tag, front=front, lines=kind.lines, thing=th, build=t.get("build", "soft")); d = self.joints["middle"][0] - W
-            else: W = self.at(t["wrist"]); d = None
-            if name:
+            elif own: W = self.at(t["wrist"]); d = None
+            else:                                                                         # another hand of her picture, laid by its wrist and its fingertips; what `behind` names lies behind what she holds
+                h_ = T[f"{t['hand']}_hand"]; W = self.at(t["wrist"]); tip = self.at(t["tips"]); A, q = fit(h_["wrist"], h_["tips"], W, tip, bool(tag) != (h_.get("side", "r") == "l")); far = tuple(t.get("behind", ())); L = moved(self.traces[f"{t['hand']}_hand"].shapes, A, q, 1.15, self.colours); of = {x.id for x in L if x.id.startswith(far)} if far else set(); i = next((i for i, x in enumerate(L) if x.id == "palm"), None)
+                if i is not None: L.insert(i + 1, Shape("palm_all", "edge", [], [], None, ("palm",), [.6 * self.outline]))      # where a finger lay before it her picture has no line round the palm
+                of |= {x.id for x in L if x.on and x.on[0] in of}
+                self.put("hand" + tag, [x for x in L if x.id in of]); self.put("fingers" + tag, [x for x in L if x.id not in of]); d = tip - W; size = float(h_.get("long", 1.35)) * float(np.hypot(*d))
+            if name:                                                                      # an upper arm from under the collar band to the elbow, behind what of it was traced: the arm bends elsewhere there
+                S0 = np.array(self.man.marks["shoulder_l" if tag else "shoulder_r"]) + [self.ox, 0]; S0 = S0 + .42 * (np.array(self.man.marks["elbow_l" if tag else "elbow_r"]) + [self.ox, 0] - S0); v = _u(E - S0); n = np.array([-v[1], v[0]]); w = np.array([.115, .13, .13]) * H; base = max((x for x in self.traces[f"{name}_fore"].shapes if x.kind == "fill"), key=lambda x: float(np.prod(np.ptp(x.P, 0)))); L_ = [S0 + t_ * (E - S0) for t_ in (0, .5, .95)]
+                arm = [Shape("under", "fill", [*[p + a * n for p, a in zip(L_, w)], *[p - a * n for p, a in zip(L_[::-1], w[::-1])]], [True, False, True, True, False, True], near(base.color, self.colours)), Shape("under_e", "edge", [], [], None, ("under",), [self.outline])]
                 A, q = fit(src["elbow"], src["wrist"], E, W, flip, float(t.get("wide", 1.0)))
                 if own: self.lay(name, A, q, tag); a = A @ np.array(src["hand"], float); size, d = float(np.hypot(*a)), a
                 else: self.lay(name, A, q, tag, only=("upper", "inside", "fore"))
-            info["l" if tag else "r"] = dict(W=[float(v) for v in W], E=[float(v) for v in E], dir=[float(v) for v in d / np.hypot(*d)], size=float(size), hand=t["hand"], open=not (kind and (kind.holds or t["hand"] == "under")))
+            if name:
+                self.layers["upper" + tag].shapes[:0] = arm; self.put("upper" + tag, self.layers["upper" + tag].shapes)
+                if t.get("cuff"):                                                         # the cuff, turned about the wrist with the hand (degrees, clockwise): what comes after `cuff` in the traced forearm is on it
+                    a = np.radians(float(t["cuff"])) * (-1 if tag else 1); R = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]]); L = self.layers["fore" + tag].shapes; i = next((i for i, x in enumerate(L) if x.id.startswith("cuff")), len(L)); self.put("fore" + tag, [*L[:i], *moved(L[i:], R, W - R @ W)]); self.put("inside" + tag, moved(self.layers["inside" + tag].shapes, R, W - R @ W))
+            info["l" if tag else "r"] = dict(W=[float(v) for v in W], E=[float(v) for v in E], dir=[float(v) for v in d / np.hypot(*d)], size=float(size), hand=t["hand"], open=bool(own or kind and not (kind.holds or t["hand"] == "under")))
         (self.dir / "design.json").write_text(json.dumps(info, indent=1)); return info
 
     def mesh(self, P, W, size, tag="", ink=.0157, **k):
@@ -190,10 +211,96 @@ MEASURE = dict(length=(.46, .58), reach=(.42, .62), wrist=(.32, .50), palm=(.42,
 WORD = dict(length="the hand's length as a share of the head (crown to chin)", reach="how far the fingertips are from the wrist, as a share of the head,", wrist="the wrist's breadth as a share of the hand's length", palm="the palm's breadth as a share of the hand's length", cuff="the cuff's breadth as a share of the hand's length", finger="a finger's thickness as a share of the hand's length", taper="a finger's thickness near the tip as a share of that near its root", ink="the outline's thickness as a share of a finger's")
 
 
+
+# -- a language model goes over the draft ------------------------------------------------------------------------------------
+def design(run, pose, by, minutes, draft=False, say="", tag=""):
+    """draft: only what the character file says, for nothing. Else a session goes over it. tag: draws beside the design that is there, in draw/design/POSE_TAG"""
+    B = Design(run, pose)
+    if draft or not (B.dir / "design.json").exists(): B.compose()
+    M, bad = B.measure(); print(f"{pose}: " + json.dumps(M) + "".join(f"\n  - {b}" for b in bad), flush=True)
+    if draft: export(B); return B
+    if tag:
+        d = B.dir.parent / f"{pose}_{tag}"; d.mkdir(exist_ok=True); [shutil.copy(f, d / f.name) for f in B.dir.glob("*.*")]; B = Design(run, pose, sub=tag)
+    P = np.vstack([q.P for p in B.parts_ if p in B.layers for q in B.layers[p].shapes if len(q.P)]); a, b = P.min(0), P.max(0); s = float((b - a).max()) * 1.15; c = (a + b) / 2; f = (c[0] - s / 2, c[1] - s / 2, s); r = Image.open(B.cast.run / "ref.png").size
+    ask = f"""The paper is {B.W} x {B.H} pixels. The whole of her as she is seen: frame 60,330,4700. The arm lies in the frame {B._f(f)}; the wrist at {' and '.join(B._f(j['W']) for j in json.loads((B.dir / 'design.json').read_text()).values())}. Outlines are about {B.outline:.0f} pixels wide, a hand's {.7 * B.outline:.0f}, lines inside a form {B.inner:.0f} and thinner. The artist's own picture of her: look(frame, "reference"), {r[0]} x {r[1]} pixels.
+Who she is: {B.cast.opt('whole', {}).get('build', 'an adult')}.
+The pose: {B.t.get('say', pose)}
+The parts, back to front: {', '.join(B.parts_)}.
+""" + (f"An art director has seen it. What he found:\n{say}\nLook at each place yourself, put right what is wrong, keep what is good, then done." if say else "Begin with looks.")
+    R = session(B.dir / "_run", (ROOT / "prompts/easel.txt").read_text() + (ROOT / "prompts/easel_design.txt").read_text(), ask, ["look", "draw", "done"], ["kirie.easel_design", str(B.cast.run.resolve()), "--serve", pose, "--tag", tag], by, minutes); print(pose, json.dumps(R), flush=True); B = Design(run, pose, sub=tag); print("  " + json.dumps(B.measure())); tag or export(B); return B
+
+
+TOOLS = copy.deepcopy(tall.TOOLS); TOOLS[0]["description"] = "See a square window of the paper as 1000 x 1000 pixels: the figure with the arm as it is now. A pixel in that picture is one unit in `draw` with the same frame. Several looks can be asked for at once. With `part`: that part alone, with a list of its shapes; also a part of the figure (`body`, `arm_l` ..), or `reference` (the artist's own picture of her; the frame is then in its pixels)."
+BOX, PX = (-575.0, 330.0, 4700.0, 6266.67), 1.0819521                                       # the window of a design on the master, and how many of its pixels one of the picture's is
+
+
+def export(B):
+    """arms/design/POSE.png and .json, as the easel for arms traces them; the shapes themselves lie in draw/design/POSE"""
+    d = B.cast.run / "arms/own_design"; d.mkdir(parents=True, exist_ok=True); im = B.window_(BOX, 4344); Image.fromarray(im).save(d / f"{B.pose}.png"); (d / f"{B.pose}.json").write_text(json.dumps(dict(at=list(BOX[:2]), px=PX, drawn="draw/design/" + B.pose))); print(f"  arms/own_design/{B.pose}.png {im.shape[1]} x {im.shape[0]}")
+
+
+# -- judges ------------------------------------------------------------------------------------------------------------------
+JUDGE = """You are an art director with a hard eye for drawing, above all for hands. The first picture is the artist's own picture of a character. Then come {n} proposals, {names}, for how she looks in a new pose: {say}
+Each proposal is one picture: on its left she is as she is seen by viewers, on its right the hand and cuff enlarged. They come from different people; you do not know from whom. The figure itself is approved, and small differences of its colours and of its face do not count: judge the arm (or both), sleeve, cuff, hand and what it holds.
+
+Give each proposal marks from 0 to 10 (10: the artist himself on a good day, 7: would be published, 5: a viewer notices that something is wrong, 2: rejected): `gesture` (natural, says what it should, at normal size), `hand` (construction, fullness, taper, how fingers overlap and grip), `sleeve` (cuff, sleeve, folds, how the wrist comes out of it), `line` (ink and shading, one style with her), `whole` (would you accept it as this character's key pose). Name for each its two or three worst faults, with the place and how it should be instead.
+Answer with JSON alone: {{"A": {{"gesture": 0, "hand": 0, "sleeve": 0, "line": 0, "whole": 0, "faults": ["..."]}}, ..., "best": "A", "why": "..."}}"""
+
+
+def ask_eyes(D, words, pictures, by, minutes=9):
+    """one question with pictures, to a model that sees nothing else -> (its JSON, dollars)"""
+    D.mkdir(parents=True, exist_ok=True); D = D.resolve(); kind, model, effort = by.split(":"); [shutil.copy(p, D / f"{i}_{n}.jpg") for i, (n, p) in enumerate(pictures)]; F = [f"{i}_{n}.jpg" for i, (n, _) in enumerate(pictures)]; words += "\n\nThe pictures, in this order: " + ", ".join(n for n, _ in pictures) + "."; env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC"))}
+    if kind == "codex":
+        r = subprocess.run(["codex", "exec", "--json", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "-s", "read-only", "-m", model, "-c", f'model_reasoning_effort="{effort}"', *[x for f in F for x in ("-i", f)], "-o", str(D / "says.md"), "-"], input=words, cwd=D, capture_output=True, text=True, timeout=minutes * 60, env=env); ev = [json.loads(l) for l in r.stdout.splitlines() if l.startswith("{")]; p = PRICE.get(model, (0, 0, 0)); cost = sum((x["input_tokens"] - x.get("cached_input_tokens", 0)) * p[0] + x.get("cached_input_tokens", 0) * p[1] + x["output_tokens"] * p[2] for x in (e["usage"] for e in ev if e.get("type") == "turn.completed")) / 1e6; text = (D / "says.md").read_text()
+    else:
+        r = subprocess.run([claude(), "-p", words + " They are files in this folder, read each with Read: " + ", ".join(F), "--model", model, "--effort", effort, "--tools", "Read", "--allowedTools", "Read", "--setting-sources", "", "--disable-slash-commands", "--strict-mcp-config", "--output-format", "json", "--no-session-persistence"], cwd=D, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=minutes * 60, env=env); q = json.loads(r.stdout); cost, text = q.get("total_cost_usd") or 0.0, q["result"]; (D / "says.md").write_text(text)
+    m = re.search(r"\{.*\}", text, re.S); return json.loads(m[0]), round(cost, 3)
+
+
+def card(whole, at, hand_box, n=1000):
+    """a proposal as the judge sees it: a picture of her in the window `BOX` -> the figure as she is seen, and the hand enlarged"""
+    im = Image.fromarray(whole).convert("RGB") if isinstance(whole, np.ndarray) else Image.open(whole).convert("RGB"); k = im.width / BOX[2]; c = lambda x, y, s: im.crop(tuple(int(v) for v in ((x - BOX[0]) * k, (y - BOX[1]) * k, (x + s - BOX[0]) * k, (y + s - BOX[1]) * k))).resize((n, n), Image.LANCZOS); W = Image.new("RGB", (2 * n + 20, n), "white"); W.paste(c(*at), (0, 0)); W.paste(c(*hand_box), (n + 20, 0)); return W
+
+
+def rejected(run):
+    """the first drawn hand, which the owner of the character sent back ("too thin"), off a run drawn with easel_arms.py"""
+    from .easel_arms import Raised
+    B = Raised(run, "raised"); return "the rejected hand", dict(hand=B.layers["peace_palm"], fore=B.layers["raised_fore"]), dict(W=B.Wr.tolist(), E=B.E.tolist(), dir=_u(B.joints["middle"][0] - B.Wr).tolist(), size=B.man.hand, open=True)
+
+
+def sabotage(run, pose, old=None):
+    """break the hand and the cuff in the ways a drawer does, and see that the measure meant for it notices. old: a rejected drawing (its name, its parts, what design.json says of it) that must not pass either"""
+    B = Design(run, pose); keep = {p: L.shapes for p, L in B.layers.items() if p in B.parts_}; J = json.loads((B.dir / "design.json").read_text()); s = next(iter(J)); tag = "_l" if s == "l" else ""; W, d, E = (np.array(J[s][k]) for k in ("W", "dir", "E")); z = J[s]["size"]; n = np.array([-d[1], d[0]]); f = _u(W - E); m = np.array([-f[1], f[0]]); H = ("hand" + tag, "fingers" + tag); c = t_ = 0
+    def on(parts, fn, ink=1.0):
+        for p in parts:
+            if p in keep:
+                L = Layer(p); L.shapes = copy.deepcopy(keep[p])
+                for q in L.shapes: q.P = fn(q.P) if len(q.P) else q.P; q.width = q.width and [w * ink for w in q.width]; q.rimw = None if q.rimw is None else q.rimw * ink
+                B.layers[p] = L
+    def digit(k):
+        """every finger thinner about its own axis"""
+        for p in H:
+            if p not in keep: continue
+            L = Layer(p); L.shapes = copy.deepcopy(keep[p]); B.layers[p] = L
+            for q in L.shapes:
+                if q.kind == "fill" and re.match(r"(index|middle|ring|pinky)(?![a-z_])", q.id): c = q.P.mean(0); u = np.linalg.svd(q.P - c, full_matrices=False)[2][0]; q.P = c + np.outer((q.P - c) @ u, u) + (q.P - c - np.outer((q.P - c) @ u, u)) * k
+    thin = lambda P: P - np.outer((P - W) @ n, n) * .42 * np.clip(1.5 - (P - W) @ d / (.55 * z), 0, 1)[:, None]
+    for name, fn, what in (("thin wrist and palm", lambda: on(H, thin), "wrist"), ("thin fingers", lambda: digit(.6), "finger"), ("small hand", lambda: on(H, lambda P: W + (P - W) * .72), ""), ("giant hand", lambda: on(H, lambda P: W + (P - W) * 1.45), ""), ("narrow cuff", lambda: on(("fore" + tag,), lambda P: P - np.outer((P - W) @ m, m) * .55), "cuff"), ("heavy ink", lambda: on(H, lambda P: P, 2.2), "outline"), ("sausages", lambda: digit(1.9), "finger")):
+        for p, S_ in keep.items(): B.layers[p].shapes = S_
+        for p in keep: L = Layer(p); L.shapes = keep[p]; B.layers[p] = L
+        fn(); bad = B.measure()[1]; ok = any(what in b for b in bad); t_ += 1; c += ok; print(f"  {name:20} {'caught' if ok else 'MISSED'}  {'; '.join(bad)[:150]}")
+    if old:
+        for p, S_, info in [old]: [B.layers.pop(q, None) for q in B.parts_]; [B.layers.__setitem__(q, L) for q, L in S_.items()]; g = (B.dir / "design.json").read_text(); (B.dir / "design.json").write_text(json.dumps(dict(r=info))); bad = B.measure()[1]; (B.dir / "design.json").write_text(g); t_ += 1; c += bool(bad); print(f"  {p:20} {'caught' if bad else 'MISSED'}  {'; '.join(bad)}")
+    print(f"{c} of {t_} caught"); return c == t_
+
+
 def main():
-    ap = argparse.ArgumentParser(prog="kirie.easel_design", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("--ref", nargs="?", const="", metavar="PARTS"); ap.add_argument("--by", default="claude:opus:medium"); ap.add_argument("--minutes", type=float, default=25); ap.add_argument("--mend", action="store_true"); ap.add_argument("--serve"); ap.add_argument("--dir"); ap.add_argument("--log")
+    ap = argparse.ArgumentParser(prog="kirie.easel_design", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("--ref", nargs="?", const="", metavar="PARTS"); ap.add_argument("--by", default="claude:opus:medium"); ap.add_argument("--minutes", type=float, default=25); ap.add_argument("--mend", action="store_true"); ap.add_argument("--design", metavar="POSE", help="the picture of a pose of [designs.*]: the draft, and a session that goes over it"); ap.add_argument("--draft", action="store_true", help="the draft alone, for nothing"); ap.add_argument("--say", default=""); ap.add_argument("--tag", default=""); ap.add_argument("--sabotage", metavar="POSE"); ap.add_argument("--rejected", metavar="RUN", help="with --sabotage: a run whose first drawn hand must not pass either"); ap.add_argument("--serve"); ap.add_argument("--dir"); ap.add_argument("--log")
     a = ap.parse_args()
     if a.serve == "ref": return easel.serve(lambda: Ref(a.run, a.dir), a.log)
+    if a.serve: return easel.serve(lambda: Design(a.run, a.serve, sub=a.tag), a.log, TOOLS)
+    if a.sabotage: sys.exit(0 if sabotage(a.run, a.sabotage, a.rejected and rejected(a.rejected)) else 1)
+    if a.design: [design(a.run, p, a.by, a.minutes, a.draft, a.say, a.tag) for p in a.design.split(",")]; return
     if a.ref is not None: return trace(a.run, [p for p in a.ref.split(",") if p], a.by, a.minutes, a.mend)
 
 

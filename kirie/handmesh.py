@@ -16,7 +16,7 @@ DIGITS = ("thumb", "index", "middle", "ring", "pinky"); N = {d: i + 1 for i, d i
 BONES = ["lowerarm01", "lowerarm02", "wrist", *[f"meta{i}" for i in (1, 2, 3, 4)], *[f"{d}{j}" for d in DIGITS for j in (1, 2, 3)]]
 PARENT = {"lowerarm02": "lowerarm01", "wrist": "lowerarm02", **{f"meta{i}": "wrist" for i in (1, 2, 3, 4)}, "thumb1": "wrist", "index1": "meta1", "middle1": "meta2", "ring1": "meta3", "pinky1": "meta4", **{f"{d}{j}": f"{d}{j - 1}" for d in DIGITS for j in (2, 3)}}
 # build: how thick against the mesh at the root and at the tip of a finger, how long the fingers are, how full the palm and the thumb's ball are, how broad the wrist
-BUILD = dict(soft=dict(root=1.42, tip=.98, long=1.14, palm=1.08, wrist=1.24, puff=18.0), average=dict(root=1.22, tip=.92, long=1.12, palm=1.02, wrist=1.10, puff=8.0), slim=dict(root=1.05, tip=.82, long=1.16, palm=.94, wrist=.98, puff=0.0))
+BUILD = dict(soft=dict(root=1.38, tip=1.34, long=1.50, palm=1.06, wrist=1.36, puff=22.0, thumb=1.18), average=dict(root=1.20, tip=1.14, long=1.48, palm=.94, wrist=1.08, puff=9.0, thumb=1.12), slim=dict(root=1.00, tip=.92, long=1.50, palm=.88, wrist=.96, puff=0.0, thumb=1.10))
 _unit = lambda v: np.asarray(v, float) / max(np.linalg.norm(v), 1e-9)
 
 
@@ -68,7 +68,7 @@ def posed(pose, build="soft"):
     D = np.zeros_like(V)
     for k in BONES:
         a, z = H[k], T[k]; u = _unit(z - a); r = V - a; t = r @ u; off = r - np.outer(t, u); s = np.clip(t / np.linalg.norm(z - a), -.3, 1.2)
-        if k[:-1] in N: j = int(k[-1]); f = np.interp((j - 1 + s) / 3, [0, 1], [b["root"], b["tip"]])
+        if k[:-1] in N: j = int(k[-1]); f = np.interp((j - 1 + s) / 3, [0, 1], [b["root"], b["tip"]]) * (1.12 if k[:-1] == "thumb" and j > 1 else 1.0)
         elif k.startswith("lower"): f = np.full(len(V), b["wrist"])
         elif k == "wrist": f = np.interp(t, [0, 160], [b["wrist"], b["palm"]])
         else: f = np.full(len(V), b["palm"])
@@ -81,14 +81,14 @@ def posed(pose, build="soft"):
         if k.startswith("lower"): G[k] = Rw; P[k] = Rw @ H[k]
         elif k in ("wrist",) or k.startswith("meta"): G[k] = np.eye(3); P[k] = H[k]
         else:
-            d, j = k[:-1], int(k[-1]); pa = PARENT[k]; P[k] = H[k] if j == 1 else P[pa] + G[pa] @ (H[k] - H[pa]) * (b["long"] if d != "thumb" else 1.06)
+            d, j = k[:-1], int(k[-1]); pa = PARENT[k]; P[k] = H[k] if j == 1 else P[pa] + G[pa] @ (H[k] - H[pa]) * (b["long"] if d != "thumb" else b["thumb"] if j > 1 else 1.0)
             if d == "thumb": to = _unit(pose.thumb[j - 1]); u0 = _unit(d0); ax = np.cross(u0, to); s = np.linalg.norm(ax); G[k] = _turn(ax, np.degrees(np.arctan2(s, u0 @ to))) if s > 1e-6 else np.eye(3); G[k] = G[k] if j == 1 else G[k]
             else:
                 sp, *f = pose.fingers[d]; S = _turn((0, 0, 1), -sp); ang = sum(f[:j]); R = S @ _turn((1, 0, 0), ang); u0 = _unit(d0); fl = np.array([0, 1.0, 0]); c = np.cross(u0, fl); s = np.linalg.norm(c); G[k] = R @ (_turn(c, np.degrees(np.arctan2(s, u0 @ fl))) if s > 1e-6 else np.eye(3))
     O = np.zeros_like(V)
     for k in BONES:
         i = ix[k]; r = V - H[k]
-        if k[:-1] in N and k[:-1] != "thumb": u = _unit(T[k] - H[k]); r = r + np.outer((r @ u) * (b["long"] - 1), u)
+        if k[:-1] in N: u = _unit(T[k] - H[k]); L_, g = np.linalg.norm(T[k] - H[k]), b["long"] if k[:-1] != "thumb" else b["thumb"]; e0 = (.55 if k[:-1] != "thumb" else .5) * L_ if k[-1] == "1" else 0.0; h_ = r @ u; r = r + np.outer(np.clip(h_ - e0, 0, None) * ((g * L_ - e0) / (L_ - e0) - 1), u)
         O += w[:, [i]] * (r @ G[k].T + P[k])
     J = {d: np.array([P[f"{d}{j}"] for j in (1, 2, 3)] + [P[f"{d}3"] + G[f"{d}3"] @ (T[f"{d}3"] - H[f"{d}3"]) * (b["long"] if d != "thumb" else 1)]) for d in DIGITS}; J["wrist"] = np.zeros((1, 3)); J["arm"] = P["lowerarm01"][None]; J["back"] = {d: G[f"{d}3"] for d in DIGITS}
     k = 1000 / (np.linalg.norm(H["middle1"]) + b["long"] * sum(np.linalg.norm(T[f"middle{j}"] - H[f"middle{j}"]) for j in (1, 2, 3))); return O * k, {d: v * k if d != "back" else v for d, v in J.items()}
@@ -245,7 +245,7 @@ def hand(pose, build="soft", skin=(255, 205, 190), ink=(20, 20, 26), wide=15.0, 
         P = crease(pose, build, ln); v = Z[(CY + P[:, 1]).astype(int).clip(0, W0 - 1), (CX + P[:, 0]).astype(int).clip(0, W0 - 1)] < P[:, 2] + 40
         if v.mean() > .6: L.append((P[v][:, :2], .6 * wide * np.sin(np.linspace(.12, np.pi - .25, int(v.sum()))), 6))
     if thing is not None and F:                                                            # what lies before the thing ends against it, not against the hand behind it
-        c, r, (up, dn) = np.asarray(thing[0]) @ view(pose.look).T, thing[1], thing[2]; dx, y_ = xx - CX - c[0], CY - yy - c[1]; z = np.where((np.abs(dx) < r) & (y_ < up) & (y_ > -dn), c[2] + np.sqrt(np.clip(r * r - dx * dx, 0, None)), -1e4); cup = z > np.where(np.isin(I, list(F)), Z + 30, -9e3); I2, Z2 = np.where(cup, 7, I), np.where(cup, z - 300, np.where(on, Z, -1e4)).astype(np.float32); L = [q for q in L if q[2] not in F] + [q for q in drawn(I2.astype(np.uint8), Z2, on | cup) if q[2] in F]; vis = np.isin(I2, list(F))
+        c, r, (up, dn) = np.asarray(thing[0]) @ view(pose.look).T, thing[1], thing[2]; dx, y_ = xx - CX - c[0], CY - yy - c[1]; z = np.where((np.abs(dx) < r) & (y_ < up) & (y_ > -dn), c[2] + np.sqrt(np.clip(r * r - dx * dx, 0, None)), -1e4); cup = z > np.where(np.isin(I, list(F)), Z + 110, -9e3); I2, Z2 = np.where(cup, 7, I), np.where(cup, z - 300, np.where(on, Z, -1e4)).astype(np.float32); L = [q for q in L if q[2] not in F] + [q for q in drawn(I2.astype(np.uint8), Z2, on | cup) if q[2] in F]; vis = np.isin(I2, list(F))
     else: vis = on
     n = 0; sh = lambda q: nd.binary_opening(q, iterations=3)
     for g, grp in enumerate(([i for i in order if i not in F], [i for i in order if i in F])):
@@ -255,9 +255,9 @@ def hand(pose, build="soft", skin=(255, 205, 190), ink=(20, 20, 26), wide=15.0, 
             if P is not None: out.append(Shape(name[i], "fill", P - o, [False] * len(P), skin))
         have = tuple(name[i] for i in grp if any(s.id == name[i] for s in out))
         if shade is not None and grp:                                                     # one flat second tone where a form turns away from the light
-            q = nd.binary_opening((nd.gaussian_filter((Y @ _unit(light)).astype(np.float32), 5) < dark) & on & np.isin(I, grp), iterations=9); l, _c = nd.label(q)
+            q = nd.binary_opening((nd.gaussian_filter((Y @ _unit(light)).astype(np.float32), 5) < dark) & on & np.isin(I, grp), iterations=11); l, _c = nd.label(q)
             for j, z in enumerate(nd.find_objects(l)):
-                P = outline(l == j + 1, 6.0) if (l[z] == j + 1).sum() > 1500 else None
+                P = outline(l == j + 1, 6.0) if (l[z] == j + 1).sum() > 7000 else None
                 if P is not None: n += 1; out.append(Shape(f"{have[0]}_s{n}", "shade", P - o, [False] * len(P), shade, have))
         for i in grp:
             m = sh((K == i) & (I == i)); P = outline(m, 3.0, 1.6)
@@ -282,11 +282,11 @@ class Kind:
 
 
 KINDS = dict(
-    wave=Kind(Pose(dict(index=(10, 4, 14, 8), middle=(2, 2, 8, 6), ring=(-7, 6, 16, 12), pinky=(-18, 10, 28, 16)), ((.70, .62, .36), (.80, .58, .15), (.60, .80, .05)), (-10, 4, -6), words="the open hand, the palm to us, each finger bent a little differently, the little finger most, the thumb out"), lines=_BALL, size=.52),
+    wave=Kind(Pose(dict(index=(11, 2, 12, 8), middle=(2, 4, 8, 6), ring=(-7, 10, 16, 12), pinky=(-17, 14, 30, 18)), ((.70, .60, .38), (.72, .66, .20), (.52, .84, .10)), (-14, 4, 4), words="the open hand, the palm to us, each finger bent a little differently, the little finger most, the thumb out"), lines=_BALL, size=.55),
     peace=Kind(Pose(dict(index=(12, 6, 6, 4), middle=(-10, 8, 10, 5), ring=(-2, 80, 95, 40), pinky=(-6, 84, 95, 40)), ((.5, .62, .6), (-.1, .75, .65), (-.7, .6, .35)), (190, 0, 58), words="index and middle finger apart, seen from the back of the hand, the other two folded, the thumb hidden behind them"), size=.51),
     point=Kind(Pose(dict(index=(3, 4, 8, 5), middle=(0, 76, 96, 40), ring=(-2, 80, 98, 40), pinky=(-6, 84, 98, 40)), ((.5, .62, .6), (-.1, .75, .65), (-.7, .6, .35)), (170, 0, 0), words="the index finger stretched, the others folded, seen from the back"), size=.50),
     fist=Kind(Pose(dict(index=(2, 80, 95, 40), middle=(0, 82, 97, 40), ring=(-2, 84, 99, 40), pinky=(-6, 86, 100, 40)), ((.5, .62, .6), (-.1, .75, .65), (-.7, .6, .35)), (180, 0, 0), words="closed, the back to us"), size=.48),
-    grip=Kind(Pose(dict(index=(9, 10, 6, 2), middle=(3, 0, 0, 0), ring=(-3, 0, -4, -4), pinky=(-9, -2, -8, -8)), _BEHIND, ((.72, .34, .55), (-.36, 1, .15)), words="closed round a glass or a cup, the back of the hand from three quarters, the fingers before it, the thumb behind"), True, _HOLD, size=.50),
-    side=Kind(Pose(dict(index=(6, 4, 6, 2), middle=(2, 0, 0, 0), ring=(-2, 2, 0, 0), pinky=(-7, 6, 0, 0)), _BEHIND, ((.50, .12, .86), (-.14, 1, .05)), words="laid round the wall of something wide"), True, _HOLD, size=.48),
-    under=Kind(Pose(dict(index=(4, 10, 22, 14), middle=(1, 14, 26, 16), ring=(-2, 18, 30, 18), pinky=(-6, 24, 34, 20)), ((.55, .55, .62), (.35, .6, .72), (.1, .55, .83)), ((.95, .12, .25), (0, -.3, 1)), words="palm up below something, the fingers under its foot, the thumb up its wall"), front=("thumb",), size=.48),
+    grip=Kind(Pose(dict(index=(10, 12, 0, 0), middle=(3, 2, 0, 0), ring=(-3, 0, -6, -6), pinky=(-9, -4, -12, -12)), _BEHIND, ((.55, .34, .77), (-.40, 1, .08)), (-48, 0), words="closed round a glass or a cup, the back of the hand from three quarters, the fingers before it, the thumb behind"), True, _HOLD, size=.50),
+    side=Kind(Pose(dict(index=(8, 8, 0, 0), middle=(2, 2, 0, 0), ring=(-3, 0, -4, -4), pinky=(-9, 0, -8, -8)), _BEHIND, ((.42, .20, .88), (-.24, 1, .02)), (-48, 0), words="laid round the wall of something wide"), True, _HOLD, size=.48),
+    under=Kind(Pose(dict(index=(6, 6, 24, 18), middle=(1, 12, 30, 20), ring=(-3, 18, 34, 22), pinky=(-8, 24, 38, 24)), ((.55, .55, .62), (.35, .6, .72), (.1, .55, .83)), ((.95, .12, .25), (0, -.3, 1)), words="palm up below something, the fingers under its foot, the thumb up its wall"), front=("thumb",), size=.48),
     hang=Kind(Pose(dict(index=(2, 8, 18, 10), middle=(-1, 12, 22, 12), ring=(-3, 18, 28, 16), pinky=(-6, 24, 34, 18)), ((.55, .75, .36), (.25, .93, .25), (.12, .97, .2)), (150, 0, 176), words="hanging, from three quarters of the back, the thumb towards the thigh"), size=.48))
