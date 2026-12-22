@@ -1,6 +1,6 @@
 """Seeing the exported model: its own evaluated points, drawn by a small rasteriser that also knows which part every pixel
 belongs to. The gates and the sheets use only this, so what they judge is the .moc3, not the plan for it."""
-import json, pathlib, subprocess, tempfile
+import json, pathlib, shutil, subprocess, tempfile
 import cv2
 import numpy as np
 from numba import njit
@@ -44,8 +44,8 @@ class Shot:
     def __init__(self, model3, poses):
         self.path = pathlib.Path(model3); t = tempfile.mkdtemp(); p = pathlib.Path(t) / "p.json"; p.write_text(json.dumps(poses)); o = pathlib.Path(t) / "o"
         r = subprocess.run(["node", str(ROOT / "rig/eval.mjs"), str(model3), str(p), str(o)], capture_output=True, text=True)
-        if r.returncode: raise SystemExit("eval: " + r.stderr[-1500:])
-        self.j = json.loads((o.parent / "o.json").read_text()); n = len(self.j["ids"]); self.ids = self.j["ids"]; tot = sum(self.j["verts"]); A = np.fromfile(str(o) + ".bin", np.float32).reshape(-1, tot * 2 + n * 2)
+        if r.returncode: shutil.rmtree(t, ignore_errors=True); raise SystemExit("eval: " + r.stderr[-1500:])
+        self.j = json.loads((o.parent / "o.json").read_text()); n = len(self.j["ids"]); self.ids = self.j["ids"]; tot = sum(self.j["verts"]); A = np.fromfile(str(o) + ".bin", np.float32).reshape(-1, tot * 2 + n * 2); shutil.rmtree(t, ignore_errors=True)      # read whole into memory: 20-60 MB a look, 157 GB in three days when they stayed
         self.P = A[:, :tot * 2].reshape(len(A), tot, 2); self.op = A[:, tot * 2:tot * 2 + n]; self.rank = A[:, -n:]; self.at = np.r_[0, np.cumsum(self.j["verts"])]; self.W, self.H = self.j["canvas"]; self.n = len(A); self.read = self.j["read"]; self.full = (0, 0, self.W, self.H)
         f = self.path.parent.parent / "parts.json"; at = json.loads(f.read_text()).get("at") if f.exists() else None
         if at and (at[0] or at[1] or self.H > 1.2 * self.W * 4 / 3): self.P = self.P + np.array(at, np.float32); self.full = (at[0], at[1], at[0] + self.W, at[1] + self.H); m = Image.open(self.path.parent.parent.parent / "master.png").size; self.W, self.H = m      # a whole figure: places are master pixels all the same, and unless asked otherwise the window is the master's
