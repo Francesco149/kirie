@@ -294,7 +294,9 @@ The rig reads nothing but these files, whoever made them. Each picture is an RGB
 | `hands/HAND/fingers.png` | | only what lies over the thing |
 | `things/THING.png` | `grip`, `axis` | complete, also where the hand covers it; the direction is that of its upper end |
 | `things/THING_swing.png` | `root` | what hangs from it, only with `swing` |
-| `POSE/upper_l.png`, `fore_l.png` | as above | only for `side = "both"`, if the left arm is not the mirror image of the right |
+| `POSE/cuff.png` | `E`, `W` | what is seen of the inside of the cuff, behind the hand; the near rim is part of `fore`. May be left out |
+| `POSE/upper_l.png`, `fore_l.png`, `cuff_l.png` | as above | only for `side = "both"`, if the left arm is not the mirror image of the right. Its hand is `hand_l = "NAME"` in `[arms.POSE]`, a hand with `side = "l"` |
+| `design/POSE.png` | `at`, `px` | not read by the rig: the picture that `kirie draw NAME --arms` traces ([DRAW.md](DRAW.md) "From a design picture"). Traced `upper` and `fore` have `"free": true`: they end as the design shows them, without the half circle, and at rest lie over each other as in the design |
 | `hang_r/upper.png`, `fore.png`, `hands/own_r/palm.png` | as above | her hanging arm without its hand, and that hand; only with `hands` in `[body.arm_r]` |
 
 `kirie/arms.py` checks them and says what is missing. Its `cut()` makes the two pieces with their joint from an arm drawn in one. `examples/suzu/arms.toml` and `arms.py` are a character with stand-ins made that way, to try all this before anything is drawn; `examples/suzu/arms_drawn.toml` is one for `kirie draw NAME --arms` ([DRAW.md](DRAW.md)), where a language model draws all of these files.

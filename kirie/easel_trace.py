@@ -309,7 +309,7 @@ class Traced(Tall):
             if "bumpy" not in self.said: self.said["bumpy"] = f"{a:.1f}/{b:.2f}"
             if a > LIM["swing"] or b > LIM["swell"]: X.append((100, F, f"bumpy: the outline of `{q.id}` is restless ({a:.1f} degrees to and fro on 100 pixels, its width swings by {100 * b:.0f}%): what lies beside the part has pushed it about. Fewer points, one calm curve from corner to corner"))
         if self.held and part == self.held:
-            fr = [p for p in self.names if p.endswith("_fingers") and p in self.layers]; b = (F[0], F[1], F[0] + F[2], F[1] + F[2]); k = F[2] / 500; big = max((q for q in L.shapes if q.kind == "fill"), key=lambda q: float(np.prod(np.ptp(q.P, 0)))); h = np.zeros((500, 500), np.uint8); cv2.fillPoly(h, [cv2.convexHull(np.round((big.curve(6.0)[0] - b[:2]) / k).astype(np.int32))], 1); z = (h > 0) & self.mask(fr, b, k) if fr else np.zeros((500, 500), bool); v = float((z & ~self.mask([part], b, k)).sum() / max(z.sum(), 1)); self.said["behind"] = round(v, 3)
+            fr = [p for p in self.names if p.endswith("_fingers") and p in self.layers]; b = (F[0], F[1], F[0] + F[2], F[1] + F[2]); k = F[2] / 500; size = lambda q: float(np.prod(np.ptp(q.P, 0))); big = max(size(q) for q in L.shapes if q.kind == "fill"); h = np.zeros((500, 500), np.uint8); cv2.fillPoly(h, [cv2.convexHull(np.round((np.vstack([q.curve(6.0)[0] for q in L.shapes if q.kind == "fill" and size(q) > .3 * big]) - b[:2]) / k).astype(np.int32))], 1); z = (h > 0) & self.mask(fr, b, k) if fr else np.zeros((500, 500), bool); v = float((z & ~self.mask([part], b, k)).sum() / max(z.sum(), 1)); self.said["behind"] = round(v, 3)
             if v > LIM["behind"]: c = np.argwhere(z & ~self.mask([part], b, k)).mean(0)[::-1] * k + b[:2]; say(c, 700, f"behind: under the fingers {100 * v:.0f}% of the {part} is missing: it is whole there, the hand is another part")
         if s is None: return X + self.palette(part)
         j = self.J[s]; E, W, S = j["E"], j["W"], j["S"]; fore, upper, palm = self.mate(part, "fore"), self.mate(part, "upper"), next((p for p, q in self.names.items() if q == s and p.endswith("_palm")), None); have = lambda p: p in self.layers and bool(self.layers[p].shapes)
@@ -503,7 +503,10 @@ def sabotage(B, part):
         for i, (q, _) in enumerate(B.outer(part)): r = np.random.default_rng(i); m = len(q.P); q.P = q.P + r.normal(0, .3 * B.line, q.P.shape); q.rimw = None if q.rimw is None else q.rimw * r.uniform(.7, 1.6, m)
     def bare_wrist(L): each(L, lambda P: back(P, j["W"], _unit(j["E"] - j["W"]), 15))
     def ends_short(L): m = B.layers[fr]; Q = np.vstack([q.P for q in m.shapes if len(q.P)]); x = Q[:, 0].min() if s == "r" else Q[:, 0].max(); each(L, lambda P: np.c_[np.minimum(P[:, 0], x + 30) if s == "r" else np.maximum(P[:, 0], x - 30), P[:, 1]])
-    def eaten(L): Q = np.vstack([q.P for q in L.shapes if len(q.P)]); a, b = Q[:, 0].min(), Q[:, 0].max(); each(L, lambda P: np.c_[b - (b - P[:, 0]) * .72, P[:, 1]])
+    def eaten(L):                                                                      # it gives way where the fingers lie
+        Q = np.vstack([q.P for q in B.layers[f"{B.hand[B.sides_[0]]}_fingers"].shapes if len(q.P)]); y0, y1 = Q[:, 1].min(), Q[:, 1].max(); R = np.vstack([q.P for q in L.shapes if len(q.P)])[:, 0].max()
+        for q in L.shapes:
+            if q.closed: S = q.curve(12.0)[0]; q.P, q.corner, q.rimw = np.c_[np.where((S[:, 1] > y0) & (S[:, 1] < y1), R - (R - S[:, 0]) * .4, S[:, 0]), S[:, 1]], np.zeros(len(S), bool), None
     def corner(L): q = max((q for q in L.shapes if q.kind == "fill"), key=lambda q: float(np.prod(np.ptp(q.P, 0)))); a, b = q.P.min(0), q.P.max(0); m = (a + b) / 2; k = lambda x0, x1, y0, y1: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; L.shapes = [Shape("x1", "fill", k(a[0], a[0] + 40, a[1], a[1] + 40), [True] * 4, q.color), Shape("x2", "fill", k(b[0] - 40, b[0], b[1] - 40, b[1]), [True] * 4, q.color)]
     def stunted(L): a = j["W"]; each(L, lambda P: a + (P - a) * .7)
     def gaudy(L): max((q for q in L.shapes if q.kind == "fill"), key=lambda q: float(np.prod(np.ptp(q.P, 0)))).color = (30, 200, 60)

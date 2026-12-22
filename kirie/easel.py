@@ -380,7 +380,7 @@ def sabotage(B, part):
     def thick(L): [setattr(s, "width", [v * 2.2 for v in s.width]) or (s.on and setattr(L[s.on[0]], "rimw", None)) for s in L.shapes if s.id in lines]
     def stray(L): a, b = big.P.min(0), big.P.max(0); L.shapes.append(Shape("x", "ink", [a + (b - a) * .3, a + (b - a) * .7], [False, False], (235, 235, 235) if np.mean(big.color or B.ink) < 60 else B.ink, (), [B.line]))
     def rough(L): r = np.random.default_rng(3); q = L[big.id]; q.P = q.P + r.normal(0, 7 * u, q.P.shape)
-    S0, _, E0 = B.gate(part); say = lambda S: " ".join(f"{k} {v:g}" for k, v in S.items()); print(f"{part} as it is: {say(S0)}  {'passes' if B.passes(part, S0) else 'FAILS'}"); n = m = 0
+    S0, _, E0 = B.gate(part); say = lambda S: " ".join(f"{k} {v}" if isinstance(v, str) else f"{k} {v:g}" for k, v in S.items()); print(f"{part} as it is: {say(S0)}  {'passes' if B.passes(part, S0) else 'FAILS'}"); n = m = 0
     for f, able in ((moved, 1), (grown, big.closed), (gone, dark), (tinted, 1), (bare, edged), (thick, lines), (stray, 1), (rough, 1)):
         if not able: print(f"  {f.__name__:8} -"); continue
         B.layers[part] = copy.deepcopy(keep); f(B.layers[part]); S, _, E = B.gate(part); ok = not B.passes(part, S); n += ok; m += 1; print(f"  {f.__name__:8} {'caught' if ok else 'MISSED'}  {say(S)}")
@@ -419,7 +419,7 @@ def main():
     a = ap.parse_args(); whole = a.whole and __import__("kirie.easel_whole", fromlist=["Tall"]); mod = __import__("kirie.easel_arms", fromlist=["Raised"]) if a.arms else whole; make = lambda: mod.board(a.run, a.arms, a.dir) if a.arms else whole.Tall(a.run, a.raw, a.dir) if whole else Board(a.run, a.order.split(",")[::-1] if a.order else None, a.raw, a.dir)
     if not (a.sabotage or a.export or a.check): return serve(make, a.log, mod.tools(a.run, a.arms) if a.arms else mod.TOOLS if mod else TOOLS)
     B = make()
-    if a.sabotage: sys.exit(0 if (getattr(sys.modules[type(B).__module__], "sabotage", None) if type(B).__module__ != "__main__" and type(B) is not Board else sabotage)(B, a.sabotage) else 1)
+    if a.sabotage: sys.exit(0 if (sys.modules[type(B).__module__].sabotage if mod else sabotage)(B, a.sabotage) else 1)
     if a.export: B.export(B.cast.cels)
     elif a.check:
         for p in [p for p in B.order[::-1] if p in B.layers] if a.check == "*" else [a.check]: print(B.done(p, "looked at by hand")[0])
