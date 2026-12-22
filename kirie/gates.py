@@ -243,14 +243,14 @@ def chest_lines(M, C, R):
 
 
 def check_chest(cast, R, f):
-    """chest: what the character file marks as her breasts are her breasts, all of them. The widest and the lowest point of each, in head lengths below the chin (crown to chin) and in half face widths out from the middle. In every character
-    made so far the undersides lie 1.12 to 1.38 below and the sides 1.44 to 1.97 out, whatever her build and her clothes: a neckline, a collar or the top of a dress lies higher. Then the drawing itself: along the marked outline something is drawn. -> runs/<name>/chest.jpg, to be looked at"""
+    """chest: what the character file marks as her breasts are her breasts, all of them. The widest and the lowest point of each, in half face widths below the chin and out from the middle. In every character
+    made so far the undersides lie 2.9 to 4.3 below and the sides 1.4 to 2.2 out, whatever her build and her clothes: a neckline or the top of a dress lies higher. (Not in head lengths: where the skull ends under hair and hat is a guess.) Then the drawing itself: along the marked outline something is drawn. -> runs/<name>/chest.jpg, to be looked at"""
     from .pose import Chest
     b = cast.opt("bust")
     if not b or not f: return
-    h = f["head"]; W, H = f["size"]; hh = h["chin"] - h["crown"]; C = Chest(b, (W, H)); low = float(C.under[:, 1].mean() - h["chin"]) / hh; out = float(np.abs(C.side[:, 0] - C.mid).mean()) / h["R"]; M = np.asarray(Image.open(cast.master).convert("RGB")); box = (C.side[0, 0] / W, (C.at[:, 1] - C.ry).min() / H, C.side[1, 0] / W, C.under[:, 1].max() / H); where = [[100 * v for v in box]]
+    h = f["head"]; W, H = f["size"]; C = Chest(b, (W, H)); low = float(C.under[:, 1].mean() - h["chin"]) / h["R"]; out = float(np.abs(C.side[:, 0] - C.mid).mean()) / h["R"]; M = np.asarray(Image.open(cast.master).convert("RGB")); box = (C.side[0, 0] / W, (C.at[:, 1] - C.ry).min() / H, C.side[1, 0] / W, C.under[:, 1].max() / H); where = [[100 * v for v in box]]
     say_ = f"Look at runs/{cast.name}/chest.jpg. `side` in the character file is the widest point of each breast, `under` the lowest, where its underside is drawn: an outline, the edge of the shadow below it, the place where the cloth falls in. Not the neckline and not the edge of the top. `kirie grid {cast.name}` shows the places."
-    for what, v, key, note in (("underside", low, "chest_under", "head lengths from the chin down to the undersides"), ("side", out, "chest_side", "half face widths from the middle out to the sides"), ("lines", float(chest_lines(M, C, h["R"])), "chest_lines", "how much of the marked outline is drawn")):
+    for what, v, key, note in (("underside", low, "chest_under", "half face widths from the chin down to the undersides"), ("side", out, "chest_side", "half face widths from the middle out to the sides"), ("lines", float(chest_lines(M, C, h["R"])), "chest_lines", "how much of the marked outline is drawn")):
         l, u = LIM[key]; ok = l <= v <= u; R.add("chest", what, round(v, 2), LIM[key], ok, where=[] if ok else where, note=note, ticket=say_)
     y0, y1 = int(h["chin"]), int(min(C.under[:, 1].max() + 1.2 * C.ry.max(), H)); x0, x1 = int(max(h["cx"] - 2.4 * h["R"], 0)), int(min(h["cx"] + 2.4 * h["R"], W)); q = 1000 / (x1 - x0); P = cv2.resize(M[y0:y1, x0:x1], None, fx=q, fy=q, interpolation=cv2.INTER_AREA).copy(); at = lambda p: tuple(int(v) for v in (np.array(p) - [x0, y0]) * q)
     for i in (0, 1):

@@ -81,8 +81,8 @@
  "seat_lag": 0.066,
  "seat_lead": 0.25,
  "chest_under": [
-  1.09,
-  1.5
+  2.8,
+  4.7
  ],
  "chest_side": [
   1.35,

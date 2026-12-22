@@ -544,7 +544,7 @@ def build(cast, f, out, atlas=4096):
 
 
 FPS = 60                                                                                # the physics steps at this rate whatever the program draws at: without it a swing takes twice as long to settle at 30 frames a second as at 120
-# What throws a swing. The heaviest first: The exporter reads four inputs and drops the rest without a word. A nod counts as a push to the side, the only way a string can answer it
+# What throws a swing. The heaviest first: some players read only four inputs and drops the rest without a word. A nod counts as a push to the side, the only way a string can answer it
 HAIR = [("ParamAngleX", 60, "X"), ("ParamAngleZ", 60, "Angle"), ("ParamAngleY", 40, "X"), ("ParamBodyAngleX", 40, "X"), ("ParamBodyAngleZ", 40, "Angle")]
 LOBE = [("ParamAngleX", 60, "X"), ("ParamAngleZ", 45, "X"), ("ParamAngleY", 40, "X"), ("ParamBodyAngleX", 40, "X")]      # an earring: gravity is in its mesh
 WORN = [("ParamBodyAngleX", 70, "X"), ("ParamBodyAngleZ", 50, "Angle"), ("ParamBodyAngleY", 30, "X")]                    # on the body: a turn of the head alone does not reach it

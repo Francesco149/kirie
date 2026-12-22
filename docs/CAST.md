@@ -152,7 +152,7 @@ ParamBrowRY = -0.71
 ParamBrowLY = -0.50
 ```
 
-These become the defaults of the exported model, so sheets, gates and the browser show them. Expressions still end where they would without it. Only the gate `rest` looks at the drawing's own face. The exporter reads the same section.
+These become the defaults of the exported model, so sheets, gates and the browser show them. Expressions still end where they would without it. Only the gate `rest` looks at the drawing's own face. another program's exporter may read the same section.
 
 ## What is worn on the head
 
