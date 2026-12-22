@@ -43,4 +43,32 @@ Kept in `runs/NAME/draw/PART.txt` in master pixels, and as `PART.svg` for any ve
 The parts of an eye and the brows are small and solid. They are judged up close, her left one and her right one each in a window of its own: the places where two colours meet lie on the drawing's own for at least 88 %, at most
 5.5 % are not in the drawing, the paint is right on 93 %. An iris counts only inside its white: both are judged when the white is there.
 
+When every part is done, the finished figure is judged once more (`Board.whole`): places of her that nobody drew, paint where the drawing is empty, and the larger patches a part passed with. Each goes back to the part it most
+likely belongs to, with its place in words. On the first character this found two loops of hair behind the bows that no part had been asked for.
+
+At export every part is inked once more along the master's own ink (`Snap.follow`): the middle and the width of each line are read off its two edges, so lines swell and taper as the artist's do. A shape this makes worse keeps the line
+it had.
+
 `python -m kirie.easel NAME --sabotage PART` breaks a finished part in eight ways and shows which gate notices.
+
+## Who draws, and what it costs
+
+One part, one run each, the same easel, the same page of instructions; dollars at list price (on a subscription it is usage, not money). Lines found / false lines in percent, minutes. December 2026.
+
+| | bows (simple) | front hair (hard) |
+|---|---|---|
+| **GPT-6.3 Astra, low** | 93 / 4, 1.6 min, $0.23 | 93 / 4, 5.6 min, $0.70 |
+| Astra, medium | 90 / 4, 2.6 min, $0.41 | 94 / 3, 6.4 min, $1.01 |
+| Astra, high | 96 / 2, 5.0 min, $1.05 | 95 / 3, 19 min, $3.05 |
+| Opus 5.6, low | 90 / 6, 4.1 min, $0.85 | 93 / 3, 7.5 min, $1.44 |
+| Opus, medium | 91 / 5, 5.5 min, $1.34 | 94 / 3, 6.1 min, $1.43 |
+| Opus, high | 92 / 6, 4.7 min, $1.05 | 95 / 2, 9.3 min, $2.27 |
+| Sonnet 5.6, low | 90 / 6, 5.1 min, $0.60 | not tried |
+| Sonnet, medium | 92 / 7, 3.8 min, $0.44 | 60 / 15: falls apart |
+| Sonnet, high | 91 / 6, 3.0 min, $0.39 | 92 / 5, 15 min, $2.09, faulty edges |
+| Haiku, medium | fails | not tried |
+
+- **Astra low draws, medium mends.** More effort buys a little accuracy for three to four times the price; the ink pass at the end gives more for nothing.
+- **With Claude alone**: Opus low draws, Opus medium mends, two to three times the price. Sonnet medium does the simple parts and the eyes ($0.58 for all of an eye's parts, Opus medium $0.92).
+- **The move onto the master's lines is what Claude needs**: without it (`--raw`) Opus and Sonnet medium find 86 to 87 % of the lines and fail, Astra medium finds 92 % and passes. Astra reads places off a picture almost exactly.
+- A whole upper body: 14 parts, 1.25 hours, $7.10, unattended. The picture-model path took 33 pictures for the same character's whole figure.
