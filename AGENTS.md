@@ -1,8 +1,8 @@
 # kirie: for the agent that runs it
 
 One picture of a character in, a rigged Live2D-compatible figure out (`.moc3`, an editable Mochi Maker project, a page to try
-it in). You are the director: the painter (an image model) paints, the code measures, assembles and rigs, the gates say what is
-wrong and where. You look at two things with your own eyes, the master and the final sheets, and you write one file.
+it in). You are the director: a painter (an image model) paints the parts, or a drawer (a language model) draws them as shapes; the code measures, assembles and rigs, the gates say
+what is wrong and where. You look at two things with your own eyes, the master and the final sheets, and you write one file.
 
 ## Start here
 
@@ -13,16 +13,21 @@ uv venv && uv pip install -e .          # once. No uv? https://docs.astral.sh/uv
 source .venv/bin/activate               # from here on it is just `kirie`
 ```
 
-`doctor` checks this machine and the painter without spending anything. Do what it says until it ends in "ready". What you can install yourself, install, after asking the user.
+`doctor` checks this machine, the painter and the drawer without spending anything. Do what it says until it ends in "ready". What you can install yourself, install, after asking the user.
 
-**If no painter is found, it prints a text for the user. Pass it on in your own words and wait.** In short: they need an account with an image model, the simplest is one
-[OpenRouter](https://openrouter.ai/keys) key, and they write it into `private/.env` themselves. Never ask for a key in the chat, never print one, never put one into a command line.
-Without any account it goes by hand too: `default_painter = "manual"` in `private/kirie.local.toml`, and the user pastes each request into a chat window and saves the picture.
+**Who makes the parts?** `doctor` says. Inside Claude Code and Codex the drawer is there already: tell the user so.
 
-Before the first picture is bought, settle four things with the user:
+- **No image model: propose drawing first, the image model second** ([docs/DRAW.md](docs/DRAW.md)). Drawing is the upper body, about 45 to 75 minutes, usage on a Claude or ChatGPT subscription instead of money
+  (4 to 7 dollars at list price), flat colours and ink lines. It needs a clean **frontal** drawing: a picture in another pose has to be drawn from the front first, by an image model (one picture),
+  in a chat window by hand (`--painter manual`) or by the artist.
+- **An image model is there:** say in one sentence what each is better at. Soft painting, any pose, the whole figure: the image model. Flat ink drawings, even and editable lines, later changes said in words: the language model.
+- **Neither:** `doctor` prints a text for the user. Pass it on in your own words and wait. In short: an account with an image model, the simplest is one [OpenRouter](https://openrouter.ai/keys) key, which they write into
+  `private/.env` themselves. Never ask for a key in the chat, never print one, never put one into a command line.
 
-1. **The picture.** One character, the face well visible, the long side at least 1000 px; larger is better. Whose is it? It should be theirs, commissioned, or free to use. It is sent to the image service they choose: say so.
-2. **How much of her.** Upper body (19 to 64 pictures in our runs: 3 dollars when all goes well, 8 when it does not) or down to the shoes (42 to 58 pictures, 5 to 8 dollars). The rest of the figure can be added later. Name the price before you start; it is their money. `max_dollars_per_run` in `kirie.toml` is the stop.
+Before anything is bought or drawn, settle four things with the user:
+
+1. **The picture.** One character, the face well visible, the long side at least 1000 px (drawn: 2000 px, from the front); larger is better. Whose is it? It should be theirs, commissioned, or free to use. It is sent to the service that paints or draws: say so.
+2. **How much of her.** Upper body (19 to 64 pictures in our runs: 3 dollars when all goes well, 8 when it does not; drawn: time and usage, above) or down to the shoes (image model: 42 to 58 pictures, 5 to 8 dollars). The rest of the figure can be added later. Name the price before you start; it is their money or their usage. `max_dollars_per_run` in `kirie.toml` stops the painter.
 3. **What you cannot see.** Trousers or a skirt, shoes, how tall, what hangs loose, an adult's build. Ask once, then decide the rest yourself.
 4. **Where it goes.** VTube Studio (`kirie vts`), the browser (`kirie view`), or another program (`.moc3`, `.mochi`, `kirie psd`).
 
@@ -52,8 +57,8 @@ kirie story NAME                        # how she was made: every picture of the
 kirie vts NAME...                       # a zip for VTube Studio: mapping, hotkeys, instructions
 ```
 
-**No picture credits, or the same line everywhere?** `kirie draw NAME` in place of `kirie paint NAME`: a language model draws the upper body's cels as shapes, from the master, on the user's Claude or ChatGPT subscription. For drawings in flat
-colours with ink lines. [docs/DRAW.md](docs/DRAW.md)
+**Drawn, not painted:** `kirie new`, `master`, the character file, then `kirie draw NAME` in place of `paint`; `rig`, `check`, `kirie draw NAME --fix` in place of `fix`, `rig` and `check` again, `sheet`. Claude Opus draws (medium, high mends);
+GPT-6.3 Astra where there is no `claude`; Sonnet and Haiku are not for this. One change in words: `kirie draw NAME --ask PART WORDS`. [docs/DRAW.md](docs/DRAW.md)
 
 Everything is cached by what was asked: running a step again costs nothing unless its prompt or its reference changed. A picture takes about a minute; six are painted at a time. `examples/*/cast.toml` are eight finished character files to learn from.
 
@@ -76,7 +81,7 @@ Everything is cached by what was asked: running a step again costs nothing unles
 ## Rules
 
 - Never paste pixels of the master or of one cel into another, and never retouch a cel by hand. If a cel is wrong, the request was: change
-  the request (`note`, `part`, `without`) or the view it is painted from.
+  the request (`note`, `part`, `without`) or the view it is painted from. A drawn cel is changed by asking the drawer (`--ask`, `--fix`).
 - A ticket names a place (percent of the picture) and an amount. "Make it better" buys another random picture.
 - Never loosen a limit in `kirie/gates.json` to get a pass. If a gate is wrong, fix the gate and run `kirie sabotage` on a good character.
 - Changed the code? Keep a copy of `runs/NAME/model`, build again, and `kirie rigdiff COPY NAME` says which points moved, in which pose and how far. "The two are one model" is the answer you want for everything you did not mean to change.

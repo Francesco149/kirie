@@ -105,7 +105,7 @@ class Painter:
     def __init__(self, name=None, run=None, role="paint"):
         c = config()
         self.name = name or choose(role, c); self.role = role
-        if not self.name: raise SystemExit("painter: no image model is set up here. `kirie doctor` says what the user has to provide")      # (never waits for a picture nobody knows about)
+        if not self.name: raise SystemExit("painter: no image model is set up here. `kirie doctor` says what the user has to provide, and what a language model can draw without one (docs/DRAW.md)")      # (never waits for a picture nobody knows about)
         if self.name not in c.get("painter", {}): raise SystemExit(f"painter: no [painter.{self.name}] in kirie.toml or private/kirie.local.toml. There are: {', '.join(c.get('painter', {}))}")
         self.spec = c["painter"][self.name]
         self.run = pathlib.Path(run or ROOT / "runs/_loose")

@@ -1,6 +1,6 @@
 # Your own painter, your own agent
 
-kirie is two jobs done by models and a lot of arithmetic in between. Both models can be exchanged. This page says what we used, what else fits, and how to tell whether yours is good enough.
+kirie is two jobs done by models and a lot of arithmetic in between. Both models can be exchanged, and the first job can be done without an image model at all. This page says what we used, what else fits, and how to tell whether yours is good enough.
 
 None of the companies named here has anything to do with this project, paid for it or asked for it. Prices and names are of December 2026; they change.
 
@@ -9,11 +9,14 @@ None of the companies named here has anything to do with this project, paid for 
 | Job | What we used | Why this one | Through |
 |---|---|---|---|
 | **The painter**: every part, 40 to 60 pictures | Nano Banana 3 | keeps every line in its place (0.1 to 0.5 px on a 3500 px wide drawing), returns real transparency, draws what is hidden | OpenRouter, Google, Higgsfield |
+| **The drawer**, instead of the painter: every part of the upper body as shapes, from a frontal drawing | Claude Opus (medium, high mends); GPT-6.3 Astra | no image model and no key, on the subscription the agent has; flat ink drawings ([DRAW.md](DRAW.md)) | Claude Code, Codex |
 | **The first drawing**: 1 to 4 pictures | GPT Image 2.6 (Sunburst) | keeps the artist's hand: heavy ink, palette, expression. Others smooth it into something sweeter | OpenRouter, OpenAI, Higgsfield |
 | **The agent** that runs it all | Claude Opus 5.5 in Claude Code | wrote the code and directed every character here. Any agent with a shell and good eyes for pictures should do; we have not tried others | yours |
 | **The second pair of eyes** (optional) | GPT-6.3 Astra | it did not do the work, so it sees what the agent no longer sees | yours |
 
-**The simplest start is one [OpenRouter](https://openrouter.ai/keys) key**: it reaches both image models and you pay per picture. We measured 0.14 dollars for a large picture and 0.06 for a small one,
+**Without an image model** the agent's own model draws the parts: `kirie doctor` says what is there, [DRAW.md](DRAW.md) says the path and what it needs from you (a frontal drawing).
+
+**The simplest start with one is one [OpenRouter](https://openrouter.ai/keys) key**: it reaches both image models and you pay per picture. We measured 0.14 dollars for a large picture and 0.06 for a small one,
 so 3 to 8 dollars for a character, mistakes included.
 
 What has been tested how: all characters here were painted through Higgsfield. The OpenRouter way was tested with real pictures of both models and measured (lines off by 0.3 px, transparency right). Google and OpenAI directly follow
@@ -21,7 +24,7 @@ their documentation of December 2026 and have not been run by us: `kirie doctor 
 
 ## Setting it up
 
-`kirie doctor` finds what is there. Keys go into `private/.env` or the environment:
+`kirie doctor` finds what is there: the painters, and the drawer (the `claude` or `codex` command, signed in). Keys go into `private/.env` or the environment:
 
 ```sh
 OPENROUTER_API_KEY=...      # both image models

@@ -3,7 +3,7 @@
 **One picture of a character in, a clean rigged figure out**, from the hair to the shoes or only the upper body: a Live2D-compatible `.moc3` for VTube Studio and other Cubism-based
 programs, the editable project, a layered PSD, and a page in which your camera moves it.
 
-**[See how it works, and move Suzu and Beni yourself](https://francesco149.github.io/kirie/)**
+**[See how it works, and move Suzu and Beni yourself](https://francesco149.github.io/kirie/)** · **[No image model? A language model draws her](https://francesco149.github.io/kirie/drawn.html)**
 
 ![From one picture to a moving model](examples/strip.jpg)
 
@@ -33,10 +33,15 @@ It checks your machine (`kirie doctor`), tells you what is missing, asks what it
 **What you have to bring**
 
 - A picture of a character that is yours, commissioned, or free to use.
-- An account with an image model. The simplest is one [OpenRouter](https://openrouter.ai/keys) key, because it reaches both models that work best here: **Nano Banana 3** for the parts and **GPT Image 2.6** for the first drawing.
-  You pay per picture: 3 to 8 dollars for a character, mistakes included. Keys from Google or OpenAI, a Higgsfield account or a chat window work too: [docs/ADAPT.md](docs/ADAPT.md).
-  With a graphics card of 10 GB the parts can also be painted at home, for nothing, by two open models, and a third can make the first drawing: [docs/LOCAL.md](docs/LOCAL.md). How close that comes, up close: [cloud or home?](https://francesco149.github.io/kirie/local.html)
 - A coding agent with eyes for pictures. Everything here was directed by Claude Opus 5.5 in Claude Code; bring whichever you like.
+- Something that makes the parts, one of these two:
+  - **No image model: your agent's own model draws them** ([docs/DRAW.md](docs/DRAW.md)). Inside Claude Code or Codex it is there already. It draws the upper body as shapes in about 45 to 75 minutes, on your Claude or ChatGPT
+    subscription (usage, not money; 4 to 7 dollars at list price). Good for flat colours and ink lines, with even, editable lines and changes said in words. It needs your picture to be a clean **frontal** drawing: turning
+    another pose into that is an image model's job (one picture), a chat window's by hand, or the artist's. Claude Opus is what we recommend, GPT-6.3 Astra is usable.
+  - **An image model** paints them. The simplest is one [OpenRouter](https://openrouter.ai/keys) key, because it reaches both models that work best here: **Nano Banana 3** for the parts and **GPT Image 2.6** for the first drawing.
+    You pay per picture: 3 to 8 dollars for a character, mistakes included. It takes a picture in any pose, paints soft drawings and finishes the figure down to the shoes. Keys from Google or OpenAI, a Higgsfield account or a
+    chat window work too: [docs/ADAPT.md](docs/ADAPT.md). With a graphics card of 10 GB the parts can also be painted at home, for nothing, by two open models, and a third can make the first drawing: [docs/LOCAL.md](docs/LOCAL.md).
+    How close that comes, up close: [cloud or home?](https://francesco149.github.io/kirie/local.html)
 
 These are recommendations from use. None of these companies is connected with this project.
 
@@ -120,7 +125,8 @@ The viewer's face tracking was driven with a test video in place of a webcam: he
 - Head turns are made for about 20 degrees to each side. It is a drawing that turns, not a 3D model.
 - It was tuned on inked, cel-shaded characters. Soft painterly styles without outlines weaken the gates that look for ink.
 - A thing the character file does not name stays painted on whatever it lies on, and does not move by itself.
-- The painter is not deterministic. Two runs give two models, and now and then one part needs another round.
+- Neither painter nor drawer is deterministic. Two runs give two models, and now and then one part needs another round.
+- Drawn without an image model: the upper body only, from a frontal drawing with flat colours and ink lines.
 
 ## Credits and licences
 
