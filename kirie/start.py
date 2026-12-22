@@ -7,7 +7,7 @@ from .cast import ROOT
 STARTER = """# The character file. Only what is different about {name} has to be said; docs/CAST.md explains every key, examples/*/cast.toml are finished ones.
 # Places are shares of the master, 0 to 1 from the top left: read them off runs/{run}/grid.jpg (kirie grid {run}).
 name = "{name}"
-mouth = "plain"                      # plain, small, wide, cat
+mouth = "plain"                      # plain, small, wide, cat, fang
 
 # The parts that are always there, with the wording the painter gets (prompts/parts.toml): {parts}.
 # Go over the master from back to front. Switch on, or add, what moves by itself or lies between two other things:

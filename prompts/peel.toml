@@ -14,6 +14,9 @@
 # lost:  true: no painting: what the step `of` took away from the picture it came from, as it was there
 # seed:  where to begin: one that was good stays good
 # needs: the step is there only if the character has this: behind (hair that hangs behind), worn (things on head or hair), things (on the body), extras (more parts on a sheet)
+# say:   the request. same: true: no painting, the picture of `of` itself. off: true: the step is left out. sheet: body or legs, the sheet it works on
+# each:  one step for every part of a group: behind, thing (worn or on the body) or extra. cels: two parts that stand apart in one answer: { arm_r = "left", arm_l = "right" }
+# window: [x0, y0, x1, y1], fractions: only this part of the picture is sent, enlarged. mp: million pixels of this step, for a small one
 #
 # One request does one thing, says what stays, and never names a thing that must not be there without saying that it goes: models paint what they read.
 # A character file replaces or adds steps: [peel.short] say = "...". Words: {who}, {her}, {Her} from [peel]; {worn}, {worn_list}, {behind}, {things}, {front}, {extras} from its parts.

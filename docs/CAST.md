@@ -23,36 +23,122 @@ rides = "hair_back"                                # turns with the head at the 
 swing = {root = [0.60, 0.16], amount = 7}          # hangs from here (fractions of the picture), swings 7 degrees; how fast follows from its length
 ```
 
-All places are fractions of the master (0..1, from the top left). `kirie grid NAME` lays a grid over it to read them off.
+All places are fractions of the master (0..1, from the top left), except `face_box` and `body_cx`, which are master pixels. `kirie grid NAME` lays a grid over it to read them off.
+
+A fault you can see has its key in [By symptom](#by-symptom). Each key is told once: a part's, `swing`'s and the file's own below, the rest where its fault or its section is.
+
+## A part's keys
+
+For `[parts.NAME]`, and for `[body.NAME]`, `[legs.NAME]`, `[back.NAME]` of the whole figure. The standard parts come with theirs set ([prompts/parts.toml](../prompts/parts.toml)).
 
 | Key | Meaning |
 |---|---|
 | `part`, `hidden`, `without` | what is on the cel; how it goes on where something covers it; what must be gone. Name colours and things as a stranger would see them |
 | `note` | one more sentence for the painter |
 | `look` | a second picture sent along (a file in the folder of the run, or of the sheet): say in `note` what to take from it |
+| `off = true` | a standard part this character does not have |
 | `from = "nobody"` | paint it from the view with the body taken off: for everything that hangs behind shoulders or collar |
 | `from = "behind"` | from the view with the front of the hairstyle taken off as well: for back hair under hair that is put up or very full |
-| `ends = "body"` | on a sheet: it comes out from under that part (a skirt under the hem of a sweater). Its side then runs in one line from the end of the hem to its own corner, and nothing grows on above it |
-| `tucked = true` | on the legs: above the corners of the skirt they show only between its edges (a slit), never beside it |
-| `solid = true` | one closed surface (a skirt, a panel, the back of a coat): the gate `hole` then watches for gaps |
-| `tile = "face"` | paint it from the magnified face: glasses, face paint |
 | `over`, `under` | a first guess of its place in the stack. `kirie` then tries every place and keeps the one that gives the master back; things that lie *between* locks (horns, ears) are interleaved by themselves |
 | `rides` | `hair_front`, `hair_back`, `head` or `ear`: it bends along with that when she turns. For what is soft or small and lies flat: a ribbon, a pin. What hangs from a pin rides what the pin rides. For what is stiff and has a shape of its own, `shape` |
-| `shape` | what is worn on the head, as a solid of its own (next section): `lies`, `stands`, `hat`, `brim`. Left out, a stiff thing that does not `ride` gets `lies` or `stands` by how much of it touches the hair |
+| `shape` | what is worn on the head, as a solid of its own: `lies`, `stands`, `hat`, `brim` ([below](#what-is-worn-on-the-head)). Left out, a stiff thing that does not `ride` gets `lies` or `stands` by how much of it touches the hair |
+| `stiff = false` | neither `rides` nor `shape`, and still no solid: it bends with the hair |
 | `depth` | a number instead: 0 is beside the axis of the head, 1 the tip of the nose, below 0 behind the ears. Only for what floats: a halo. Anything that touches the head slides over it like a sticker with one depth |
 | `on = "body"` | it belongs to the body, not to the head (a braid over the shoulder, headphones round the neck) |
-| `behind_cheek = true` | On a pair of ear pendants with `rides = "ear"` and `swing.roots`: let the far one pass behind the jaw. |
-| `tuck = 0.235` | On `hair_front` after `head`: put the locks below this y fraction behind the cheek (starts at next mesh row). Use where hair parts to show the ear. |
-| `drape = 0.53` | For `on = "body"` with one `swing.root` and `rides`: the root follows the head at that depth, easing into the body by this y fraction. Set the root behind the ear, not down at the tie. |
-| `swing` | `root` (or `roots`, one a side), `amount` in degrees (left out: from the drawn length, 12 for an earring, 7 for a tail; half as much for hair on the back), `plumb` (how far it keeps hanging straight down when the head tilts: 1 is a plumb line), `length` (longer is slower; left out it follows from the drawing, 5 for an earring, 14 for a tail as long as a forearm, 22 for a mane to the knees: write it only to overrule that, for something stiff say), `pin` (how much of it stays still at the root), `rigid = true` (an earring turns as a whole), `along` (only a loose end of something stiff swings: the fold and the tip of a hat's point, `[[x, y], [x, y]]`) |
+| `swing` | it hangs and moves by itself ([below](#swing-what-hangs)) |
+| `solid = true` | one closed surface (a skirt, a panel, the back of a coat): the gate `hole` then watches for gaps |
+| `tile = "face"` | paint it from the magnified face: glasses, face paint |
+| `size` | the size asked of the painter: `"4k"` (default), `"2k"`, `"1k"`. A part with `tile` is always asked at 2k |
+| `new = true` | drawn new, not traced from the master (the shut lash): it is not held against the master |
+| `own` | the whole request in your words, in place of the standard one; `{without}` and `{notes}` are filled in |
+| `code = "hair_inside"` | kirie can draw it in code from the front hair (the inner back hair): with local models it does, with a cloud painter when the gates like that drawing better |
 | `window` | where it is, `[x0, y0, x1, y1]`: for painting with local models, which get small things from an enlarged window (docs/LOCAL.md) |
-| `between = "tails"` | on `hair_back`: the inside of the hair hangs as one closed curtain between these two tails, in their dark shade |
-| `outer = 0.7` | on `hair_back`: the inside of the hair has another colour than the outside. Beyond this share of its half width it takes the front hair's shade: that is what shows beside it in a turn |
-| `off = true` | a standard part this character does not have |
+| `peel` | local models only: `"own"`, it has a step of its own and the other requests do not speak of it; or `"behind"`, `"worn"`, `"things"`, `"extras"`, the group they name it in (else found) |
 
-`[peel]` (`who = "the girl"`, `her = "her"`, and steps of its own) is read only when local models paint: docs/LOCAL.md.
+## `swing`: what hangs
 
-Top level: `order` (optional array of part names from back to front, as on a body sheet; fixes an ambiguous overlap, e.g. a braid that must always stay behind the face), `hair_shadow` (0 to 1, the fringe's shadow on the skin; .5), `chin_shadow` (0 to 1, the head's shadow on the neck; 1, or 0 where the painter shaded the neck of an upper body), `texture_scale` (.75), `atlas` (4096), `face_box`.
+`swing = {root = [0.60, 0.16], amount = 7}`. On a sheet of the whole figure only `root`, `amount`, `length`, `pin`, `fan` and `wide` are read.
+
+| Key | Meaning |
+|---|---|
+| `root` | where it hangs from, `[x, y]`. On a sheet also `"top"` (the default there: from its highest point) or `"waist"` (cloth that hangs all round: it sways) |
+| `roots` | a pair, one a side (earrings, the two halves of long hair): each swings from its own |
+| `along` | only a loose end of something stiff swings: the fold and the tip of a hat's point, `[[x, y], [x, y]]` |
+| `amount` | in degrees. Left out: from the drawn length, 12 for an earring, 7 for a tail; half as much for hair on the back |
+| `length` | longer is slower. Left out it follows from the drawing, 5 for an earring, 14 for a tail as long as a forearm, 22 for a mane to the knees: write it only to overrule that, for something stiff say |
+| `pin` | how much of it stays still at the root, a share of its length |
+| `plumb` | how far it keeps hanging straight down when the head tilts: 1 is a plumb line |
+| `rigid = true` | it turns as a whole (an earring) |
+| `lies = true` | it lies on her back and is not free: it swings less than half as far, and `amount` is not read. (`hair_long` without a `swing` has this) |
+| `fan` | several tails, wings or ribbons on one cel: one line each, `[[x, y], ...]` from root to tip, in fractions of the sheet's own picture. Each curls about its own root |
+| `wide` | with `fan`: how softly one passes into the next (0.1 of the length). With `along`: how far off the line still swings (0.16) |
+
+## The file's own keys
+
+| Key | Meaning |
+|---|---|
+| `name` | what the model is called |
+| `mouth` | `plain`, `small`, `wide`, `cat`, `fang`. `fang` keeps the drawn line at closure with extra stroke weight. Positive form lifts the canine side and reveals a single upper tooth as the smile opens; round vowels cover it. `ParamMouthOpenY = 0.0` in `[rest]` gives a closed smile |
+| `bust` | optional: `{at = [[x, y], [x, y]], r = [half width, half height], give = 1.0}`, the two middles, half sizes, how freely they move |
+| `order` | array of part names from back to front, at the top or in `[body]`, `[legs]`, `[back]`: fixes an ambiguous overlap (a braid that must always stay behind the face). Left out, it is solved from the pictures |
+| `texture_scale`, `atlas` | the size of the textures against the cels (.75), and of one texture page (4096) |
+| `face_box` | `[x0, y0, x1, y1]`: the square the small face parts are painted from. Left out, found from the bald head |
+| `body_cx` | x of the body's middle line. Left out, the middle of the head |
+| `[views.nobody]`, `[views.behind]` | the pictures `from` paints from: `extra` adds a sentence to the request, `text` replaces it, `of` says what it is made from (`"master"` or a view) |
+| `[peel]` | `who = "the girl"`, `her = "her"`, and steps of its own. Read only when local models paint: docs/LOCAL.md; a step's keys are told at the head of [prompts/peel.toml](../prompts/peel.toml) |
+
+`[parts.*]` are the parts above; `[rest]`, `[whole]`, `[body]`, `[legs]`, `[back]` have their sections below.
+
+## By symptom
+
+### Eyes, brows, mouth
+
+| What you see, or want | Key | What it does |
+|---|---|---|
+| a half-lidded, slanted look under low brows | `hood = 0.4` on `[parts.lash_up]` | 0 to 0.5, default 0. Draws the lid edges closer together, most towards the nose. Follows the lower of `ParamBrowRY` and `ParamBrowLY` with a small independent contribution per side. Full effect at −1, back to the drawing with both brows at 0 or above. Set both heights in `[rest]` for a habitual look. A smile already raises the lower lid so applies less; a closed eye is unchanged |
+| the shut lash is too short, or too long, for the eye | `span = 1.25` on `[parts.lash_shut]` | the total closed lash is that many times the width of the white. The inner corner and the thickness stay put. Default 1.10 |
+| the wing of a long upper lash turns inside out in a blink | `soft_blink = true` on `[parts.lash_shut]` | flattens the long upper lash and thins it into the painted shut lash with a shorter overlap. This and `hood` keep a quarter master pixel of spacing in the eye mask at pinched corners of a partly open eye, so its rows do not round past one another |
+| the iris goes too far in a narrow, strongly angled eye | `travel` on `[parts.iris]` | the most it goes sideways, as a fraction of each eye opening's width (default 0.20). Reduce it |
+| a brow is lost under a pale fringe, though drawn over it | `over = "hair_front"` on `[parts.brow]` | a brow the artist drew over the fringe anywhere lies over it whole, and that is found. This says it by hand, where brow and bangs are too pale to tell apart |
+| a closed smile should curl up on the fang's side | `smirk = 0.25` at the top, only with `mouth = "fang"` | 0 to 0.35, default 0: lifts the canine corner by this much of the drawn half-width at full positive form; the other corner a quarter as much. Eases away on opening: none at `ParamMouthOpenY` 0.5 or more, or at a form that is not positive. It does not open the mouth or show the fang. The lower lip strip then has mirrored diagonals, so that its margin does not fold on a deep nod with the jaw open |
+
+### Hair
+
+| What you see, or want | Key | What it does |
+|---|---|---|
+| long hair stops where the portrait did, at the hands of a whole figure | `fall = [start, end, extra]` on `[parts.hair_long]` | the inner locks go on behind the hands. Heights are fractions of the master: release below `start`, add `extra` at `end`. The swing is then measured along the hanging length from the average height of the roots; keep `pin` below 1. The two sides share a wave, but their ends have different leverage on the second weight |
+| with `fall`, the outer curls are stretched too | `inside = [outer, inner]` on `[parts.hair_long]` | distances from the centre as fractions of width: the extension tapers to zero at the outer curls |
+| with `fall`, the long ends stand too far apart | `gather` on `[parts.hair_long]` | brings the ends inward by that fraction of width |
+| the lower end of long hair goes too much, or too little, with a head tilt | `carry` on `[parts.hair_long]` | the share of the tilt still felt there (default 0.22) |
+| the back layers come over the near temple lock in a turn | `temple_inset` on `[parts.hair_long]` | keeps them beneath it: the most they travel inward at full yaw, as a fraction of head radius; fades away by the chin. Default 0 |
+| the hair's inside has another colour (red under white) and it shows beside the hair in a turn | `outer = 0.7` on `[parts.hair_back]` | beyond this share of its half width the inside takes the front hair's shade: that is what shows there |
+| two tails, and the inside of the hair should hang between them | `between = "tails"` on `[parts.hair_back]` | it hangs as one closed curtain between these two tails, in their dark shade |
+| the ear should show where the hair parts | `tuck = 0.235` on `[parts.hair_front]`, which lies after `head` | the locks below this y go behind the cheek (from the next mesh row) |
+| only the outer front locks fall behind a cape or the shoulders | `behind_shoulders = {parting = [...], extend = [...]}` on `[parts.hair_front]`, which lies above `body`; instead of `tuck` | `parting` rows give `[y, left x, right x]` on the master: triangulate down the ink between the locks. Outside that moving window, within these heights, the hair is drawn behind the body. `extend = [start, peak, release, extra]` eases the cut tips farther down under the shoulder, back to the painted length at `release` (extra 0 if not needed) |
+| long side locks on the chest follow the head instead of hanging | `free_sides = true` on `[parts.hair_front]` | the longer, gentler release from head rotation that tucked hair has, without changing the order of the layers |
+
+### Turns and what hangs from the head
+
+| What you see, or want | Key | What it does |
+|---|---|---|
+| the far ear pendant should pass behind the jaw | `behind_cheek = true`, on a pair with `rides = "ear"` and `swing.roots` | lets it |
+| a lock over the shoulder is torn from the head in a turn | `drape = 0.53` on a part with `on = "body"`, one `swing.root` and `rides` | the root follows the head at the depth of what it rides, easing into the body by this y. Set the root behind the ear, not down at the tie |
+
+### Body, arms, cloth, shadows
+
+| What you see, or want | Key | What it does |
+|---|---|---|
+| an arm spreads too far for a tight or draped shoulder | `reach = 0.4` on `[body.arm_r]`, `[body.arm_l]` | how far `ParamArmRA`, `ParamArmLA` spread it (1 = 26 degrees) |
+| elbow or wrist bend in the wrong place (a long sleeve) | `joints = {shoulder = [x, y], elbow = [x, y], wrist = [x, y]}` on an arm | where they are, when measuring goes wrong. Left out, they are measured on the cel |
+| a wide panel below the cuff moves with the hand | `drape = true` on an arm with `joints` | it hangs from the wrist independently of the hand and follows the delayed arm weight |
+| a long sleeve, a cape or the back of a jacket should lie behind the legs | `behind = "legs"` on a part of the body sheet | it lies behind the legs as well. What the sheet's picture does not show cannot be traced from it: a coat that hangs down behind the legs has to stay in `keep` of the legs |
+| a skirt grows on above the hem of the sweater | `ends = "body"` on a part of a sheet | it comes out from under that part. Its side then runs in one line from the end of the hem to its own corner, and nothing grows on above it |
+| the legs show beside a skirt | `tucked = true` on `[legs.legs]` | above the corners of the skirt they show only between its edges (a slit), never beside it |
+| lace at the floor puts the hips in the wrong place | `floor_length = true` on `[legs.legs]` | one piece all the way to the ground: pinholes in lace are ignored, the hips go by the hand tips of the whole figure |
+| a line or a step of colour where the two sheets of one long garment meet | `overlap = 0.21` on `[body.body]` | it fades into the aligned legs sheet over the bottom 21% of the body sheet (or less if they overlap less). Only where outlines and folds match |
+| the fringe's shadow on the skin is too strong, or unwanted | `hair_shadow` at the top | 0 to 1, default .5 |
+| the head's shadow on the neck is wrong | `chin_shadow` at the top | 0 to 1: the moving shadow (cool on cloth, with `collar_shadow`). Default 1, or 0 where the painter shaded the neck of an upper body |
+| the neck inside a high, ink-bordered collar looks flat (whole figure) | `collar_shadow = [r, g, b]` at the top | shades it with this multiplying tint (0–255) |
 
 ## The face she rests with
 
@@ -101,6 +187,7 @@ legs_from = 0.25                 # only if the sheet of the legs has to begin hi
 heads = 5.6                      # how tall she is, in heads with the hair. 5 is short, 7 is tall
 hands = 0.54                     # only if a coat or a wide skirt hangs lower than the hands: where the fingertips are in whole.png
 ref = true                       # show the painter the original picture as well
+# canvas = [3060, 5440]          # the size of the tall picture asked of the painter (9:16)
 build = "a 26 year old adult woman, short, soft and chubby: full round hips, thick soft thighs"
 wear = "Below the sweater: a short black pleated skirt. Black thigh-high stockings ... The sleeves end in wide cuffs at the wrists."
 
@@ -110,18 +197,16 @@ keep = ", the choker, the sweater with its wide collar band, and the skirt"     
 
 [body.arm_r]                     # HER right arm: on the left side of the picture
 hidden = "The sleeve goes on underneath the collar band and ends there in a round cap ..."
-reach = 0.4                      # how far ParamArmRA spreads it (1 = 26 degrees); less for a tight or a draped shoulder
+reach = 0.4                      # less for a tight or a draped shoulder
 
 [body.skirt]                     # a part of her own on this sheet
 part = "the short black pleated SKIRT"
 hidden = "Its waistband goes on upwards underneath the sweater's hem ..."
-swing = {root = "waist", amount = 5, length = 9}      # "waist": cloth that hangs all round; "top": hangs from its highest point
+swing = {root = "waist", amount = 5, length = 9}
 
 [legs]                           # the sheet from the hips to the soles. Standard part: legs
 keep = ", without the skirt: instead she wears plain tight black shorts"      # never leave a hidden place to the painter's imagination
 ```
-
-`behind = "legs"` on a part of the body sheet puts it behind the legs as well: the back of a jacket, a long cape. What the sheet's picture does not show cannot be traced from it: a coat that hangs down behind the legs has to stay in `keep` of the legs.
 
 | Parameter | |
 |---|---|
@@ -149,7 +234,6 @@ part = "ALL HER FOX TAILS: ..."
 hidden = "The woman is taken away completely. Where she stood, the tails go on behind her ..."
 without = "no woman, no head, no hair, ..."
 swing = {amount = 8, pin = 0.15, wide = 0.072, fan = [[[0.5, 0.45], [0.32, 0.30], [0.31, 0.15]], [[0.5, 0.45], [0.68, 0.30], [0.69, 0.15]]]}
-                                                # fan: one line a tail, root to tip, in fractions of runs/NAME/back/master.png
 ```
 
 ```sh
@@ -181,31 +265,3 @@ picture that has to be right.
 - **Hair under a hat, a headscarf, a hood.** The front hair ends under the band. Ask for "a closed dome" only when nothing is worn on the head: otherwise
   there are two crowns when she looks up.
 - **A hat in one cel.** The underside of the brim lies behind the head, the rest before it: two parts, `hat` and `brim`. Measure the `band` on the master; a band that is off by a tenth of the hat's width makes the crown lean in a turn.
-The `fang` mouth style keeps the drawn line at closure with extra stroke weight. Positive form lifts the canine side and reveals a single upper tooth as the smile opens; round vowels cover it. Set `ParamMouthOpenY = 0.0` in `[rest]` for a closed smile.
-
-`smirk = 0.25` at top level (only for `mouth = "fang"`; default 0, range 0–0.35) lifts the canine corner of a closed smile by this much of the drawn half-width at full positive form. The other corner lifts a quarter as much. Eases away on opening; at `ParamMouthOpenY` 0.5 or greater, or non-positive form, there is no extra curl. This does not open the mouth or reveal the fang. With `smirk` enabled, the lower lip strip uses mirrored diagonals to avoid folding its margin on a deep nod with the jaw open.
-
-On an arm with explicit joints, `drape = true` lets a wide panel below the cuff hang from the wrist independently of the hand. It follows the delayed arm weight.
-
-A brow that the artist drew over the fringe anywhere lies over it whole; that is found. On `[parts.brow]`, `over = "hair_front"` says it by hand, where brow and bangs are both too pale to tell apart.
-
-`hood = 0.4` on `[parts.lash_up]` (optional, 0–0.5) gives a slanted, half-lidded look under low brows. It draws the lid edges closer together, most towards the nose. Follows the lower of `ParamBrowRY` and `ParamBrowLY` with a small independent contribution per side. Full effect at −1, back to the drawing with both brows at 0 or above. Set both heights in `[rest]` for a habitual look. A smile already raises the lower lid so applies less; a closed eye is unchanged.
-
-On `[parts.iris]`, `travel` is the maximum horizontal excursion as a fraction of each eye opening’s width (default 0.20). Reduce for narrow, strongly angled eyes.
-
-On `parts.hair_long`, `fall = [start, end, extra]` lets the inner locks of a portrait continue behind the hands of a full figure. Heights are fractions of the master: release below `start`, add `extra` at `end`. Set `inside = [outer, inner]` (distances from centre as fractions of width) to taper the extension to zero at the outer curls. Optional `gather` brings the ends inward by that fraction of width.
-`carry` is the share of the head tilt still felt at the lower end (default 0.22). With `fall`, the swing is measured along the hanging length from the average height of the roots; keep `pin` below 1. The two sides share a wave but the ends have different leverage on the second weight.
-
-`collar_shadow = [r, g, b]` at top level: on whole figures with a high ink-bordered collar, shade the neck inside it with this multiplicative tint (0–255). `chin_shadow` controls the separate moving shadow, now cool on the cloth.
-
-`floor_length = true` on `[legs.legs]` means a single piece all the way to the ground. Ignore pinholes in lace when placing the hips; use the whole figure’s hand-tip guide.
-
-`overlap = 0.21` on `[body.body]`: for a single long garment, fade into the aligned legs sheet over the bottom 21% of the body sheet (or less if the overlap is shorter). Only for matching outlines and folds.
-
-`behind_shoulders` on `[parts.hair_front]` is an alternative to `tuck` when **only the outside** falls behind the cape. `parting` rows give `[y, left x, right x]` on the master; triangulate down the ink between locks. Outside that moving window, within these heights, draw behind the body. `extend = [start, peak, release, extra]` eases the cut tips farther down under the shoulder, returning to the painted length at release (use zero extra if not needed). `hair_front` must be above the body.
-
-`free_sides = true` on `[parts.hair_front]` uses the longer, gentler release from head rotation of tucked hair without changing layer order. For long side locks on the chest that should still fall downward when she looks around.
-
-`span = 1.25` on `[parts.lash_shut]` makes the total closed lash 1.25 times the width of the white. The inner corner and the thickness stay put. Default 1.10. On the same part, `soft_blink = true` flattens a long upper lash without turning the wing inside out and thins it into the painted shut lash with a shorter overlap. Both `soft_blink` and `hood` keep a quarter master pixel of spacing in the eye mask at pinched corners of a partly open eye to stop its rows rounding past one another.
-
-`temple_inset` on `[parts.hair_long]` keeps the back layers beneath the near temple lock when turning. Maximum inward travel at full yaw, as a fraction of head radius; fades away by the chin. Default zero.
