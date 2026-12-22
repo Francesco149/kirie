@@ -129,7 +129,8 @@ class Free(arms.Rig):
 
     def hang(self, s, A, parent, shoulder, elbow, a, box):
         P = self.of(s)
-        if s in self.down: raise arms.Bad(f"[body.arm_{s}] hands: an arm drawn without a round joint can not change its hanging hand yet")
+        if s in self.down:                                                                 # another hand on the arm that hangs
+            L = self.down[s].hands[1:]; ax = {f"ParamHand{s.upper()}_{h}": (0, WAKE, WAKE + .001, 1) for h in L}; [self.new(k, 0, 1, keys=ON) for k in ax]; parent = self._turn(f"Hangs{s.upper()}_hands", parent, A.S, ax, lambda q: dict(angle=0.0, opacity=float(all(q[k] <= WAKE for k in ax)))); self.arm = {**getattr(self, "arm", {}), s: (A, None, None, a, None, box, shoulder, elbow)}
         if not P: return parent
         for p in P:
             if (d := A.S - p.S) @ d > 9: S0, u = p.S, (p.E - p.S) / ((p.E - p.S) @ (p.E - p.S)); p.lay = lambda V, S0=S0, u=u, d=d: V + np.outer(1 - np.clip((V - S0) @ u, 0, 1), d); p.S = np.array(A.S, float)
@@ -148,8 +149,20 @@ class Free(arms.Rig):
             d1, e2 = (d if abs(d) > .5 else .5 for d in (d1, e2)); self.go[p.key] = dict(d=(d1, e2), hub=(h1, h2), f=(self.curve(h1 / d1), self.curve(h2 / e2)), hw=hw, morph=self.morph(X, h1, h2))
         return parent
 
+    def _down(self, s):
+        """the arm as it hangs, its hand apart: it lies where the hanging arm lies, and shows as soon as another hand is asked for and no pose is on"""
+        p = self.down[s]; A, *_, shoulder, elbow = self.arm[s]; C = s.upper(); n = f"{C}_down"; S, E, W = p.S, p.E, p.W; r = self.r1(p); ax = {f"ParamHand{C}_{h}": (0, WAKE, WAKE + .001, 1) for h in p.hands[1:]}; j = self._root(f"Arm{n}", A, S); j = self._turn(f"Arm{n}_on", j, S, ax, lambda q: dict(angle=0.0, opacity=float(any(q[k] > WAKE for k in ax))))
+        for o in self.of(s): j = self._turn(f"Arm{n}_{o.name}", j, S, {self.param(o): (0, WAKE, WAKE + .001, 1)}, lambda q, k=self.param(o): dict(angle=0.0, opacity=float(q[k] <= WAKE)))
+        u = self._turn(f"Arm{n}_A", j, S, *shoulder); N = self.joint(f"Fore{n}", u, E, [("B", *elbow)]); j = self._turn(f"Wrist{n}", N[2], W, {f"ParamHand{C}": (-10, 0, 10)}, lambda q: 16.0 * (1 if s == "r" else -1) * q[f"ParamHand{C}"] / 10); H = {h: arms.Rig._hand(self, p, self.hands[h], j, {}, False) for h in p.hands}
+        self.skin(f"Arm{n}_upper", p.upper.a, p.upper.box, N, lambda V: share(V, S, E, W, r), f"Arm{n}_upper", 0)
+        if p.cuff: self.mesh(f"Cuff{n}", p.cuff.a, p.cuff.box, N[2])
+        for h in H.values(): self._lay(h, "palm")
+        self.skin(f"Fore{n}", p.fore.a, p.fore.box, N, lambda V: share(V, S, E, W, r), f"Fore{n}", 2)
+        self.hands_down[s] = dict(side=s, own="Arm" + C, upper=f"Arm{n}_upper", fore=f"Fore{n}", W=W.tolist(), hand=p.hand, hands={h: dict(v["ids"], param=f"ParamHand{C}_{h}") for h, v in H.items()})
+
     def uppers(self, s):
         P = self.of(s)
+        if s in self.down: self._down(s)
         if not P: return
         A, _, _, a, _, box, shoulder, elbow = self.arm[s]; C = s.upper(); r0 = self.r0[s]; long = (np.hypot(*(A.E - A.S)), np.hypot(*(A.Wr - A.E))); S, E, W = A.S, A.E, A.Wr; f = _unit(W - E); n_ = _unit(_unit(W - E) - _unit(S - E)); hand = lambda V: ss(-.08 * self.R, .12 * self.R, (V - W) @ f)
         for i, p in enumerate(P):

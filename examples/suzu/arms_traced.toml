@@ -1,4 +1,6 @@
-# Suzu's arms in other poses, cut out of design pictures (arms_cut.py) or drawn after them (`kirie draw --arms`).
+# Suzu's arms in other poses, cut out of design pictures (arms_cut.py) or drawn after them (`kirie draw --arms`). In [body.arm_r] of the figure: hands = ["wave"], and in both arms the joints of the wide sleeve (shares of the master):
+#   arm_r: joints = {shoulder = [0.17226, 0.72254], elbow = [0.11998, 0.84637], wrist = [0.09033, 1.16635], wide = [0.17, 0.0]}
+#   arm_l: joints = {shoulder = [0.83014, 0.71186], elbow = [0.87985, 0.84637], wrist = [0.91909, 1.16635], wide = [0.17, 0.0]}
 
 [arms.tea]
 side = "r"
@@ -30,7 +32,7 @@ elbow = [0.0977, 0.7964]
 wrist = [0.2213, 0.4977]
 part = "her right arm raised, a peace sign held at her cheek, the back of the hand to us"
 hand = "peace"
-hands = []
+hands = ["wave"]
 over = "head"
 depth = [0.0, 0.2, 0.7]
 reach = [0.3, 0.3, 0.3, 0.3]
@@ -42,7 +44,7 @@ elbow = [0.0829, 0.8011]
 wrist = [0.1015, 0.5209]
 part = "her right arm raised beside her, a small wave, the palm to us"
 hand = "wave"
-hands = []
+hands = ["peace"]
 over = "head"
 depth = [0.0, 0.1, 0.3]
 reach = [0.3, 0.3, 0.3, 0.3]

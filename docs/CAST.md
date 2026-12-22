@@ -307,7 +307,7 @@ The rig reads nothing but these files, whoever made them. Each picture is an RGB
 - `palm.json` may say `wrist` (width of the wrist) and `view` ("palm", "back" or "grip"): the gate `size` measures by them. `[arm_size]` in the character file has other proportions than the soft hand and wide cuff it expects: `length`, `palm`, `wrist`, `cuff`, each `[from, to]` (docs/GATES.md).
 - One thing in two poses: a second picture of it says `same = "tea"` in its `[things.NAME]`. Straight from the one pose to the other it is then never gone, stands upright and stays at one place while the hands change. `straw = [foot, tip]` in the json of both: the straw leans over on the way.
 - `design/POSE.png`, `POSE.json` (`at`, `px`): the picture they come from. The gate `rest` compares.
-- The hanging arm needs no pieces: it bends as one picture. `joints` in `[body.arm_r]` (`shoulder`, `elbow`, `wrist`, shares of the master) says where, if measuring gets it wrong in a wide sleeve. It can not change its hand (`hands` in `[body.arm_r]`) yet.
+- The hanging arm needs no pieces: it bends as one picture. `joints` in `[body.arm_r]` (`shoulder`, `elbow`, `wrist`, shares of the master) says where, if measuring gets it wrong in a wide sleeve; `wide = [0.17, 0]` there is the sleeve's width at the elbow: the wider, the softer it bends. Another hand on it (`hands` in `[body.arm_r]`) needs `hang_r/upper.png`, `fore.png`, `cuff.png` and `hands/own_r/palm.png`.
 - Between a pose of one arm and one of both let the arm hang for a moment. Straight across works, but the sleeve is crushed for some frames.
 
 `python -m kirie.arms_cut RUN SPEC.py` cuts all of these files out of design pictures by rough polygons; `examples/suzu/arms_cut.py` and `arms_traced.toml` are Suzu's.

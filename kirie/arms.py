@@ -121,7 +121,7 @@ def hanging(cast, hands):
         L = (cast.t.get("body", {}).get(f"arm_{s}") or {}).get("hands")
         if not L: continue
         if miss := [h for h in L if h not in hands or hands[h].holds]: raise Bad(f"[body.arm_{s}] hands: {miss[0]!r} is no hand of [hands] that holds nothing")
-        n = f"hang_{s}"; u, f = _pic(d / n / "upper.png", ("S", "E")), _pic(d / n / "fore.png", ("E", "W")); p = _pic(d / f"hands/own_{s}/palm.png", ("W", "dir", "width")); hands[f"own_{s}"] = Hand(f"own_{s}", p, None, np.array(p.j["W"], float), _unit(p.j["dir"]), float(p.j["width"]), s, None, None, None); o[s] = Pose(n, s, u, f, np.array(u.j["S"], float), np.array(f.j["E"], float), np.array(f.j["W"], float), f"own_{s}", "body", (0, 0, 0), (0, 0, 0, 0), None, [f"own_{s}", *L])
+        n = f"hang_{s}"; u, f = _pic(d / n / "upper.png", ("S", "E")), _pic(d / n / "fore.png", ("E", "W")); p = _pic(d / f"hands/own_{s}/palm.png", ("W", "dir", "width")); hands[f"own_{s}"] = Hand(f"own_{s}", p, None, np.array(p.j["W"], float), _unit(p.j["dir"]), float(p.j["width"]), s, None, None, None); o[s] = Pose(n, s, u, f, np.array(u.j["S"], float), np.array(f.j["E"], float), np.array(f.j["W"], float), f"own_{s}", "body", (0, 0, 0), (0, 0, 0, 0), None, [f"own_{s}", *L], cuff=_pic(d / n / "cuff.png") if (d / n / "cuff.png").exists() else None)
     return o
 
 
