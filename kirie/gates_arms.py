@@ -297,7 +297,7 @@ def ways(info, s):
     N = [n for n, q in info.items() if q["side"] == s]; o = []; cuts = lambda q: [a for _, a, *_ in stages(q)][1:]
     for n in N: q = info[n]; o.append((n, lambda v, q=q: {q["param"]: v}, cuts(q)))
     for a, b in itertools.combinations(N, 2):
-        p, q = info[a], info[b]; same = b in p.get("straight", ()) and p.get("via") and not q.get("both"); o.append((f"{a}+{b}", lambda v, p=p, q=q: {p["param"]: 1 - v, q["param"]: v}, [.5] if same or not p.get("via") else sorted({1 - p["at"], .5, *([q["at"]] if not q.get("both") else [])})))
+        p, q = info[a], info[b]; same = b in p.get("straight", ()) and p.get("via") and not q.get("both"); o.append((f"{a}+{b}", lambda v, p=p, q=q: {p["param"]: 1 - v, q["param"]: v}, [.5] if same or not p.get("via") else sorted({round(1 - p["at"], 6), .5, *([q["at"]] if not q.get("both") else [])})))
     return o
 
 

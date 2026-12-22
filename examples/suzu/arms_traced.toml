@@ -9,6 +9,7 @@ wrist = [0.1891, 0.6587]
 part = "her right arm raised in front of her, a cup of bubble tea in the hand"
 hand = "tea"
 hands = []
+through = ["grip_1"]
 over = "hair"
 depth = [0.0, 0.3, 0.7]
 reach = [0.25, 0.4, 0.5, 0.3]
@@ -24,9 +25,10 @@ hand = "tea"                    # the very hand that held it before: on the way 
 move = [0.102, -0.025]          # where the cup has to be for it: to the right and up of where the hand that was drawn here had it, in half face widths
 lean = 23                       # the straw leans over to her lips, degrees
 hands = []
+through = ["grip_1"]
 over = "hair"
 depth = [0.0, 0.3, 0.8]
-reach = [0.2, 0.3, 0.4, 0.3]
+reach = [0.2, 0.3, 0.38, 0.3]
 way = "in"
 
 [arms.peace]
@@ -36,6 +38,7 @@ wrist = [0.2213, 0.4977]
 part = "her right arm raised, a peace sign held at her cheek, the back of the hand to us"
 hand = "peace"
 hands = ["wave"]
+through = ["relax", "peace_1", "peace_2"]
 over = "head"
 depth = [0.0, 0.2, 0.7]
 reach = [0.3, 0.3, 0.3, 0.3]
@@ -48,7 +51,7 @@ wrist = [0.1817, 0.5588]
 part = "her right arm raised beside her, a small wave, the palm to us"
 hand = "wave"
 hands = ["peace"]
-turn = "turn"
+through = ["wave_1", "turn", "wave_3", "wave_4"]
 over = "head"
 depth = [0.0, 0.1, 0.3]
 reach = [0.3, 0.3, 0.3, 0.3]
@@ -92,6 +95,7 @@ holds = "tea_sip"
 
 [hands.peace]
 side = "r"
+wide = 275                      # its wrist, a little wider than its design, nearer to the others'
 view = "back"
 part = "her right hand making a peace sign, its back to us"
 
@@ -107,8 +111,69 @@ view = "edge"
 
 [hands.mid]
 side = "r"
-view = "back"
 part = "her right hand relaxed, seen from its back, before her belly"
+
+[hands.relax]
+side = "r"
+scale = 0.9
+wide = 305
+view = "back"
+elbow = [0.1268, 0.8618]
+wrist = [0.4455, 0.8618]
+part = "her right hand relaxed, seen from its back, all five nails black"
+
+[hands.peace_1]
+side = "r"
+scale = 0.9                    # against its design: all hands of one size
+wide = 305                      # its wrist, as wide as the others'
+view = "back"
+elbow = [0.1098, 0.8165]      # in its own design, where the arm is on its way
+wrist = [0.3942, 0.7169]
+part = "her right hand on its way from relaxed to a peace sign, its back to us: the first two fingers together a little higher, the last two beginning to curl, all five nails black"
+
+[hands.peace_2]
+side = "r"
+scale = 0.98                    # against its design: all hands of one size
+wide = 305                      # its wrist, as wide as the others'
+view = "back"
+elbow = [0.1099, 0.8047]      # in its own design, where the arm is on its way
+wrist = [0.2904, 0.6124]
+part = "her right hand nearly a peace sign, its back to us: index and middle finger almost straight and a little apart, ring and little finger folded, the thumb behind"
+
+[hands.wave_1]
+side = "r"
+scale = 1.03                    # against its design: all hands of one size
+wide = 305                      # its wrist, as wide as the others'
+view = "back"
+elbow = [0.1464, 0.8600]      # in its own design, where the arm is on its way
+wrist = [0.3991, 0.7206]
+part = "her right hand relaxed, beginning to turn over: its back to us, a little narrower, the fingers close together, lightly bent, the nails black"
+
+[hands.wave_3]
+side = "r"
+scale = 0.98                    # against its design: all hands of one size
+wide = 305                      # its wrist, as wide as the others'
+view = "palm"
+elbow = [0.1468, 0.8468]      # in its own design, where the arm is on its way
+wrist = [0.2818, 0.6346]
+part = "her right hand just turned over: the palm to us, a little hollow, the four fingers close together, the thumb before it on the right"
+
+[hands.wave_4]
+side = "r"
+scale = 0.99                    # against its design: all hands of one size
+wide = 305                      # its wrist, as wide as the others'
+view = "palm"
+elbow = [0.1503, 0.8278]      # in its own design, where the arm is on its way
+wrist = [0.1817, 0.5939]
+part = "her right hand opening for a wave: the palm to us, the fingers upright and a little apart, the thumb on the right"
+
+[hands.grip_1]
+side = "r"
+wide = 305                      # its wrist, as wide as the others'
+view = "back"
+elbow = [0.1436, 0.8832]      # in its own design, where the arm is on its way
+wrist = [0.4090, 0.7576]
+part = "her right hand on its way to a grip: its back to us, the four fingers bent round nothing yet, a little apart, the thumb hidden behind them"
 
 [hands.mug]
 side = "r"

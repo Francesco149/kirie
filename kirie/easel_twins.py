@@ -4,7 +4,8 @@ An image model draws the bent sleeve well and its braid with a loop too many. So
 design (by share of its length and of its width), and the hand is the hanging hand, turned into place. No session, no picture model.
 
     draw/arms/POSE.twins.toml     hang, here: the middle line of the braid in the hanging arm and in the design, from the collar to the cuff, [[x, y], ..]; braid: which strokes, a pattern; line.NAME = [[x, y], ..] pairs of outlines, see below;
-                                  turn: degrees the hand is turned beyond the forearm (0: as it hangs)
+                                  turn: degrees the hand is turned beyond the forearm (0: as it hangs);
+                                  joint: pixels the wrist's joint is moved along the hand (negative: into the cuff), until it lies as far under the rim as that of the other hands; loose: a pattern, shapes that are others under the same names (shadows, folds): they do not say where cloth goes; short.NAME = N: only so many of a stroke's places count
     draw/arms/POSE_upper.base     the sleeve without its braid, in the easel's language: what is traced from the design. A shape that the hanging arm has too bears its name
     draw/arms/POSE_fore.base      (its first shape is the cloth: the braid is seen on it as far as that goes, so a stroke that crosses the elbow lies on both)
     draw/arms/POSE_cuff.base
@@ -68,7 +69,7 @@ def lay(run, pose):
     for s in L.shapes: s.P = hand(s.P) if len(s.P) else s.P
     # which place of the one is which place of the other
     pairs = {}
-    def pair(n, A, C, on): pairs[n] = dict(hang=np.round(A - o, 1).tolist(), here=np.round(C - o, 1).tolist(), on=on)
+    def pair(n, A, C, on, loose=False): k = T.get("short", {}).get(n); A, C = A[:k], C[:k]; pairs[n] = dict(hang=np.round(A - o, 1).tolist(), here=np.round(C - o, 1).tolist(), on=on, **({"loose": True} if loose or re.fullmatch(T.get("loose", "-"), n) else {}))
     for s in braid: P = even(s.curve(2.0)[0], N); pair(s.id, P, go(P), [p.split("_")[-1] for p in out if out[p][s.id] is not None])
     for p, L in out.items():
         for s in L.shapes:
@@ -77,10 +78,12 @@ def lay(run, pose):
             if p.endswith("_palm"): P = even(m.curve(2.0)[0], N); C = hand(P)
             elif s.closed: P, C = alike(m.curve(2.0)[0], s.curve(2.0)[0])
             else: P, C = even(m.curve(2.0)[0], N), even(s.curve(2.0)[0], N)
-            pair(s.id, P, C, [p.split("_")[-1]])
+            pair(s.id, P, C, [p.split("_")[-1]], s.closed and not p.endswith("_palm"))      # (where a closed shape begins is anybody's guess: it is no hold for a map)
     for n, l in T.get("line", {}).items(): P, C = (np.vstack([even(np.array(g, float), 6)[(i > 0):] for i, g in enumerate(l[x])]) for x in ("hang", "here")); pair(n, P, C, l["on"])      # (outlines in stretches: from one place that both have to the next)
     for p, L in out.items(): (B.dir / f"{p}.txt").write_text(L.text())
-    made = Traced(run, pose).export(); f = B.cast.run / f"arms/{pose}/twins.json"; f.write_text(json.dumps(dict(strokes=pairs, hang=dict(W=(W0 - o).tolist(), dir=u.tolist()), here=dict(W=(W1 - o).tolist(), dir=v.tolist())), indent=1)); print(f"  {len(pairs)} strokes have their twin, {len(braid)} of them the braid's; {', '.join(made)}"); return pairs
+    made = Traced(run, pose).export(); far = T.get("joint", 0.0); W0, W1 = W0 + far * u, W1 + far * v
+    for g in (f"{pose}/fore.json", f"{pose}/cuff.json", f"hands/{B.hand[q]}/palm.json"): z = json.loads((h := B.cast.run / "arms" / g).read_text()); z["W"] = np.round(W1 - o, 3).tolist(); h.write_text(json.dumps(z))
+    f = B.cast.run / f"arms/{pose}/twins.json"; f.write_text(json.dumps(dict(strokes=pairs, hang=dict(W=(W0 - o).tolist(), dir=u.tolist()), here=dict(W=(W1 - o).tolist(), dir=v.tolist())), indent=1)); print(f"  {len(pairs)} strokes have their twin, {len(braid)} of them the braid's; {', '.join(made)}"); return pairs
 
 
 if __name__ == "__main__": lay(f"runs/{sys.argv[1]}" if "/" not in sys.argv[1] else sys.argv[1], sys.argv[2])

@@ -15,7 +15,7 @@ from .arms_free import SIZE, Free, bent, cover, onto, rim, share
 from .pose import ss
 
 FIRST, SECOND, BOTH = .34, .64, .27                                                     # where on the switch the drawing between comes, where it goes; where it comes for a thing in both hands
-COMES, HANDS, LAST = (.24, .36), .51, .91                                               # with the hanging arm's twin: from where to where the drawing between fades in over it; where the first of several hands takes over (past the middle: there every way shows the one relaxed hand), where the pose's own does
+COMES, HANDS, LAST, HOLDS = (.22, .34), .51, .91, .66                                              # with the hanging arm's twin: from where to where the drawing between fades in over it; where the first of several hands takes over (past the middle: there every way shows the one relaxed hand), where the pose's own does, and one that holds something
 BEND = 57.0                                                                             # so far a drawing may be bent from what it was drawn for
 WRIST = 12.0, 40.0                                                                      # degrees the hanging hand turns in its wrist (it is one picture with its cuff), degrees the hand of the drawing between does
 SINK = .42                                                                              # how far below its place, in half face widths, a thing for two hands is taken up
@@ -36,7 +36,7 @@ class Via(Free):
     def one(self, p): return bool(p.via and not p.both and p.sleeve != "own")               # the sleeve of the drawing between stays on, all the way into this pose
     def chained(self, p): return bool(self.one(p) and p.through and all(self.hands[h].marks for h in (p.via.hand, *p.through, p.hand)))      # hands in steps
     def twin(self, p): return bool(p.via and p.via.twins)                                  # the drawing between is the hanging arm's own, stroke by stroke
-    def start(self, p): return .5 if not p.via or p.both else LAST if self.chained(p) and not self.hands[p.hand].holds else SECOND
+    def start(self, p): return .5 if not p.via or p.both else SECOND if not self.chained(p) else HOLDS if self.hands[p.hand].holds else LAST
     def end(self, p): return .5 if not p.via else BOTH if p.both else COMES[1] if self.twin(p) else FIRST
     def first(self, p): return self.end(p) - (COMES[1] - COMES[0]) * self.twin(p)        # from here on the drawing between is there; it is whole at `end`
     def swing(self, p): a, b = self.first(p), self.end(p); return super().swing(p) if not p.via else (0, WAKE - .001, WAKE, *(WAKE + (a - WAKE) * v for v in (.25, .5, .75)), a, *([(a + b) / 2, b] if b > a else []), b + .001, 1)
@@ -148,7 +148,7 @@ class Via(Free):
 
     def lining(self, k, a, move):
         """a cuff's inside comes with the hand when the sleeve is whole: before that it would shine through"""
-        ax, fn = move; return {**ax, k: tuple(sorted({*ax[k], 0, a - .0005, a}))}, lambda q, V: (fn(q, V), float(q[k] >= a - 1e-6))
+        ax, fn = move; return {**ax, k: tuple(sorted({*ax[k], 0, a - .001, a}))}, lambda q, V: (fn(q, V), float(q[k] >= a - 1e-6))
 
     # -- hands in steps ---------------------------------------------------------------------------------------------------
     def chain(self, p):
@@ -157,7 +157,8 @@ class Via(Free):
         if "chain" in G: return G["chain"]
         N = [p.via.hand, *p.through, p.hand]; L = [steps.local(self.hands[h]) for h in N]; Z = [1 + 0j]
         for a, b in zip(L, L[1:]): Z.append(Z[-1] * steps.onto(a, b))
-        C = steps.spread(HANDS, self.start(p), len(N) - 1); F = [steps.between(L[i], L[i + 1], Z[i], Z[i + 1], .35 if i == 0 else .5) for i in range(len(N) - 1)]; G["chain"] = N, L, Z, C, F; return G["chain"]
+        C = steps.spread(HANDS, self.start(p), len(N) - 1); F = [steps.between(L[i], L[i + 1], Z[i], Z[i + 1], 0.0 if i == 0 else .5) for i in range(len(N) - 1)]      # (the first stays as it is, or it would be another one on the way to each pose, and they meet with it)
+        G["chain"] = N, L, Z, C, F; return G["chain"]
 
     def back(self, p, o):
         """straight from p to another pose o: at which values of that one's parameter p's hands change, from its own back to the first after the drawing between's"""
@@ -165,7 +166,8 @@ class Via(Free):
 
     def on_wrist(self, p, others):
         """which hand of the chain is seen: -> (the poses p goes to straight, by hands in steps; those with the same thing), shown(i, params), axes(i) for it"""
-        k = self.param(p); N, _, _, C, _ = self.chain(p); last = len(N) - 1; far = [o for o in others if not self.same(p, o)]; same = [self.param(o) for o in others if self.same(p, o)]; B = {self.param(o): self.back(p, o) for o in far}; a = self.end(p); e = .0005; soon = .03
+        k = self.param(p); N, _, _, C, _ = self.chain(p); last = len(N) - 1; far = [o for o in others if not self.same(p, o)]; same = [self.param(o) for o in others if self.same(p, o)]; B = {self.param(o): self.back(p, o) for o in far}; a = self.end(p); e = .001; soon = .03      # (a model's keys have three decimals)
+       
         def shown(i, q):
             if any(q[x] > .2 for x in same): return i == last
             for x, c in B.items():
@@ -362,7 +364,7 @@ class Via(Free):
         tex = f"{C}_{m.hand}"; self.skin(f"Arm{n}_upper", m.upper.a, m.upper.box, (u, N[1], N[2]), lambda V: share(V, S, E, W, r, "upper"), f"Via{tex}_upper", 0, (mu, None, None), put=m.lay)
         j = self._turn(f"Wrist{n}_at", N[2], W, {**ax, **{x: ox for _, x, *_ in low}}, lambda q: dict(angle=0.0, at=E + ln(q, 1) * (W - E))); j = self._turn(f"Wrist{n}", j, W, {f"ParamHand{C}": (-10, 0, 10)}, lambda q: 16.0 * (1 if C == "R" else -1) * q[f"ParamHand{C}"] / 10); j = self._turn(f"Wrist{n}_meets", j, W, ax, lambda q: dict(angle=first[1] * come(q) + turn * out(q), scale=first[3] ** come(q) * z ** out(q)))
         for o, x, d, l, t, z_, g in low: j = self._turn(f"Wrist{n}_to_{o.name}", j, W, {x: ox}, lambda q, x=x, t=t, z_=z_: dict(angle=t * ramp(q[x]), scale=z_ ** ramp(q[x])))
-        if a1 < a: j = self._turn(f"Wrist{n}_on", j, W, {k: (0, a - .0005, a, 1)}, lambda q: dict(angle=0.0, opacity=float(q[k] >= a - 1e-6)))
+        if a1 < a: j = self._turn(f"Wrist{n}_on", j, W, {k: (0, a - .001, a, 1)}, lambda q: dict(angle=0.0, opacity=float(q[k] >= a - 1e-6)))
         H = arms.Rig._hand(self, m, self.hands[m.hand], j, {}, False); fore, cuff = f"Fore{n}", f"Cuff{n}" if m.cuff else None
         def draw():
             if m.cuff: self.mesh(cuff, m.cuff.a, m.cuff.box, N[2], f"Via{tex}_cuff", move=mf if a1 == a else self.lining(k, a, mf))
