@@ -3,12 +3,14 @@
 
 default_painter = "auto"          # what paints the parts: a name from below, or "auto", the first in `prefer.paint` that can be used here
 master_painter = "auto"           # what draws the one master: the same, from `prefer.master`
+design_painter = "auto"           # what draws an arm in another pose for `kirie design`: the same, from `prefer.design`, else what draws the master
 max_credits_per_run = 120         # a run stops before it spends more. For painters that count in credits ...
 max_dollars_per_run = 12          # ... and for those that count in dollars. A whole figure with all its mistakes took 42 to 58 pictures
 
 [prefer]
 paint = ["openrouter", "higgsfield", "gemini"]                       # these keep every line in its place
 master = ["openrouter-gpt", "higgsfield-gpt", "openai"]              # these keep the artist's hand
+design = ["codex"]                                                    # exact edits of one picture, on a ChatGPT subscription
 
 # One key for both models: https://openrouter.ai/keys
 [painter.openrouter]

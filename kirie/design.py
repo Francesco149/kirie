@@ -69,7 +69,7 @@ def keep(cast, pose, f, box, at):
 
 
 def make(cast, pose, words="", take=0, painter=None, file=None):
-    from .painter import Painter
+    from .painter import Painter, choose
     at, box = base(cast); what = asked(cast, pose, words)
     if file: return keep(cast, pose, file, box, at)
-    refs = [at, cast.run / "ref.png"]; h = cast.run / "arms/design/hand.png"; say = SAY.format(what=what) + (LIKE if h.exists() else ""); refs += [h] if h.exists() else []; f = Painter(painter, cast.run, role="master").paint(say, refs, size="2k", aspect="3:4", take=take, label=f"design_{pose}"); return keep(cast, pose, f, box, at)
+    refs = [at, cast.run / "ref.png"]; h = cast.run / "arms/design/hand.png"; say = SAY.format(what=what) + (LIKE if h.exists() else ""); refs += [h] if h.exists() else []; f = Painter(painter or choose("design"), cast.run, role="master").paint(say, refs, size="2k", aspect="3:4", take=take, label=f"design_{pose}"); return keep(cast, pose, f, box, at)

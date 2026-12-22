@@ -81,11 +81,11 @@ _auto = {}
 
 
 def choose(role="paint", c=None):
-    """the name of the painter for a job: "paint" (cels, views, everything that must stay in place) or "master" (the one picture that must keep the artist's hand)"""
-    c = c or config(); P = c.get("painter", {}); n = c.get("master_painter" if role == "master" else "default_painter", "auto")
+    """the name of the painter for a job: "paint" (cels, views, everything that must stay in place) "master" (the one picture that must keep the artist's hand) or "design" (an arm in another pose, to be traced)"""
+    c = c or config(); P = c.get("painter", {}); n = c.get({"master": "master_painter", "design": "design_painter"}.get(role, "default_painter"), "auto")
     if n and n != "auto": return n
     if role not in _auto:
-        order = c.get("prefer", {}).get(role, []); _auto[role] = next((x for x in order if x in P and usable(P[x])), None) or (None if role == "paint" else choose("paint", c))
+        order = c.get("prefer", {}).get(role, []); _auto[role] = next((x for x in order if x in P and usable(P[x])), None) or (None if role == "paint" else choose("master" if role == "design" else "paint", c))
     return _auto[role]
 
 
