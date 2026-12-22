@@ -59,7 +59,7 @@ hand = "mug"
 hand_l = "mug_l"
 over = "hair"
 depth = [0.0, 0.3, 0.7]
-reach = [0.3, 0.3, 1.5, 0.2]
+reach = [0.2, 0.2, 1.75, 0.2]
 
 [hands.tea]
 side = "r"

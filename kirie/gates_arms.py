@@ -1,5 +1,6 @@
 """Gates on arms in other poses, on hands and on what they hold: on their files, and on the exported model (docs/GATES.md "On arms")."""
 import itertools, json
+import cv2
 import numpy as np
 from scipy import ndimage as nd
 from scipy.spatial import cKDTree
@@ -97,9 +98,26 @@ def passed_on(cast, m3, info, r, R):
     for a, b in itertools.combinations([n for n, q in info.items() if not q.get("both") and q.get("free")], 2):
         p, q = info[a], info[b]
         if p["side"] != q["side"] or not who(p) or who(p) != who(q): continue
-        V = (0, .1, .2, .3, .4, .4989, .5011, .6, .7, .8, .9, 1); S = Shot(m3, [{p["param"]: 1 - v, q["param"]: v} for v in V]); D = Shot(m3, [{p["param"]: 1}, {q["param"]: 1}]); T = [x["hands"][x["hand"]]["thing"] for x in (p, q)]; op = min(max(float(S.op[k, S.ids.index(t)]) for t in T) for k in range(S.n)); at = []
+        V = (0, .1, .2, .3, .4, .4989, .5011, .6, .7, .8, .9, 1); S = Shot(m3, [{p["param"]: 1 - v, q["param"]: v} for v in V]); D = Shot(m3, [{p["param"]: 1}, {q["param"]: 1}]); T = [x["hands"][x["hand"]]["thing"] for x in (p, q)]; own = [_size(D, i, t) for i, t in enumerate(T)]; seen = [max(float(S.op[k, S.ids.index(t)]) * _size(S, k, t) / o for t, o in zip(T, own)) for k in range(S.n)]; op = min(seen); at = []
         for i, (x, t, k) in enumerate(zip((p, q), T, (5, 6))): g = np.array(x["hands"][x["hand"]]["grip"]); tr, w = _hold(D.points(i, t), D.T[D.ids.index(t)], g); at.append(w @ S.points(k, t)[tr])
-        d = float(np.hypot(*(at[0] - at[1]))) / r; ok = op >= LIM["same"][0] and d <= LIM["same"][1]; R.add("switch", f"{a}+{b} {who(p)}", [round(op, 2), round(d, 3)], LIM["same"], ok, note="" if ok else "what she holds is gone on the way" if op < LIM["same"][0] else "what she holds jumps from the one hand to the other by this many half face widths")
+        d = float(np.hypot(*(at[0] - at[1]))) / r; ok = op >= LIM["same"][0] and max(seen) <= 2 - LIM["same"][0] and d <= LIM["same"][1]; R.add("switch", f"{a}+{b} {who(p)}", [round(op, 2), round(d, 3)], LIM["same"], ok, note="" if ok else "what she holds is gone or smaller on the way" if op < LIM["same"][0] else "what she holds swells on the way" if max(seen) > 2 - LIM["same"][0] else "what she holds jumps from the one hand to the other by this many half face widths")
+
+
+def _size(S, k, id): P, T = S.points(k, id), S.T[S.ids.index(id)]; u, v = P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]; return float(np.sqrt(np.abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]).sum() / 2))
+
+
+def meet(m3, info, r, R):
+    """where one hand takes over from another, the two have to be of a size and point one way: seen for one frame, that is a hand that turns, not a hand that is swapped"""
+    J = [(n, q, None, {q["param"]: .4989}, {q["param"]: .5011}) for n, q in info.items() if q.get("free")] + [(f"{a}+{b}", info[b], info[a], {info[a]["param"]: .5011, info[b]["param"]: .4989}, {info[a]["param"]: .4989, info[b]["param"]: .5011}) for a, b in itertools.combinations(info, 2) if info[a].get("free") and info[a]["side"] == info[b]["side"]]
+    if not J: return
+    S = Shot(m3, [x for j in J for x in j[3:]] + [{}] + [{q["param"]: 1} for q in info.values()]); at = 2 * len(J) + 1; w = 300
+    def hand(k, q, go):
+        id, P0, W = (q["go"][1], S.points(at - 1, q["go"][1]), np.array(q["hang"][2])) if go else (q["fore"], S.points(at + next(i for i, z in enumerate(info.values()) if z is q), q["fore"]), np.array(q["W"])); T = S.T[S.ids.index(id)]; t, u = _hold(P0, T, W); c = u @ S.points(k, id)[t]; box = (*(c - 2 * r), *(c + 2 * r)); o = q["hands"][q["hand"]]
+        m = np.max([a[..., 3] for _, a in S.layers(k, box, w, only={id} if go else {o[x] for x in ("palm", "fingers") if x in o})], 0) > .5
+        if go: T = T[(P0[T].mean(1) - W) @ arms._unit(W - np.array(q["hang"][1])) > .05 * r]; h = np.zeros(m.shape, np.uint8); [cv2.fillConvexPoly(h, np.round((t - box[:2]) * w / (4 * r) * 16).astype(np.int32), 1, cv2.LINE_8, 4) for t in S.points(k, id)[T]]; m &= h > 0
+        ys, xs = np.nonzero(m); Z = np.c_[xs, ys] * 4 * r / w + box[:2]; return arms.ang(Z.mean(0) - c), float(np.sqrt(len(Z)))
+    for i, (n, q, p, *_) in enumerate(J):
+        (a, x), (b, y) = hand(2 * i, p or q, p is None), hand(2 * i + 1, q, False); d, z = abs(arms.wrap(b - a)), max(x, y) / min(x, y); lim = LIM["hands_meet"]; top = lim[0][p is not None]; ok = d <= top and z <= lim[1]; R.add("switch", f"{n} hands", [round(d), round(z, 2)], [top, lim[1]], ok, note="" if ok else "the hand that comes points elsewhere than the one that goes, by this many degrees" if d > top else "the one hand is larger than the other by this")
 
 
 class Look:
@@ -195,7 +213,7 @@ def moving(m3, info, r, R, S0):
             if v > worst[0]: worst = (v, k, max(hid, key=hid.get))
         ok = worst[0] <= LIM["through"]; R.add("through", n, round(worst[0], 3), LIM["through"], ok, note="" if ok else f"{worst[2]} lies over the raised arm at {say(L.P[worst[1]])}, and the arm should lie over the {q['over']}")
         for h, o in q["hands"].items():
-            if "thing" in o: _grip(m3, n, q, h, o, r, R, T + half[1:])
+            if "thing" in o: _grip(m3, n, q, h, o, r, R, T + half[2 if free and q.get("both") else 1:])      # (what comes up between two hands is gripped when it has its size)
 
 
 def under(S, own, sheets, r, width=900):
@@ -209,12 +227,15 @@ def under(S, own, sheets, r, width=900):
     return worst
 
 
-def comes_and_goes(m3, info, R):
-    """what is held is neither there nor gone from one frame to the next: the largest step of its opacity in a tenth of a change"""
+def comes_and_goes(m3, info, things, R):
+    """what is held is neither there nor gone from one frame to the next: the largest step in a tenth of a change, of its opacity, or of its size if it comes with a pop. That one is never seen half transparent, gets a little too large, and settles"""
     V = [round(v, 3) for v in np.arange(0, 1.001, .02)]; J = [(n, q["hands"][h]["thing"], {q["param"]: 1} if h != q["hand"] or z else {}, (q["hands"][z or h]["param"]) if h != q["hand"] or z else q["param"]) for n, q in info.items() for h in q["hands"] if "thing" in q["hands"][h] for z in ([None] if h != q["hand"] else [None, *[k for k in q["hands"] if k != h]])]
     if not J: return
     S = Shot(m3, [{**up, k: v} for _, _, up, k in J for v in V])
-    for i, (n, id, up, k) in enumerate(J): d = S.ids.index(id); o = S.op[i * len(V):(i + 1) * len(V), d]; w = float(np.abs(o[5:] - o[:-5]).max()); ok = w <= LIM["held_step"]; R.add("switch", f"{n} {id} by {k.removeprefix('Param')}", round(w, 2), LIM["held_step"], ok, note="" if ok else "what she holds is there in one frame and gone in the next")
+    for i, (n, id, up, k) in enumerate(J):
+        d = S.ids.index(id); o = S.op[i * len(V):(i + 1) * len(V), d]; q = info[n]; pop = things[next(h["thing_name"] for h in q["hands"].values() if h.get("thing") == id)].comes == "pop"
+        if pop: z = np.array([_size(S, i * len(V) + j, id) for j in range(len(V))]); z = z / max(z[0] * (o[0] > 0), z[-1] * (o[-1] > 0), 1e-9); veil = bool(((o > .02) & (o < .98) & (z > .05)).any()); w = float(np.abs((o * z)[5:] - (o * z)[:-5]).max()); top = float((o * z).max()); lim = LIM["held_pop"]; ok = not veil and w <= lim[0] and lim[1] <= top <= lim[2]; R.add("switch", f"{n} {id} by {k.removeprefix('Param')}", [round(w, 2), round(top, 2)], lim, ok, note="" if ok else "what she holds is half transparent on its way" if veil else "what she holds is there in one frame and gone in the next" if w > lim[0] else "what she holds does not get a little too large and settle"); continue
+        w = float(np.abs(o[5:] - o[:-5]).max()); ok = w <= LIM["held_step"]; R.add("switch", f"{n} {id} by {k.removeprefix('Param')}", round(w, 2), LIM["held_step"], ok, note="" if ok else "what she holds is there in one frame and gone in the next")
 
 
 def hanging(m3, down, info, r, R):
@@ -248,6 +269,6 @@ def _grip(m3, n, q, h, o, r, R, T):
 def check(cast, m3, info, f, R):
     q = info.get("arms") or {}; r = f["head"]["R"]; hanging(m3, info.get("hanging", {}), q, r, R)
     if not q: return
-    comes_and_goes(m3, q, R); S0 = dict(body=[i for i, k in info["cels"].items() if cast.parts.get(k, {}).get("on") == "body"]); files(cast, f, q, R); S = Shot(m3, [{}])
+    comes_and_goes(m3, q, arms.load(cast)[2], R); meet(m3, q, r, R); S0 = dict(body=[i for i, k in info["cels"].items() if cast.parts.get(k, {}).get("on") == "body"]); files(cast, f, q, R); S = Shot(m3, [{}])
     for own in dict.fromkeys(p["own"] for p in q.values()): v, id = under(S, own, info["sheets"], r); ok = v <= LIM["under"]; R.add("through", f"under {info['sheets'][own][1]}", round(v, 2), LIM["under"], ok, note="" if ok else f"{id} ends where the arm hung on it, along this many half face widths: with the arm up there is a hole", ticket="" if ok else f"The {info['sheets'][id][1]} goes on complete underneath the arm, with its own outline, folds and shade.")
     switches(m3, q, r, R); moving(m3, q, r, R, S0); rest(cast, m3, q, r, R); bends(m3, q, r, R); passed_on(cast, m3, q, r, R)
