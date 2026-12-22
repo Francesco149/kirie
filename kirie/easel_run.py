@@ -25,15 +25,18 @@ def task(c, parts, size, mend=False, say=""):
 
 
 def main():
-    ap = argparse.ArgumentParser(prog="kirie.easel_run", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("parts"); ap.add_argument("--by", default="claude:sonnet:medium"); ap.add_argument("--raw", action="store_true"); ap.add_argument("--dir"); ap.add_argument("--minutes", type=float, default=25); ap.add_argument("--seed", help="a folder with parts that are drawn already (what lies in front)"); ap.add_argument("--say", default="", help="with --mend: what is wrong, and where"); ap.add_argument("--mend", action="store_true", help="the parts are drawn already, by somebody else, and did not pass: put them right")
+    ap = argparse.ArgumentParser(prog="kirie.easel_run", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("parts"); ap.add_argument("--by", default="claude:sonnet:medium"); ap.add_argument("--raw", action="store_true"); ap.add_argument("--dir"); ap.add_argument("--minutes", type=float, default=25); ap.add_argument("--seed", help="a folder with parts that are drawn already (what lies in front)"); ap.add_argument("--say", default="", help="with --mend: what is wrong, and where"); ap.add_argument("--whole", action="store_true", help="on the tall paper of the whole figure (easel_whole.py)"); ap.add_argument("--mend", action="store_true", help="the parts are drawn already, by somebody else, and did not pass: put them right")
     a = ap.parse_args(); kind, model, effort = a.by.split(":"); parts = a.parts.split(","); c = Cast(a.run); d = a.dir or f"draw_{model}-{effort}{'-raw' if a.raw else ''}"; D = c.run / d; D.mkdir(exist_ok=True)
     from PIL import Image
     if a.seed: [shutil.copy(f, D / f.name) for f in (c.run / a.seed).glob("*.txt") if a.mend or f.stem not in parts]
-    size = Image.open(c.master).size; brief = (ROOT / "prompts/easel.txt").read_text(); ask = task(c, parts, size, a.mend, a.say); srv = [sys.executable, "-m", "kirie.easel", str(c.run), "--dir", d, "--log", str(D / "log.jsonl"), *(["--raw"] if a.raw else [])]; env = {"PYTHONPATH": str(ROOT)}; t0 = time.time(); work = D / "empty"; work.mkdir(exist_ok=True); (D / "log.jsonl").unlink(missing_ok=True)
+    size = Image.open(c.master).size; brief = (ROOT / "prompts/easel.txt").read_text(); ask = None if a.whole else task(c, parts, size, a.mend, a.say)
+    if a.whole: from . import easel_whole as tall; brief, ask, tools = tall.brief(c, parts, d, a.mend, a.say, brief)
+    else: tools = ["look", "draw", "done"]
+    srv = [sys.executable, "-m", "kirie.easel", str(c.run), "--dir", d, "--log", str(D / "log.jsonl"), *(["--raw"] if a.raw else []), *(["--whole"] if a.whole else [])]; env = {"PYTHONPATH": str(ROOT)}; t0 = time.time(); work = D / "empty"; work.mkdir(exist_ok=True); (D / "log.jsonl").unlink(missing_ok=True)
     (D / "brief.md").write_text(brief)
     if kind == "claude":
         cfg = D / "mcp.json"; cfg.write_text(json.dumps(dict(mcpServers=dict(easel=dict(command=srv[0], args=srv[1:], env=env)))))
-        cmd = [claude(), "-p", ask, "--system-prompt", brief, "--model", model, "--effort", effort, "--tools", "", "--mcp-config", str(cfg), "--strict-mcp-config", "--allowedTools", "mcp__easel__look,mcp__easel__draw,mcp__easel__done", "--setting-sources", "", "--disable-slash-commands", "--output-format", "stream-json", "--verbose", "--no-session-persistence"]
+        cmd = [claude(), "-p", ask, "--system-prompt", brief, "--model", model, "--effort", effort, "--tools", "", "--mcp-config", str(cfg), "--strict-mcp-config", "--allowedTools", ",".join(f"mcp__easel__{t}" for t in tools), "--setting-sources", "", "--disable-slash-commands", "--output-format", "stream-json", "--verbose", "--no-session-persistence"]
     else:
         q = lambda s: json.dumps(s); cmd = ["codex", "exec", "--json", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "-m", model, "-c", f"model_reasoning_effort={q(effort)}", "-c", f"mcp_servers.easel.command={q(srv[0])}", "-c", f"mcp_servers.easel.args={q(srv[1:])}", "-c", f"mcp_servers.easel.env={{PYTHONPATH={q(str(ROOT))}}}", "-c", "mcp_servers.easel.startup_timeout_sec=90", "-c", "mcp_servers.easel.tool_timeout_sec=180", "-c", "mcp_servers.easel.default_tools_approval_mode=\"approve\"", "-c", f"model_instructions_file={q(str(D / 'brief.md'))}", "-c", "web_search=\"disabled\"", *[x for f in ("shell_tool", "unified_exec", "view_image", "image_generation", "apps", "plugins", "plugin_sharing", "remote_plugin", "shell_snapshot") for x in ("-c", f"features.{f}=false")], "-s", "read-only", ask]
     for _ in range(3):                                                                     # a session that never touched the easel had none: again
@@ -53,7 +56,8 @@ def main():
         for x in u: use["fresh"] += x["input_tokens"] - x.get("cached_input_tokens", 0); use["cached"] += x.get("cached_input_tokens", 0); use["out"] += x["output_tokens"]
         p = PRICE.get(model); cost = round((use["fresh"] * p[0] + use["cached"] * p[1] + use["out"] * p[2]) / 1e6, 3) if p else None
     log = [json.loads(l) for l in (D / "log.jsonl").read_text().splitlines()] if (D / "log.jsonl").exists() else []; from .easel import Board
-    B = Board(str(c.run), None, a.raw, d); S = {}
+    B = tall.Tall(str(c.run), a.raw, d) if a.whole else Board(str(c.run), None, a.raw, d); S = {}
+    if a.whole: parts = [p for p in parts if p in B.order]
     for p in parts:
         if p in B.layers and B.layers[p].shapes and p not in B.new: s, bad, e = B.gate(p); S[p] = dict({k: float(v) for k, v in s.items()}, shapes=len(B.layers[p].shapes), points=int(sum(len(x.P) for x in B.layers[p].shapes)), edges=len(e)); B.picture(B.frame_of(p), p).save(D / f"{p}.png"); (D / f"{p}.svg").write_text(B.layers[p].svg((B.W, B.H)))
     R = dict(by=a.by, raw=a.raw, parts=S, end=end, minutes=round((time.time() - t0) / 60, 1), turns=turns, calls={k: sum(l["tool"] == k for l in log) for k in ("look", "draw", "done")}, easel_s=round(sum(l["s"] for l in log), 1), tokens=use, dollars=cost and round(cost, 3)); (D / "result.json").write_text(json.dumps(R, indent=1)); print(json.dumps(R)); shutil.rmtree(work, ignore_errors=True)
