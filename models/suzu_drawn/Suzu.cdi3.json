@@ -1,0 +1,211 @@
+{
+  "Version": 3,
+  "Parameters": [
+    {
+      "Id": "ParamAngleX",
+      "GroupId": "",
+      "Name": "ParamAngleX"
+    },
+    {
+      "Id": "ParamAngleY",
+      "GroupId": "",
+      "Name": "ParamAngleY"
+    },
+    {
+      "Id": "ParamAngleZ",
+      "GroupId": "",
+      "Name": "ParamAngleZ"
+    },
+    {
+      "Id": "ParamEyeLOpen",
+      "GroupId": "",
+      "Name": "ParamEyeLOpen"
+    },
+    {
+      "Id": "ParamEyeLSmile",
+      "GroupId": "",
+      "Name": "ParamEyeLSmile"
+    },
+    {
+      "Id": "ParamEyeROpen",
+      "GroupId": "",
+      "Name": "ParamEyeROpen"
+    },
+    {
+      "Id": "ParamEyeRSmile",
+      "GroupId": "",
+      "Name": "ParamEyeRSmile"
+    },
+    {
+      "Id": "ParamEyeBallX",
+      "GroupId": "",
+      "Name": "ParamEyeBallX"
+    },
+    {
+      "Id": "ParamEyeBallY",
+      "GroupId": "",
+      "Name": "ParamEyeBallY"
+    },
+    {
+      "Id": "ParamBrowLY",
+      "GroupId": "",
+      "Name": "ParamBrowLY"
+    },
+    {
+      "Id": "ParamBrowLAngle",
+      "GroupId": "",
+      "Name": "ParamBrowLAngle"
+    },
+    {
+      "Id": "ParamBrowLForm",
+      "GroupId": "",
+      "Name": "ParamBrowLForm"
+    },
+    {
+      "Id": "ParamBrowRY",
+      "GroupId": "",
+      "Name": "ParamBrowRY"
+    },
+    {
+      "Id": "ParamBrowRAngle",
+      "GroupId": "",
+      "Name": "ParamBrowRAngle"
+    },
+    {
+      "Id": "ParamBrowRForm",
+      "GroupId": "",
+      "Name": "ParamBrowRForm"
+    },
+    {
+      "Id": "ParamMouthForm",
+      "GroupId": "",
+      "Name": "ParamMouthForm"
+    },
+    {
+      "Id": "ParamMouthOpenY",
+      "GroupId": "",
+      "Name": "ParamMouthOpenY"
+    },
+    {
+      "Id": "ParamCheek",
+      "GroupId": "",
+      "Name": "ParamCheek"
+    },
+    {
+      "Id": "ParamBodyAngleX",
+      "GroupId": "",
+      "Name": "ParamBodyAngleX"
+    },
+    {
+      "Id": "ParamBodyAngleY",
+      "GroupId": "",
+      "Name": "ParamBodyAngleY"
+    },
+    {
+      "Id": "ParamBodyAngleZ",
+      "GroupId": "",
+      "Name": "ParamBodyAngleZ"
+    },
+    {
+      "Id": "ParamBreath",
+      "GroupId": "",
+      "Name": "ParamBreath"
+    },
+    {
+      "Id": "ParamHairFront",
+      "GroupId": "",
+      "Name": "ParamHairFront"
+    },
+    {
+      "Id": "ParamHairSide",
+      "GroupId": "",
+      "Name": "ParamHairSide"
+    },
+    {
+      "Id": "ParamHairSideTip",
+      "GroupId": "",
+      "Name": "ParamHairSideTip"
+    },
+    {
+      "Id": "ParamHairBack",
+      "GroupId": "",
+      "Name": "ParamHairBack"
+    },
+    {
+      "Id": "ParamHairBackTip",
+      "GroupId": "",
+      "Name": "ParamHairBackTip"
+    },
+    {
+      "Id": "ParamBustRX",
+      "GroupId": "",
+      "Name": "ParamBustRX"
+    },
+    {
+      "Id": "ParamBustRY",
+      "GroupId": "",
+      "Name": "ParamBustRY"
+    },
+    {
+      "Id": "ParamBustRTip",
+      "GroupId": "",
+      "Name": "ParamBustRTip"
+    },
+    {
+      "Id": "ParamBustLX",
+      "GroupId": "",
+      "Name": "ParamBustLX"
+    },
+    {
+      "Id": "ParamBustLY",
+      "GroupId": "",
+      "Name": "ParamBustLY"
+    },
+    {
+      "Id": "ParamBustLTip",
+      "GroupId": "",
+      "Name": "ParamBustLTip"
+    },
+    {
+      "Id": "ParamSwingTails",
+      "GroupId": "",
+      "Name": "ParamSwingTails"
+    },
+    {
+      "Id": "ParamSwingTailsTip",
+      "GroupId": "",
+      "Name": "ParamSwingTailsTip"
+    },
+    {
+      "Id": "ParamSwingBell",
+      "GroupId": "",
+      "Name": "ParamSwingBell"
+    },
+    {
+      "Id": "ParamSwingBellTip",
+      "GroupId": "",
+      "Name": "ParamSwingBellTip"
+    },
+    {
+      "Id": "ParamSwingBows",
+      "GroupId": "",
+      "Name": "ParamSwingBows"
+    },
+    {
+      "Id": "ParamSwingBowsTip",
+      "GroupId": "",
+      "Name": "ParamSwingBowsTip"
+    }
+  ],
+  "ParameterGroups": [],
+  "Parts": [
+    {
+      "Id": "PartModel",
+      "Name": "Suzu"
+    },
+    {
+      "Id": "Part_tex",
+      "Name": "tex"
+    }
+  ]
+}
