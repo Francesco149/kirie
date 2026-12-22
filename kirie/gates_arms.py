@@ -103,7 +103,7 @@ def bends(m3, info, r, R):
     """an arm that bends by one field: no hole and no cleft opens in it, and it does not fold over itself. In the reach of its pose, and on its way there (where it has more to do, for a few frames)"""
     for n, q in info.items():
         if not q.get("free"): continue
-        k = q["param"]; near = poses_of(q); at = q.get("at", .5); end = q["via"]["at"][0] if q.get("via") else .5; way = [{k: at + (1 - at) * v} for v in (.0025, .2, .44, .72)]; S = Shot(m3, [{k: 1}, *near, *way]); ids = (q["upper"], q["fore"]); size = lambda S, i, ids: (lambda z: (*(z.min(0) - 20), *(z.max(0) + 20)))(np.concatenate([S.points(i, x) for x in ids])); base = _notch(S, 0, ids, size(S, 0, ids), r); H = [_notch(S, i, ids, size(S, i, ids), r) - base for i in range(1, S.n)]; F = [max(_folded(S, i, x, S, 0, over=ids[1] if x == ids[0] else None) for x in ids) for i in range(1, S.n)]; go = [{k: end * v} for v in (.1, .3, .5, .7, .9, .9975)]; G = Shot(m3, [{}, *go]); g0 = _notch(G, 1, q["go"], size(G, 1, q["go"]), r); Hg = [_notch(G, i, q["go"], size(G, i, q["go"]), r) - g0 for i in range(1, G.n)]; Fg = [max(_folded(G, i, x, G, 0) for x in q["go"]) for i in range(1, G.n)]; a = len(near); P = [*near, *way, *go]
+        k = q["param"]; near = poses_of(q); at = q.get("at", .5); end = q["via"]["at"][0] if q.get("via") else .5; way = [{k: at + (1 - at) * v} for v in (.0025, .2, .44, .72)]; S = Shot(m3, [{k: 1}, *near, *way]); ids = (q["upper"], q["fore"]); size = lambda S, i, ids: (lambda z: (*(z.min(0) - 20), *(z.max(0) + 20)))(np.concatenate([S.points(i, x) for x in ids])); base = _notch(S, 0, ids, size(S, 0, ids), r); H = [_notch(S, i, ids, size(S, i, ids), r) - base for i in range(1, S.n)]; F = [max(_folded(S, i, x, S, 0, over=ids[1] if x == ids[0] else None) for x in ids) for i in range(1, S.n)]; go = [{k: max(end * v, arms.WAKE + .002)} for v in (.1, .3, .5, .7, .9, .9975)]; G = Shot(m3, [{}, *go]); g0 = _notch(G, 1, q["go"], size(G, 1, q["go"]), r); Hg = [_notch(G, i, q["go"], size(G, i, q["go"]), r) - g0 for i in range(1, G.n)]; Fg = [max(_folded(G, i, x, G, 0) for x in q["go"]) for i in range(1, G.n)]; a = len(near); P = [*near, *way, *go]
         if v := q.get("via"):
             mid = [{k: v["at"][0] + (v["at"][1] - v["at"][0]) * x} for x in ((.5 - v["at"][0]) / (v["at"][1] - v["at"][0]), .01, .25, .75, .99)]; M = Shot(m3, mid); m0 = _notch(M, 0, (v["upper"], v["fore"]), size(M, 0, (v["upper"], v["fore"])), r); P += mid[1:]; Hg += [_notch(M, i, (v["upper"], v["fore"]), size(M, i, (v["upper"], v["fore"])), r) - m0 for i in range(1, M.n)]; Fg += [max(_folded(M, i, x, M, 0, over=v["fore"] if x == v["upper"] else None) for x in (v["upper"], v["fore"])) for i in range(1, M.n)]
         H, F = H + Hg, F + Fg; i = int(np.argmax(H)); ok = H[i] <= LIM["arm_hole"]; R.add("hole", f"arm {n}", round(max(H[i], 0.0), 3), LIM["arm_hole"], ok, note="" if ok else f"the sleeve opens at {say(P[i])}, in half face widths squared")
@@ -445,7 +445,7 @@ def under(S, own, sheets, r, width=900):
 def comes_and_goes(m3, info, things, r, R):
     """what is held is neither there nor gone from one frame to the next: the largest step in a tenth of a change, of its opacity, or of its size if it comes with a pop. That one is never seen half transparent; it is nearly whole when it comes, low, where the hand is on its way, gets a little too large, and settles"""
     V = [round(v, 3) for v in np.arange(0, 1.001, .02)]; J = [(n, q["hands"][h]["thing"], {q["param"]: 1} if h != q["hand"] or z else {}, (q["hands"][z or h]["param"]) if h != q["hand"] or z else q["param"]) for n, q in info.items() for h in q["hands"] if "thing" in q["hands"][h] for z in ([None] if h != q["hand"] else [None, *[k for k in q["hands"] if k != h]])]
-    grown(m3, info, things, R); J = [x for x in J if next(things[h["thing_name"]].comes for h in info[x[0]]["hands"].values() if h.get("thing") == x[1]) != "grow"]
+    grown(m3, info, things, R, r); J = [x for x in J if next(things[h["thing_name"]].comes for h in info[x[0]]["hands"].values() if h.get("thing") == x[1]) not in ("grow", "behind")]
     if not J: return
     S = Shot(m3, [{**up, k: v} for _, _, up, k in J for v in V])
     for i, (n, id, up, k) in enumerate(J):
@@ -455,12 +455,13 @@ def comes_and_goes(m3, info, things, r, R):
         w = float(np.abs(o[5:] - o[:-5]).max()); ok = w <= LIM["held_step"]; R.add("switch", f"{n} {id} by {k.removeprefix('Param')}", round(w, 2), LIM["held_step"], ok, note="" if ok else "what she holds is there in one frame and gone in the next")
 
 
-def grown(m3, info, things, R, frames=24, fine=4, w=420):
+def grown(m3, info, things, R, r_, frames=24, fine=4, w=420):
     """a thing that grows out of her hand: how much of it is seen, as the side of a square, against what is seen of it in the pose. Never half transparent; hidden by the hand when it comes to be there; in no frame of eight tenths of a second much more than in the one before, on the way up as on every straight way to or from another pose; a little too large, once, and settled"""
-    G = {n: o for n, q in info.items() if (o := q["hands"][q["hand"]]).get("thing_name") and things[o["thing_name"]].comes == "grow" and n == q.get("both", n)}; V = [round(float(steps.value(x)), 4) for x in np.linspace(0, 1, frames * fine + 1)]
+    G = {n: o for n, q in info.items() if (o := q["hands"][q["hand"]]).get("thing_name") and things[o["thing_name"]].comes in ("grow", "behind") and n == q.get("both", n)}; V = [round(float(steps.value(x)), 4) for x in np.linspace(0, 1, frames * fine + 1)]
     for s in "rl":
         for name, at, _ in ways(info, s):
             N = [n for n in name.split("+") if n in G]
+            if N == [name] and "behind" in info[name]: fetched(m3, info[name], name, G[name], things[G[name]["thing_name"]], r_, R); continue
             if not N or len(N) == 2 and things[G[N[0]]["thing_name"]].picture == things[G[N[1]]["thing_name"]].picture: continue      # (one thing in two poses: `passed_on`)
             S = Shot(m3, [at(v) for v in V] + [{info[n]["param"]: 1} for n in N])
             for i, n in enumerate(N):
@@ -471,6 +472,22 @@ def grown(m3, info, things, R, frames=24, fine=4, w=420):
                     return float((left > .5).sum())
                 full = seen(len(V) + i); on = np.flatnonzero(o > .5); a = np.zeros(len(V)); a[on] = [(seen(k) / full) ** .5 for k in on]; first = max([float(a[k]) for k in on if (k and o[k - 1] <= .5) or (k + 1 < len(V) and o[k + 1] <= .5)] or [0.0]); step = float(np.abs(a[fine:] - a[:-fine]).max()); top = float(z[on].max()) if len(on) else 0.0; lim = LIM["held_grows"]; ok = not veil and first <= lim[0] and step <= lim[1] and lim[2] <= top <= lim[3]
                 R.add("switch", f"{name} {G[n]['thing_name']} grows", [round(first, 2), round(step, 2), round(top, 2)], lim, ok, note="" if ok else "what she holds is half transparent on its way" if veil else "what she holds is seen beside her fingers in the first frame in which it is there" if first > lim[0] else "what she holds is much larger, or gone, from one frame to the next" if step > lim[1] else "what she holds does not get a little too large and settle")
+
+
+def fetched(m3, q, n, o, thing, r, R, frames=39, fine=4, w=420):
+    """a thing she takes from behind her: whole from the first moment to the last, and nobody sees it come. How much of it is seen in the first frame in which it is there (nothing: behind her), and how much of the hand that is changed there; the most that comes into sight in a quarter of a frame at thirty a second, so also where the arm comes before her (the parts of it and of the hand that held it, as the side of a square); and by how many degrees it leans, where at least a third of it is seen: never head down"""
+    V = [round(float(steps.value(x)), 4) for x in np.linspace(0, 1, frames * fine + 1)]; a = q["behind"]["fade"]; V = sorted({*V, a[1] - .0005, a[1] + .0005, *(q["behind"]["out"] + e for e in (0, .001))}); S = Shot(m3, [{q["param"]: v} for v in V] + [{q["param"]: 1}]); P = S.points(len(V), o["thing"]); full_ = _size(S, len(V), o["thing"]); d = S.ids.index(o["thing"]); op = S.op[:len(V), d]; veil = bool(((op > .02) & (op < .98)).any()); whole = [_size(S, k, o["thing"]) / full_ for k in range(len(V)) if op[k] > .5]; e = .75 * float(np.ptp(P, axis=0).max()); K = {k: {o[x] for x in k if x in o} for k in (("thing", "straw", "front"), ("palm", "fingers"))}; go = q["go"][1]
+    def seen(k, ids):
+        Q = np.concatenate([S.points(k, x) for x in ids]); c = (Q.min(0) + Q.max(0)) / 2; left = np.zeros((w, w), np.float32)
+        for id, x in S.layers(k, (c[0] - e, c[1] - e, c[0] + e, c[1] + e), w): left = left[:x.shape[0], :x.shape[1]] * (1 - x[..., 3]); left = np.maximum(left, x[..., 3]) if id in ids else left
+        return float((left > .5).sum())
+    def share(ids): full = seen(len(V), ids); return np.array([(seen(k, ids) / full) ** .5 if op[k] > .5 else 0.0 for k in range(len(V))])
+    A, B = (share(ids) for ids in K.values()); i = int(np.flatnonzero(op > .5)[0]); first = float(max(A[i], B[i])); step = float(max(np.abs(np.diff(x[i:] ** 2)).max() for x in (A, B)))
+    j = S.ids.index(go); W_ = np.array(q["hang"][2]); u = arms._unit(W_ - np.array(q["hang"][1])); H = S.points(0, go); T = S.T[j]; past = ((H[T].mean(1) - W_) @ u) > .15 * r; k = max(x for x in range(len(V)) if S.op[x, j] > .5); c = S.points(k, go)[T[past]].mean(1); box = (*(c.min(0) - 20), *(c.max(0) + 20)); gone = 0.0
+    own = np.zeros((w, w), np.float32); f = w / max(box[2] - box[0], box[3] - box[1]); hand = np.zeros((w, w), np.uint8); [cv2.fillConvexPoly(hand, ((t - box[:2]) * f).round().astype(np.int32), 1) for t in S.points(k, go)[T[past]]]; left = np.zeros((w, w), np.float32)
+    for id, x in S.layers(k, (box[0], box[1], box[0] + w / f, box[1] + w / f), w): x = x[:w, :w]; left = left[:x.shape[0], :x.shape[1]] * (1 - x[..., 3]); left = np.maximum(left, x[..., 3]) if id == go else left
+    gone = float((left * hand[:left.shape[0], :left.shape[1]] > .5).sum() / max(hand.sum(), 1)); g, ax = np.array(o["grip"]), np.array(o["axis"]); at = [track(S, k, o["thing"], [g, g + 100 * ax]) for k in range(len(V))]; tip = max([abs(arms.wrap(arms.ang(y - x) - arms.ang(ax))) for (x, y), v in zip(at, A) if v ** 2 > .33] or [0.0]); lim = LIM["held_fetched"]; ok = not veil and min(whole) >= lim[0] and first <= lim[1] and gone <= lim[2] and step <= lim[3] and tip <= lim[4]
+    R.add("switch", f"{n} {o['thing_name']} fetched", [round(min(whole), 2), round(first, 2), round(gone, 2), round(step, 2), round(tip)], lim, ok, note="" if ok else "what she holds is half transparent on its way" if veil else "what she fetches is not whole all the way" if min(whole) < lim[0] else "what she fetches is seen to appear: it comes to be there in the open, not behind her" if first > lim[1] else "the empty hand is seen to change" if gone > lim[2] else "what she fetches jumps from behind her to before her" if step > lim[3] else "what she fetches is carried head down")
 
 
 def hanging(m3, down, info, r, R):

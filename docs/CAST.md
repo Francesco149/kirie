@@ -272,7 +272,7 @@ holds = "cup"
 [things.cup]
 part = "a tall clear cup with a thick straw"
 upright = 1.0                    # 1: it stays upright and the wrist gives way (a drink). 0: it goes with the hand (a wand, a phone)
-comes = "pop"                    # how it gets into her hand: "pop", opaque and nearly whole at once, a little too large, and settled; "grow", out of the closing hand (below); or "fade". Left out: "pop" for arms without a round joint, "fade" for the others
+comes = "pop"                    # how it gets into her hand: "pop", opaque and nearly whole at once, a little too large, and settled; "grow", out of the closing hand; "behind", from behind her hip (both below); or "fade". Left out: "pop" for arms without a round joint, "fade" for the others
 swing = {part = "a small star charm on a ribbon", root = [0.46, 0.33], amount = 16, length = 6}      # what hangs from it. root: from the place it is held at, to the right and up, in shares of its width and height
 size = [0.66, 1.15]              # these four are only for `kirie draw --arms`: width and height in half face widths,
 grip = 0.46                      # how far below its top it is held, as a share of its height,
@@ -280,6 +280,9 @@ narrow = 0.88                    # how wide it is at its foot, as a share of its
 colours = ["#E3B98F"]            # colours it has and she has not
 ```
 
+**A thing she takes from behind her.** `comes = "behind"`, for a pose of one arm that goes through a drawing between with a twin and has hands in steps. The hanging arm swings a little out and its hand goes behind her hip; there, unseen, the hand that holds the thing takes its place. The elbow goes out, the forearm points at us and is seen shorter, and hand and thing come out beside her waist, the thing whole and lying on its side; it goes up before her belly, leaning by 34 degrees, and stands when it is up. Down is the same backwards, so she puts it away behind her. The expression takes 1.0 s; 1.3 s up look best.
+The arm changes from behind her to before her in one frame (its draw order). What still lies behind her waist then is let go by a clipping shape whose edge begins at her outline and runs across her in about three frames; `kirie/arms_fetch.py` finds the outline in the finished cels of body, skirt and legs. The table `WAY` there is the way: when, where upper arm and forearm point, how long the forearm is seen, how the thing leans. It is made for a figure seen from the front whose hip is wide enough to hide a hand and what it holds: look at it on yours.
+Straight to another pose there is no time to go behind her: there the thing shrinks into the hand as with "grow", and the hands of `through` are seen, so keep them.
 **A thing that grows out of her hand.** `comes = "grow"`, for poses that go through a drawing between (`via`), best with hands in steps. While the pose's own hand closes, the thing grows from so small that the fingers hide it, about the place where it is held, so that it is between palm and fingers at any size; it shoots up a little long, gets nine per cent too large, is pressed flat and settles, in a third of the movement; on the way down the same backwards. It never fades. The shadow the fingers throw on it, a flat colour in `fingers.png` that `palm.png` has not, grows with it. The expression of such a pose takes 1.0 s.
 A thing for both hands grows out of the lower one, its foot at rest, and pushes the hands apart as it comes: before that they are nearer to each other. `rises = 3228` in `[things.NAME]`: what lies above this line of the master (cream, a flame, froth) stays low at first and comes up a little later.
 
