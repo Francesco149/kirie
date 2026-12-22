@@ -10,6 +10,7 @@ def main():
     p = s.add_parser("whole", help="finish the figure down to the feet: candidates to look at"); p.add_argument("name"); p.add_argument("--takes", type=int, default=2); p.add_argument("--pick", type=int); p.add_argument("--view", choices=("body", "legs", "back"), help="one sheet again; `back`, from your own drawing ([back] in the character file), buys no picture"); p.add_argument("--mend", default=""); p.add_argument("--window", type=float, nargs=4, metavar=("X0", "Y0", "X1", "Y1"), help="with --mend: only this part of the sheet, in fractions, enlarged"); p.add_argument("--take", type=int, default=0); p.add_argument("--notes", default=""); p.add_argument("--painter")
     p = s.add_parser("paint", help="paint the cels"); p.add_argument("name"); p.add_argument("parts", nargs="*"); p.add_argument("--take", type=int); p.add_argument("--painter"); p.add_argument("--ticket", default="")
     p = s.add_parser("draw", help="a language model draws the cels instead, as shapes, and no picture is bought (docs/DRAW.md)", add_help=False)
+    p = s.add_parser("design", help="one picture of her with an arm in another pose, by an image model or --file: what `kirie draw NAME --arms` traces"); p.add_argument("name"); p.add_argument("pose", help="a name from [arms.*], or hang for the hanging hands"); p.add_argument("words", nargs="?", default="", help="more about it"); p.add_argument("--take", type=int, default=0); p.add_argument("--painter"); p.add_argument("--file", help="a picture of your own in the framing of arms/design/base.png")
     p = s.add_parser("rig", help="measure the face, build the model, export it"); p.add_argument("name")
     p = s.add_parser("check", help="every gate, on the cels and on the exported model"); p.add_argument("name"); p.add_argument("--cels", action="store_true")
     p = s.add_parser("fix", help="send every failing cel back to the painter with a ticket, until nothing fails"); p.add_argument("name"); p.add_argument("--rounds", type=int, default=3); p.add_argument("--painter")
@@ -54,6 +55,9 @@ def main():
     elif a.cmd == "draw":
         from . import easel_all
         easel_all.main(rest)
+    elif a.cmd == "design":
+        from . import design
+        design.make(Cast(a.name), a.pose, a.words, a.take, a.painter, a.file)
     elif a.cmd == "fix":
         from . import fix
         fix.run(Cast(a.name, a.sheet), a.rounds, a.painter)
