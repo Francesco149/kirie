@@ -10,7 +10,7 @@ import numpy as np
 from scipy import ndimage as nd
 from scipy.interpolate import PchipInterpolator, RBFInterpolator
 from . import arms, arms_free
-from .arms import WAKE, ang, pull, rot, wrap
+from .arms import WAKE, _unit, ang, pull, rot, wrap
 from .arms_free import SIZE, Free, bent, cover, onto, rim, share
 from .pose import ss
 
@@ -74,7 +74,7 @@ class Via(Free):
 
     def posed(self, p, a, l=(1.0, 1.0), turn=0.0, z=1.0):
         """the same, its shoulder and its elbow turned by a, its halves seen l times as long, its hand turned in the wrist"""
-        c = self.coarse(p); S, E = p.S, p.S + l[0] * (p.E - p.S); W = E + l[1] * (p.W - p.E); at = lambda Q, w: S + rot(bent(Q, E, w, a[1]) - S, a[0]); return at(pull(c["U0"], p.S, p.E, l[0]), c["wu"]), at(pull(c["F"], p.E, p.W, l[1]) + E - p.E, c["wf"]), at(W + z * rot(c["K"] - p.W, turn), np.ones(len(c["K"])))
+        c = self.coarse(p); S, E = p.S, p.S + l[0] * (p.E - p.S); W = E + l[1] * (p.W - p.E); at = lambda Q, w: S + rot(bent(Q, E, w, a[1]) - S, a[0]); return at(pull(c["U0"], p.S, p.E, l[0], wide=p.wide), c["wu"]), at(pull(c["F"], p.E, p.W, l[1]) + E - p.E, c["wf"]), at(W + z * rot(c["K"] - p.W, turn), np.ones(len(c["K"])))
 
     def pair(self, p, M, P):
         """where the pose's drawing takes over from the one between: how far shoulder and elbow have come from M to P, where the two lie best upon each other -> the angles, how the hands turn towards each other, how long each is seen, how large its hand"""
@@ -88,7 +88,7 @@ class Via(Free):
     def give(self, p, a, l, Q, even=0.0):
         """how the sleeve of p has to give, posed so, for its outline to be that of another's Q (upper arm, forearm, their triangles) -> one fn for its upper arm, one for its forearm: shifts, each on its own chain. even: neighbours within so many half face widths go together, or a braid gets jagged where the one side of a sleeve gives and the other does not"""
         c = self.coarse(p); u, f, _ = self.posed(p, a, l); q = 14.0; V = np.r_[u, f, Q[0], Q[1]]; B = (*(V.min(0) - 3 * q), *(V.max(0) + 3 * q)); e = float(np.hypot(*(p.W - p.E))); v = (p.W - p.E) / e; cuff = 1 - ss(.62, .84, np.r_[np.zeros(len(u)), (c["F"] - p.E) @ v / e]); d = onto(rim(cover(u, c["TU"], B, q) | cover(f, c["TF"], B, q), B, q), rim(cover(Q[0], Q[2], B, q) | cover(Q[1], Q[3], B, q), B, q), np.r_[u, f], self.R, .35) * cuff[:, None]
-        if even: P = np.r_[u, f]; K = np.exp(-((P[:, None] - P[None]) ** 2).sum(-1) / (2 * (even * self.R) ** 2)); K[:len(u), len(u):] *= .3; K[len(u):, :len(u)] *= .3; d = K @ d / K.sum(1)[:, None]
+        if even: P = np.r_[c["U0"], c["F"]]; K = np.exp(-((P[:, None] - P[None]) ** 2).sum(-1) / (2 * (even * self.R) ** 2)); d = K @ d / K.sum(1)[:, None]
         def fn(V, d): g = RBFInterpolator(V, d, neighbors=24, smoothing=1.0, kernel="linear"); k = lambda X: np.hypot(*(X[:, None] - V[None]).transpose(2, 0, 1)).min(1); return lambda X: g(X) * (1 - ss(150, 500, k(X)))[:, None]
         return fn(c["U"], rot(d[:len(u)], -a[0])), fn(c["F"], rot(d[len(u):], -(a[0] + a[1])))
 
@@ -109,6 +109,8 @@ class Via(Free):
         H1 = x * M[0], y * M[1]; w = X[0](*H1); G["morph"] = self.morph(X, *H1); arms_free.TURN = keep; G["wrist"], G["hub"], a_, b_ = w, H1, self.end(p), self.start(p); found = self.info_match.pop(m.key); self.seen = None,
         if p.both: u = self._up(p, 1.0); H2 = P[0] + u[0], P[1] + u[1]; K = [(WAKE, 0), (a_, H1), (.5, H2), (1, P)]; G["leave"] = None
         else: B = self.pair(p, M, P); H2 = B["at"]; K = [(WAKE, 0), (a_, H1), (.5, M), (b_, H2), (1, P)]; G["leave"] = B; self.info_match[p.key] = found + B["found"]
+        if self.one(p):                                                                     # (where the forearm's picture begins, the upper arm under it has to have done all its giving: or their outlines part there)
+            y, x = np.nonzero(m.fore.a[::4, ::4, 3] > 128); V = np.c_[x, y] * 4 * m.fore.box[2] + m.fore.box[:2]; on = (V - m.E) @ (m.W - m.E) < .12 * ((m.W - m.E) @ (m.W - m.E)); m.wide = float(np.clip(((V[on] - m.S) @ (m.E - m.S) / ((m.E - m.S) @ (m.E - m.S))).min() - .14, .3, .66)) if on.any() else .66
         if not p.both: L = lambda v: float(np.hypot(*v)); l = L(p.E - p.S) / L(m.E - m.S), L(p.W - p.E) / L(m.W - m.E); u, f, _ = self.posed(p, (0.0, 0.0)); q = self.coarse(p); turned = [v - w for v, w in zip(P, M)]; G["fit"] = l, self.calmed(m, turned, l, self.give(m, turned, l, (u, f, q["TU"], q["TF"]), EVEN))
         P = tuple(v if abs(v) > .5 else .5 for v in P); c = [PchipInterpolator([k for k, _ in K], [v[j] if k > WAKE else 0.0 for k, v in [(k, v if k > WAKE else (0, 0)) for k, v in K]]) for j in (0, 1)]; G["d"] = P; G["f"] = [lambda v, j=j: float(c[j](np.clip(v, WAKE, 1))) / P[j] for j in (0, 1)]; G["mid"] = M; G["low"] = H2; G["curve"] = c
         if self.one(p): B = G["leave"]; G["arrive"] = (0.0, B["turn"][1], 1.0, B["size"][1], 0.0)
@@ -126,14 +128,26 @@ class Via(Free):
 
     def calmed(self, m, a, l, give):
         """a sleeve that is bent so has dents and little spikes where the drawing had a fold: what is drawn as its outline becomes a smooth line. give: how it gives already -> the same, with that"""
-        S, E, W = m.S, m.E, m.W; r = self.r1(m); E1 = S + l[0] * (E - S); o = []; sig = CALM * self.R
-        for i, (pic, A_, B_, part, turn) in enumerate(((m.upper, S, E, "upper", a[0]), (m.fore, E, W, "fore", a[0] + a[1]))):
-            al = (pic.a[..., 3] > 128).astype(np.uint8); C = max(cv2.findContours(al, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], key=len)[:, 0].astype(float); C = C[::max(1, round(6 / pic.box[2]))]; dark = nd.minimum_filter(np.where(al > 0, pic.a[..., :3].max(-1), 255), 9)[C[:, 1].astype(int), C[:, 0].astype(int)] < 60; V = C * pic.box[2] + pic.box[:2]; V = m.lay(V) if m.lay and i == 0 else V
-            P = pull(V, A_, B_, l[i]) + (E1 - E if i else 0); P = S + rot(bent(P, E1, share(V, S, E, W, r, part), a[1]) - S, a[0]) + rot(give[i](V), turn); step = np.hypot(*(np.roll(P, -1, 0) - P).T).mean(); g = lambda X: nd.gaussian_filter1d(X, sig / step, axis=0, mode="wrap"); G = g(P); D = G + g(P - G) - P; t = (V - E) @ (W - E) / ((W - E) @ (W - E)); keep = nd.gaussian_filter1d(dark.astype(float), 3, mode="wrap") * (1 - ss(.50, .68, t) if i else 1); D = rot(D * np.clip(2 * keep - 1, 0, 1)[:, None], -turn)
-            def more(X, V=V, D=D, f=give[i]):
-                d = np.hypot(*(X[:, None] - V[None]).transpose(2, 0, 1)); near = d.min(1); K = np.exp(-(d ** 2 - near[:, None] ** 2) / (2 * 22.0 ** 2)); return f(X) + (K @ D) / K.sum(1)[:, None] * (1 - ss(.05 * self.R, .30 * self.R, near))[:, None]
-            o.append(more)
-        return tuple(o)
+        S, E, W = m.S, m.E, m.W; r = self.r1(m); E1 = S + l[0] * (E - S); turn = a[0], a[0] + a[1]; pics = m.upper, m.fore; q = pics[1].box[2]; u_, f_ = (np.array([*p.box[:2], p.box[0] + p.a.shape[1] * p.box[2], p.box[1] + p.a.shape[0] * p.box[2]]) for p in pics); lo = np.minimum(u_[:2], f_[:2]) - 9 * q; w, h = np.ceil((np.maximum(u_[2:], f_[2:]) - lo) / q + 9).astype(int)
+        def sheet(p): c = np.zeros((h, w, 4), np.uint8); a = p.a if p.box[2] == q else cv2.resize(p.a, None, fx=p.box[2] / q, fy=p.box[2] / q, interpolation=cv2.INTER_AREA); x, y = np.round((np.array(p.box[:2]) - lo) / q).astype(int); c[y:y + a.shape[0], x:x + a.shape[1]] = a; return c
+        U, F = map(sheet, pics); on = F[..., 3] > 128; both = np.where(on[..., None], F, U); line = lambda c: max(cv2.findContours((c[..., 3] > 128).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], key=len)[:, 0][::max(1, round(6 / q))]; inked = lambda c, C: nd.minimum_filter(np.where(c[..., 3] > 0, c[..., :3].max(-1), 255), 9)[C[:, 1], C[:, 0]] < 60; near_f = nd.binary_dilation(on, iterations=2)
+        def calm(C, of, keep):
+            """where the points C of an outline go when it is smooth, seen from the chain of the part each belongs to (of: 0 upper arm, 1 forearm)"""
+            V = C * q + lo; P = np.zeros_like(V); R_ = np.zeros(len(V))
+            for i, (A_, B_, part) in enumerate(((S, E, "upper"), (E, W, "fore"))):
+                k = of == i
+                if not k.any(): continue
+                X = m.lay(V[k]) if m.lay and i == 0 else V[k]; V[k] = X; P[k] = S + rot(bent(pull(X, A_, B_, l[i], wide=(m.wide, .66)[i]) + (E1 - E if i else 0), E1, share(X, S, E, W, r, part), a[1]) - S, a[0]) + rot(give[i](X), turn[i])
+            step = max(np.hypot(*np.diff(P, axis=0).T).mean(), 1e-6); g = lambda X: nd.gaussian_filter1d(X, CALM * self.R / step, axis=0, mode="wrap"); G = g(P); t = (V - E) @ (W - E) / ((W - E) @ (W - E)); k = np.clip(2 * nd.gaussian_filter1d(keep.astype(float), 3, mode="wrap") - 1, 0, 1) * np.where(of == 1, 1 - ss(.50, .68, t), 1); return V, (G + g(P - G) - P) * k[:, None]      # (smoothed twice, or what is round would shrink)
+        C = line(both); of = near_f[C[:, 1], C[:, 0]].astype(int); n = _unit(_unit(W - E) + _unit(S - E)); change = np.flatnonzero(of != np.roll(of, 1)); fold = [c for c in change if (C[c] * q + lo - E) @ n > 0]; arc = np.arange(len(C)); keep = inked(both, C) & ~np.any([np.minimum((arc - c) % len(C), (c - arc) % len(C)) * 6 < .28 * self.R for c in fold] or [np.zeros(len(C), bool)], 0); V, D = calm(C, of, keep)      # (where the upper arm goes in behind the forearm there is a corner, and it stays)
+        K = line(F); out = nd.distance_transform_edt(~cv2.polylines(np.zeros((h, w), np.uint8), [C.astype(np.int32).copy()], True, 1).astype(bool))[K[:, 1], K[:, 0]] * q > 14; V2, D2 = calm(K, np.ones(len(K), int), inked(F, K) & out)
+        def more(i):
+            X_, D_ = (V, D) if i == 0 else (np.r_[V, V2[out]], np.r_[D, D2[out]]); D_ = rot(D_, -turn[i]); f = give[i]
+            def fn(X): d = np.hypot(*(X[:, None] - X_[None]).transpose(2, 0, 1)); near = d.min(1); K = np.exp(-(d ** 2 - near[:, None] ** 2) / (2 * 22.0 ** 2)); return f(X) + (K @ D_) / K.sum(1)[:, None] * (1 - ss(.05 * self.R, .30 * self.R, near))[:, None]
+            return fn
+        return more(0), more(1)
+
+    def turn_of(self, p): return self.go[p.key]["d"][1] - self.go[p.key]["mid"][1]          # how far the elbow of the drawing between turns until it is in this pose
 
     def hands_on(self, p):
         """the hands that follow each other on one wrist before the pose's own comes: (name, from, to) on the switch"""
@@ -143,13 +157,17 @@ class Via(Free):
         """the sleeve of the drawing between from where it comes to the pose itself, and on the way from pose to pose: one set of meshes, in that drawing's own places. What the pose adds is how it is turned, how long it is seen, which outline it has (`fit`), and its hand.
         Every cause has a node of its own: the way up, the way to each pose she goes to straight, the way to a thing for both hands, the lead. In the middle between two poses all of them say the same for the one as for the other, so there the two sleeves are one picture"""
         if not self.one(p): return super()._pose(p, A, shoulder, elbow, later, others, long)
-        C = p.side.upper(); n = f"{C}_{p.name}"; k = self.param(p); m = p.via; G = self.go[p.key]; S, E, W = m.S, m.E, m.W; r = self.r1(m); a, b = self.end(p), self.start(p); M = G["mid"]; c = G["curve"]; bone = (S, E), (E, W); before = [o for o in self.of(p.side)[:self.of(p.side).index(p)]]
+        C = p.side.upper(); n = f"{C}_{p.name}"; k = self.param(p); m = p.via; G = self.go[p.key]; S, E, W = m.S, m.E, m.W; r = self.r1(m); a, b = self.end(p), self.start(p); M = G["mid"]; c = G["curve"]; bone = (S, E), (E, W); wide = m.wide, .66; seen = lambda V, i, l: pull(V, *bone[i], l, wide=wide[i]); before = [o for o in self.of(p.side)[:self.of(p.side).index(p)]]
         at = lambda q, i: float(c[i](np.clip(q[k], a, 1))) - M[i]; back = lambda q, i: float(c[i](max(q[k], .5)) - c[i](1)); s = lambda q: float(np.clip((q[k] - .5) / .5, 0, 1)); K, O_ = self.grid(p); ax = {k: tuple(sorted({0, a - .001, a, (a + .5) / 2, *K}))}; lens, give = self.fit(p)
         way = lambda q: float(np.clip((1 - q[k]) / .5, 0, 1)); near = lambda q, o: min(way(q), min(1.0, 2 * q[self.param(o)])); on = lambda q, o: near(q, o) / max(way(q), 1e-9); both_ = lambda o: {k: K, self.param(o): O_}; mean = lambda u, v, w: u ** (1 - w / 2) * v ** (w / 2)
         by = {o.name: [lambda q, o=o, i=i: near(q, o) * self.mid(p, o)[i] - on(q, o) * back(q, i) for i in (0, 1)] for o in others}
         # the causes of what the cloth does: (name, axes, how much longer upper arm (0) and forearm (1) are seen, as a share of what is drawn, how points of them give)
-        size = lambda q, i: lens[i] ** s(q); soft = lambda q: ss(0, 1, s(q)); up = lambda q, i, V: pull(V, *bone[i], size(q, i)) + soft(q) * give[i](V); does = [("up", {k: K}, lambda q, i: size(q, i) - 1, lambda q, i, V: soft(q) * give[i](V))]
-        for o in others: l2, g2 = self.fit(o); does.append((f"by_{o.name}", both_(o), lambda q, i, o=o, l2=l2: on(q, o) * (mean(lens[i], l2[i], near(q, o)) - size(q, i)), lambda q, i, V, o=o, g2=g2: on(q, o) * ((1 - near(q, o) / 2 - soft(q)) * give[i](V) + near(q, o) / 2 * g2[i](V)) if on(q, o) else 0 * V))
+        size = lambda q, i: lens[i] ** s(q); soft = lambda q: ss(0, 1, s(q)); end = lambda o: self.turn_of(o)
+        def given(f, e1, e, i, V):
+            """what gives turns with the cloth it is on: by its share of the elbow's turn, on either part. (Else the outlines of the two would part where they meet, half way up.) f: its shifts where the elbow has turned by e1; e: as it is"""
+            w = share(V, S, E, W, r, ("upper", "fore")[i]); a_, X = np.radians((w - i) * (e - e1)), f(V); return np.stack([X[:, 0] * np.cos(a_) - X[:, 1] * np.sin(a_), X[:, 0] * np.sin(a_) + X[:, 1] * np.cos(a_)], 1)
+        gave = lambda q, i, V: soft(q) * given(give[i], end(p), at(q, 1), i, V) if soft(q) else 0 * V; up = lambda q, i, V: seen(V, i, size(q, i)) + gave(q, i, V); does = [("up", {k: K}, lambda q, i: size(q, i) - 1, gave)]
+        for o in others: l2, g2 = self.fit(o); does.append((f"by_{o.name}", both_(o), lambda q, i, o=o, l2=l2: on(q, o) * (mean(lens[i], l2[i], near(q, o)) - size(q, i)), lambda q, i, V, o=o, g2=g2: on(q, o) * ((1 - near(q, o) / 2) * given(give[i], end(p), at(q, 1) + by[o.name][1](q), i, V) + near(q, o) / 2 * given(g2[i], end(o), at(q, 1) + by[o.name][1](q), i, V) - gave(q, i, V)) if on(q, o) else 0 * V))
         low = [(o, self.param(o), *self.meeting(p, o)) for o in later if o.both]; b1 = round(1 - b, 6); ramp = lambda x: float(np.clip((x - b1) / (.5 - b1), 0, 1)); ox = (0, b1, round((b1 + .5) / 2, 6), .5, 1)      # (straight to a thing for both hands: down to where they meet)
         for o, x, d, l, t, z, g in low: does.append((f"to_{o.name}", {x: ox}, lambda q, i, x=x, l=l: (l[i] - 1) * ramp(q[x]), lambda q, i, V, x=x, g=g: .5 * ramp(q[x]) ** 2 * g[i](V)))
         # the lead: as far as she is in the pose, and in the middle between two of them half of either's
@@ -166,13 +184,13 @@ class Via(Free):
         def warped(id, j, pic, i):
             """the way up is in the mesh itself, which is fine; what comes on top of it is laid over that, coarser, there where the way up has put the cloth"""
             q_ = pic.box; g = .2 * max(pic.a.shape) * q_[2]; rect = (q_[0] - g, q_[1] - g, q_[0] + pic.a.shape[1] * q_[2] + g, q_[1] + pic.a.shape[0] * q_[2] + g); A_, B_ = bone[i]; flat = abs((B_ - A_)[0]) > abs((B_ - A_)[1])
-            self.m.warp(f"{id}_cloth_led", j, rect, *((5, 18) if flat else (18, 5)), own, lambda q, V: pull(V, A_, B_, 1 + longer(q, i), .12 * size(q, i), .66 * size(q, i))); j = f"{id}_cloth_led"
-            for w, axes, l, g in does[1:]: self.m.warp(f"{id}_cloth_{w}", j, rect, 16, 16, axes, lambda q, V, l=l, g=g: (lambda U: V + pull(U, A_, B_, 1 + l(q, i)) - U + g(q, i, U))(unpull(V, A_, B_, size(q, i)) if k in q else V)); j = f"{id}_cloth_{w}"
+            self.m.warp(f"{id}_cloth_led", j, rect, *((5, 18) if flat else (18, 5)), own, lambda q, V: pull(V, A_, B_, 1 + longer(q, i), .12 * size(q, i), wide[i] * size(q, i))); j = f"{id}_cloth_led"
+            for w, axes, l, g in does[1:]: self.m.warp(f"{id}_cloth_{w}", j, rect, 16, 16, axes, lambda q, V, l=l, g=g: (lambda U: V + seen(U, i, 1 + l(q, i)) - U + g(q, i, U))(unpull(V, A_, B_, size(q, i), wide=wide[i]) if k in q else V)); j = f"{id}_cloth_{w}"
             return j
         few = {k: K, **{self.param(o): (0, round(1 - b, 6), .5, 1) for o in others}, **({x: (0, b1, .5, 1) for _, x, *_ in low})}; bent_ = lambda q: at(q, 1) + sum(f[1](q) for f in by.values()) + sum(d[1] * ramp(q[x]) for _, x, d, *_ in low)
         def twin(i, h):
             """the same for a copy on another chain: it is as long, and what gives is the same shift on the picture. h: how much of the elbow's turn lies between the two chains"""
-            def fn(q, V): l = sum(f(q, i) for _, _, f, _ in does); X = pull(V, *bone[i], 1 + l) - (l * (E - S) if i == 0 else 0); return X + rot(sum(f(q, i, V) for *_, f in does), h * bent_(q))
+            def fn(q, V): l = sum(f(q, i) for _, _, f, _ in does); X = seen(V, i, 1 + l) - (l * (E - S) if i == 0 else 0); return X + rot(sum(f(q, i, V) for *_, f in does), h * bent_(q))
             return few, fn
         mv = [({k: K}, lambda q, V, i=i: up(q, i, V)) for i in (0, 1)]; u_, f_ = warped(f"Arm{n}", u, m.upper, 0), warped(f"Fore{n}", N[2], m.fore, 1); tex = f"Via{C}_{m.hand}"
         self.skin(f"Arm{n}_upper", m.upper.a, m.upper.box, (u_, N[1], N[2]), lambda V: share(V, S, E, W, r, "upper"), f"{tex}_upper", 0, (mv[0], twin(0, -.5), twin(0, -1)), put=m.lay, step=FINE)

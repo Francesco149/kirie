@@ -178,7 +178,7 @@ class Free(arms.Rig):
         if p.cuff: self.mesh(f"Cuff{n}", p.cuff.a, p.cuff.box, N[2])
         for h in H.values(): self._lay(h, "palm")
         self.skin(f"Fore{n}", p.fore.a, p.fore.box, N, lambda V: share(V, S, E, W, r), f"Fore{n}", 2)
-        self.hands_down[s] = dict(side=s, own="Arm" + C, upper=f"Arm{n}_upper", fore=f"Fore{n}", W=W.tolist(), hand=p.hand, hands={h: dict(v["ids"], param=f"ParamHand{C}_{h}") for h, v in H.items()})
+        self.hands_down[s] = dict(side=s, own="Arm" + C, upper=f"Arm{n}_upper", fore=f"Fore{n}", E=E.tolist(), W=W.tolist(), hand=p.hand, hands={h: dict(v["ids"], param=f"ParamHand{C}_{h}") for h, v in H.items()})
 
     def uppers(self, s):
         P = self.of(s)
@@ -322,7 +322,7 @@ class Free(arms.Rig):
         for o in twin:
             g2, s2, up2 = self.cup(o, self.hands[o.hand]); tip = wrap(up2 - up) / 2; ax = {k: K, self.param(o): O_}; psi = wrap(ang(g2) - ang(g)) / 2; z = self.larger(p, o) ** .5; off = ((np.hypot(*g2) + np.hypot(*g)) / 2 / z - np.hypot(*g)) * _unit(g); turn = lambda q, o=o, psi=psi, z=z: dict(angle=psi * near(q, o), scale=z ** near(q, o)); j = self._turn(f"Meet{n}_{o.name}", j, W, ax, turn); T = self._turn(f"Meet{n}_{o.name}_thing", T, W, ax, turn); T = self._turn(f"Meet{n}_{o.name}_level", T, grip, ax, lambda q, o=o, psi=psi, off=off, tip=tip, z=z: dict(angle=(tip - psi) * near(q, o), at=grip + off * near(q, o), scale=z ** -near(q, o)))
             if H["stands"]:                                                                # (one straw in both: half way over when the hands change)
-                ax_, lean_ = H["lean"]; H["lean"] = ({**ax_, **ax}, lambda q, o=o, f=lean_, d=(self.things[self.hands[o.hand].holds].lean - t.lean) / 2: f(q) + d * near(q, o))
+                ax_, lean_ = H["lean"]; H["lean"] = ({**ax_, **ax}, lambda q, o=o, f=lean_, d=(self.leans(o, self.hands[o.hand]) - self.leans(p, h)) / 2: f(q) + d * near(q, o))
             elif straw is not None and s2 is not None: own = abs(wrap(straw - up)) > abs(wrap(s2 - up2)); H["straw"] = (ax, lambda q, V, o=o, d=wrap(s2 - straw) - 2 * tip if own else 0.0: lean(V, *(put(np.array([v], float))[0] for v in t.pic.j["straw"]), d * near(q, o)))
         # (no fade while the other one is on)
         H["parent"] = j; H["own"].update({q: T for q in ("thing", "straw", "front") if q in H["own"]}); return H
