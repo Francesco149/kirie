@@ -19,7 +19,7 @@ from .draw import INK, Layer, Shape, Snap, hexa, lab, parse, reink, rgb
 from .ground import ground
 
 cv2.setNumThreads(3)
-LIM = dict(found=90.0, false=8.0, colour=98.5, blob=350, miss=30, bare=60, feature=93.0, speck=150, step=12.0, near=.4, border=88.0, stray=5.5, hole=6)      # shares in percent, lengths and areas in units of the frame
+LIM = dict(found=90.0, false=8.0, colour=98.5, blob=350, miss=30, bare=60, feature=93.0, speck=150, step=12.0, near=.4, border=88.0, stray=5.5, hole=6, skull=1.18)      # shares in percent, lengths and areas in units of the frame
 
 
 _far = lambda m: cv2.distanceTransform((~m).astype(np.uint8), cv2.DIST_L2, 5)               # how far every pixel is from the marked ones
@@ -179,7 +179,15 @@ class Board:
         for i, s in enumerate(nd.find_objects(l)):
             q = np.argwhere(m[s] & (l[s] == i + 1))[:, ::-1] + [s[1].start, s[0].start]
             if len(q) > LIM["bare"]: v = np.ptp(q, 0); j = 0 if v[0] > v[1] else 1; q = q[q[:, j].argsort()]; out.append((len(q), f"its edge stops where something else covers it, {q[0][0]},{q[0][1]} to {q[-1][0]},{q[-1][1]}: let it go on underneath by 30 to 80 units, or it opens a gap when she moves"))
-        return sorted(out, reverse=True) + self.ink_gate(part, frame)
+        return sorted(out, reverse=True) + (self.skull(frame) if part == "head" else []) + self.ink_gate(part, frame)
+
+    def skull(self, frame):
+        """gate: under hair and hat nobody sees how high the head is drawn, but everything on it turns about it. Above the eyes it is taller than from the eyes to the chin"""
+        if "iris" not in self.layers or not self.layers["iris"].shapes: return []
+        S = self.sides("iris"); e, x, w = np.mean([y + s / 2 for _, y, s in S]), np.mean([x + s / 2 for x, _, s in S]), max(s for *_, s in S); P = np.vstack([s.curve(6.0)[0] for s in self.layers["head"].shapes if s.kind == "fill"]); P = P[np.abs(P[:, 0] - x) < 1.2 * w]
+        if not len(P): return []
+        top, chin = P[:, 1].min(), P[:, 1].max(); need = e - LIM["skull"] * (chin - e); (_, y0), k = self.window(frame)
+        return [] if top <= need + .02 * (chin - e) else [(int((top - need) / k) + 100, f"the skull is too flat: it ends at y {(top - y0) / k:.0f}, and as a round dome it goes on up to about y {(e - 1.3 * (chin - e) - y0) / k:.0f}, wider in step (the hair and the hat lie on it)")]
 
     def ink_gate(self, part, frame):
         """gate: a cel is closed by its own ink all round, also where it is hidden, for hidden edges come out when she moves; and no line hangs in the air beside the paint"""
