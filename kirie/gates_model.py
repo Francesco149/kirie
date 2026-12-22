@@ -69,7 +69,7 @@ def check_model(cast, f, R, C=None, far=None, width=640):
         for c in cast.sheets(): s = json.loads((c.run / "sheet.json").read_text()); _motion(c, Window(F, s["at"], s["px"], s["size"], info["sheets"]), Q, (far or {}).get(c.sheet) or Cels(c), {i: q for i, (sh, q) in info["sheets"].items() if sh == c.sheet}, R, width, only=True)
         _stand(F, Q, f, R, info["sheets"])
         _seams(S, PS, {i: q for i, (_, q) in info["sheets"].items()}, R, " (head)")        # neck and body too: only the head's own poses move the one against the other
-    _rest(cast, S, f, R); _turn(S, PS, f, R, W and width / W); _travel(cast, S, PS, f, R, parts); _through(S, PS, f, R); _gap(cast, S, PS, f, R, parts); _bend(S, PS, f, R, C); _seat(cast, S, PS, f, R, C, parts); _eyes(m3, f, R); _blink(m3, f, R); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
+    _rest(cast, S, f, R); _turn(S, PS, f, R, W and width / W); _travel(cast, S, PS, f, R, parts); _through(S, PS, f, R); _gap(cast, S, PS, f, R, parts); _bend(S, PS, f, R, C); _seat(cast, S, PS, f, R, C, parts); _eyes(m3, f, R); _blink(m3, f, R); _even(cast, m3, f, R, S.j["params"], drawn); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
     n = sum(S.j["verts"]); lim = (LIM["verts"], LIM["moc_mb"]) if not info.get("sheets") else (1.4 * LIM["verts"], 2 * LIM["moc_mb"]); R.add("size", "moc3", [n, round(st_, 1)], list(lim), n <= lim[0] and st_ <= lim[1]); return S
 
 
@@ -293,6 +293,28 @@ def _blink(m3, f, R):
         two = max(two, (float(nd.binary_opening((ink > .2) & (ink < .85), iterations=1).sum() / max((ink > .1).sum(), 1)), k))
     at = lambda k: f"open {P[k]['ParamEyeLOpen']} smile {P[k]['ParamEyeLSmile']}"
     R.add("ghost lash", "eyes", round(two[0], 2), LIM["ghost_lash"], two[0] <= LIM["ghost_lash"], note=f"the lashes are half transparent at {at(two[1])}" if two[0] > LIM["ghost_lash"] else ""); R.add("leak", "eyes", round(leak[0], 2), LIM["leak"], leak[0] <= LIM["leak"], note=f"iris or white shows at a shut lash at {at(leak[1])}, in percent of the eye" if leak[0] > LIM["leak"] else "")
+
+
+def _even(cast, m3, f, R, params, drawn):
+    """both sides of the finished face, as they are drawn on screen, laid on each other in a mirror: at rest, in every expression, with the brows at both ends"""
+    from . import even
+    P = even.shown(m3, params, drawn); S = Shot(m3, [p for _, p in P]); h = f["head"]; r = h["R"]; ey = np.mean([e["bot"][1] for e in f["eyes"].values()]); box = (h["cx"] - 1.3 * r, ey - 1.2 * r, h["cx"] + 1.3 * r, ey + .4 * r); wd = 1300; px = 2.6 * r / wd; side = {"R": "L", "L": "R"}; bad = {}
+    def pts(L, n):
+        q = {}
+        for c, s in side.items():
+            a = L.get(n + c)
+            if a is None: return None
+            ys, xs = np.nonzero(a[..., 3] > .1); q[s] = (np.c_[xs + .5, ys + .5] * px + box[:2], a[ys, xs, 3].astype(float))
+        return q if min(len(p) for p, _ in q.values()) > 60 else None
+    M = None
+    for i, (n, _) in enumerate(P):
+        L = dict(S.layers(i, box, wd, only={x + c for x in ("Brow", "EyeWhite", "LashUp", "LashShut", "LashLow") for c in "LR"}))
+        if M is None: M = even.Mirror(f, {k: q for k, x in (("eye_white", "EyeWhite"), ("lash_up", "LashUp"), ("lash_low", "LashLow")) if (q := pts(L, x))})
+        up, shut = pts(L, "LashUp"), pts(L, "LashShut")
+        for part, q, lim in (("brow", pts(L, "Brow"), LIM["even_model"]), ("lash_up", max((x for x in (up, shut) if x), key=lambda x: x["L"][1].sum(), default=None), {k: v for k, v in LIM["even"].items() if k not in ("thick", "shape")})):
+            if q is None or cast.parts.get(part, {}).get("odd"): continue
+            two = even.pair(M, q, px); d = even.differ(two["L"], two["R"]); v, _ = even.worst(d, lim); bad[part] = max(bad.get(part, (0, "", "")), (v, n, even.words(d, lim)))
+    for part, (v, n, say) in bad.items(): R.add("even", {"brow": "brows on screen", "lash_up": "lids on screen"}[part], round(v, 2), 1, v <= 1, note=f"at {n}: {say}" if v > 1 else "")
 
 
 def _physics(m3, R):
