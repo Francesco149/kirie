@@ -47,7 +47,7 @@ class Pic:
 
 @dataclass
 class Hand:
-    name: str; palm: Pic; fingers: Pic | None; W: np.ndarray; dir: np.ndarray; width: float; side: str; grip: np.ndarray | None; axis: np.ndarray | None; holds: str | None
+    name: str; palm: Pic; fingers: Pic | None; W: np.ndarray; dir: np.ndarray; width: float; side: str; grip: np.ndarray | None; axis: np.ndarray | None; holds: str | None; marks: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -57,7 +57,7 @@ class Thing:
 
 @dataclass
 class Pose:
-    name: str; side: str; upper: Pic; fore: Pic; S: np.ndarray; E: np.ndarray; W: np.ndarray; hand: str; over: str; depth: tuple; reach: tuple; way: str | None; hands: list = field(default_factory=list); both: bool = False; lay: object = None; cuff: Pic | None = None; free: bool = False; via: object = None; via_name: str | None = None; turn: str | None = None; sleeve: str | None = None; lean: float | None = None; move: tuple | None = None; wide: float = .66      # (wide: over how much of the bone the upper arm gives when it is seen longer or shorter)
+    name: str; side: str; upper: Pic; fore: Pic; S: np.ndarray; E: np.ndarray; W: np.ndarray; hand: str; over: str; depth: tuple; reach: tuple; way: str | None; hands: list = field(default_factory=list); both: bool = False; lay: object = None; cuff: Pic | None = None; free: bool = False; via: object = None; via_name: str | None = None; turn: str | None = None; sleeve: str | None = None; through: list = field(default_factory=list); twins: dict | None = None; lean: float | None = None; move: tuple | None = None; wide: float = .66      # (wide: over how much of the bone the upper arm gives when it is seen longer or shorter)
     key = property(lambda s: s.name + "_l" if s.both and s.side == "l" else s.name)
 
 
@@ -95,7 +95,7 @@ def load(cast):
     for n, t in T.get("hands", {}).items():
         q = d / "hands" / n; holds = t.get("holds"); p = _pic(q / "palm.png", ("W", "dir", "width", *(("grip", "axis") if holds else ())))
         if holds and holds not in things: raise Bad(f"[hands.{n}] holds {holds!r}, and there is no [things.{holds}]")
-        hands[n] = Hand(n, p, _pic(q / "fingers.png") if (q / "fingers.png").exists() else None, np.array(p.j["W"], float), _unit(p.j["dir"]), float(p.j["width"]), p.j.get("side", t.get("side", "r")), np.array(p.j["grip"], float) if holds else None, _unit(p.j["axis"]) if holds else None, holds)
+        hands[n] = Hand(n, p, _pic(q / "fingers.png") if (q / "fingers.png").exists() else None, np.array(p.j["W"], float), _unit(p.j["dir"]), float(p.j["width"]), p.j.get("side", t.get("side", "r")), np.array(p.j["grip"], float) if holds else None, _unit(p.j["axis"]) if holds else None, holds, json.loads(f.read_text()) if (f := q / "marks.json").exists() else {})
     turns = {h for t in T["arms"].values() for h in steps(t)}
     for n, t in T["arms"].items():
         s = t.get("side", "r")
@@ -116,7 +116,7 @@ def load(cast):
         for s_, u, f in ((s, u, f),) if s != "both" else (("r", u, f), ("l", *g)):
             E = np.array(f.j["E"], float)
             if np.hypot(*(E - u.j["E"])) > 3: raise Bad(f"arms/{n}: upper arm and forearm do not name the same elbow")
-            poses.append(Pose(n, s_, u, f, np.array(u.j["S"], float), E, np.array(f.j["W"], float), h if s_ == "r" or s != "both" else hl, o, *rest, [h if s_ == "r" or s != "both" else hl] + ([] if s == "both" else [k for k in t.get("hands", [k for k in hands if k != h and not _two(T, k) and k not in turns]) if k != h]), s == "both", cuff=next((_pic(c) if k else _mirror(_pic(c), x) for k, c in ((1, d / n / ("cuff_l.png" if s == "both" and s_ == "l" else "cuff.png")), *(((0, d / n / "cuff.png"),) if s == "both" and s_ == "l" and not (d / n / "fore_l.png").exists() else ())) if c.exists()), None), free=bool(f.j.get("free") and u.j.get("free")), turn=t.get("turn") or next((k for k in steps(t) if T["hands"][k].get("view") == "edge"), None), sleeve=t.get("sleeve"), lean=t.get("lean"), move=t.get("move")))
+            poses.append(Pose(n, s_, u, f, np.array(u.j["S"], float), E, np.array(f.j["W"], float), h if s_ == "r" or s != "both" else hl, o, *rest, [h if s_ == "r" or s != "both" else hl] + ([] if s == "both" else [k for k in t.get("hands", [k for k in hands if k != h and not _two(T, k) and k not in turns]) if k != h]), s == "both", cuff=next((_pic(c) if k else _mirror(_pic(c), x) for k, c in ((1, d / n / ("cuff_l.png" if s == "both" and s_ == "l" else "cuff.png")), *(((0, d / n / "cuff.png"),) if s == "both" and s_ == "l" and not (d / n / "fore_l.png").exists() else ())) if c.exists()), None), free=bool(f.j.get("free") and u.j.get("free")), turn=t.get("turn") or next((k for k in steps(t) if T["hands"][k].get("view") == "edge"), None), sleeve=t.get("sleeve"), through=list(t.get("through", [])), twins=json.loads(f.read_text()) if (f := d / n / "twins.json").exists() else None, lean=t.get("lean"), move=t.get("move")))
     for t in things.values(): t.comes = t.comes or ("pop" if any(p.free for p in poses) else "fade")      # (figures with a round joint were made with the fade, and stay as they are)
     names = {n: t.get("via", "mid" if "mid" in T["arms"] and n != "mid" else None) or None for n, t in T["arms"].items()}; mids = {p.name: p for p in poses if p.name in names.values()}
     for p in (poses := [p for p in poses if p.name not in mids]):
@@ -147,7 +147,7 @@ def _side(m, p):
     """the drawing between hanging and posed, for the arm of p: of the other arm it is the mirror image"""
     from dataclasses import replace
     if m.side == p.side: return replace(m, name=f"{p.name}_via", hands=[m.hand], over=p.over)
-    x = float(m.S[0] + p.S[0]) / 2; u, f, c = (_mirror(q, x) if q else None for q in (m.upper, m.fore, m.cuff)); return replace(m, name=f"{p.name}_via", side=p.side, upper=u, fore=f, cuff=c, S=np.array(u.j["S"], float), E=np.array(f.j["E"], float), W=np.array(f.j["W"], float), hands=[m.hand], over=p.over)
+    x = float(m.S[0] + p.S[0]) / 2; u, f, c = (_mirror(q, x) if q else None for q in (m.upper, m.fore, m.cuff)); return replace(m, name=f"{p.name}_via", side=p.side, upper=u, fore=f, cuff=c, twins=None, S=np.array(u.j["S"], float), E=np.array(f.j["E"], float), W=np.array(f.j["W"], float), hands=[m.hand], over=p.over)
 
 
 def _inked(p):
