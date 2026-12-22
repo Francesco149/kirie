@@ -33,8 +33,7 @@ HUB = .6                                                                        
 DIP, FADE, DROP = .55, .34, 1.15                                                           # a hand with something in it changes: how far the arm dips on its way to the hub; over how much of the way the thing goes; how far below its place, in half face widths, a thing for two hands is taken up
 FLICK = 15.0                                                                            # degrees the wrist turns while a hand changes
 OVER = ("body", "hair", "head")
-POP = ((0, 0), (.1, .12), (.2, .42), (.3, .76), (.4, 1.02), (.5, 1.12), (.6, 1.05), (.7, .97), (.86, 1), (1, 1))      # how large a thing is that comes into the hand with a pop, over the second half of the switch: out of the hand, a little too large, settled
-SEEN = .11                                                                              # before that it is a speck between her fingers, and not shown
+POP = ((0, .9), (.18, 1.03), (.34, 1.06), (.55, 1.02), (.8, 1), (1, 1))                  # how large a thing is that pops into the hand, from the moment the pose's own drawing is there to the end of the switch: nearly whole at once, a little too large, settled
 
 
 class Bad(ValueError): pass
@@ -57,7 +56,7 @@ class Thing:
 
 @dataclass
 class Pose:
-    name: str; side: str; upper: Pic; fore: Pic; S: np.ndarray; E: np.ndarray; W: np.ndarray; hand: str; over: str; depth: tuple; reach: tuple; way: str | None; hands: list = field(default_factory=list); both: bool = False; lay: object = None; cuff: Pic | None = None; free: bool = False
+    name: str; side: str; upper: Pic; fore: Pic; S: np.ndarray; E: np.ndarray; W: np.ndarray; hand: str; over: str; depth: tuple; reach: tuple; way: str | None; hands: list = field(default_factory=list); both: bool = False; lay: object = None; cuff: Pic | None = None; free: bool = False; via: object = None
     key = property(lambda s: s.name + "_l" if s.both and s.side == "l" else s.name)
 
 
@@ -108,10 +107,32 @@ def load(cast):
             if np.hypot(*(E - u.j["E"])) > 3: raise Bad(f"arms/{n}: upper arm and forearm do not name the same elbow")
             poses.append(Pose(n, s_, u, f, np.array(u.j["S"], float), E, np.array(f.j["W"], float), h if s_ == "r" or s != "both" else hl, o, *rest, [h if s_ == "r" or s != "both" else hl] + ([] if s == "both" else [k for k in t.get("hands", [k for k in hands if k != h and not _two(T, k)]) if k != h]), s == "both", cuff=next((_pic(c) if k else _mirror(_pic(c), x) for k, c in ((1, d / n / ("cuff_l.png" if s == "both" and s_ == "l" else "cuff.png")), *(((0, d / n / "cuff.png"),) if s == "both" and s_ == "l" and not (d / n / "fore_l.png").exists() else ())) if c.exists()), None), free=bool(f.j.get("free") and u.j.get("free"))))
     for t in things.values(): t.comes = t.comes or ("pop" if any(p.free for p in poses) else "fade")      # (figures with a round joint were made with the fade, and stay as they are)
+    names = {n: t.get("via", "mid" if "mid" in T["arms"] and n != "mid" else None) or None for n, t in T["arms"].items()}; mids = {p.name: p for p in poses if p.name in names.values()}
+    for p in (poses := [p for p in poses if p.name not in mids]):
+        if (v := names[p.name]) and v not in mids: raise Bad(f"[arms.{p.name}] via = {v!r}, and there is no [arms.{v}]")
+        if v and not (p.free and mids[v].free): raise Bad(f"[arms.{p.name}] via = {v!r}: only for arms without a round joint")
+        if v: p.via = _side(mids[v], p)
+    if any(p.free for p in poses): hands = {n: _tuck(h) for n, h in hands.items()}
     return sorted(poses, key=lambda p: p.both), hands, things                              # (of two poses that are on the later one is seen: one for both arms goes before all others)
 
 
 def _two(T, hand): return any(t.get("side") == "both" and hand in (t.get("hand"), t.get("hand_l")) for t in T.get("arms", {}).values())
+
+
+def _side(m, p):
+    """the drawing between hanging and posed, for the arm of p: of the other arm it is the mirror image"""
+    from dataclasses import replace
+    if m.side == p.side: return replace(m, name=f"{p.name}_via", hands=[m.hand], over=p.over)
+    x = float(m.S[0] + p.S[0]) / 2; u, f, c = (_mirror(q, x) if q else None for q in (m.upper, m.fore, m.cuff)); return replace(m, name=f"{p.name}_via", side=p.side, upper=u, fore=f, cuff=c, S=np.array(u.j["S"], float), E=np.array(f.j["E"], float), W=np.array(f.j["W"], float), hands=[m.hand], over=p.over)
+
+
+def _tuck(h):
+    """what of a wrist lies inside the cuff ends round about the joint: a hand that turns there never shows a corner beside the rim"""
+    a = h.palm.a.copy(); x, y, q = h.palm.box; yy, xx = np.nonzero(a[..., 3] > 0); X = np.c_[xx, yy] * q + [x, y] - h.W; t, s = X @ h.dir, X @ np.array([-h.dir[1], h.dir[0]]); near = np.abs(t) < 12
+    if near.sum() < 20: return h
+    lo, hi = s[near].min(), s[near].max(); r = (hi - lo) / 2; out = (t < 0) & (np.hypot(t, s - (lo + hi) / 2) > r); a[yy[out], xx[out]] = 0
+    from dataclasses import replace
+    return replace(h, palm=Pic(a, h.palm.box, h.palm.j))
 
 
 def _mirror(p, x):
@@ -157,6 +178,13 @@ def skin(a):
     p = a[a[..., 3] > 250][:, :3].astype(int); p = p[p.min(1) > 100]
     if len(p) < 50: return np.zeros(3)
     k = p // 8; u, n = np.unique(k, axis=0, return_counts=True); return np.median(p[np.abs(k - u[n.argmax()]).max(1) <= 1], 0)
+
+
+def tones(a, share=.08):
+    """the light colours that make up a hand: a palm turned up lies in its own shade for the most part, and is her skin all the same"""
+    p = a[a[..., 3] > 250][:, :3].astype(int); p = p[p.min(1) > 100]
+    if len(p) < 50: return np.zeros((1, 3))
+    u, i, n = np.unique(p // 8, axis=0, return_inverse=True, return_counts=True); i = i.ravel(); return np.array([np.median(p[i == k], 0) for k in np.flatnonzero(n > share * len(p))] or [skin(a)])
 
 
 # -- geometry ------------------------------------------------------------------------------------------------------
@@ -206,6 +234,8 @@ def rig(cast, *a):
     P = load(cast)[0]; free = {p.free for p in P}
     if len(free) > 1: raise Bad("arms: some poses are drawn with a round joint and some without (\"free\" in the json of upper.png and fore.png): all of a character's have to be of one kind")
     if free != {True}: return Rig(cast, *a)
+    if any(p.via for p in P):
+        from .arms_via import Via; return Via(cast, *a)
     from .arms_free import Free; return Free(cast, *a)
 
 
@@ -315,17 +345,19 @@ class Rig:
             for h in H.values(): self._lay(h, "thing"); self._lay(h, "swing"); self._lay(h, "fingers")
         self.late.append((p.over, 1, draw)); self._tell(p, A, mid, r, long, H, n)
 
+    level = 40.0                                                                        # degrees a wrist gives way for a thing that stays upright, in a switch
+    def start(self, p): return .5                                                           # where on the switch the pose's own drawing takes over
     def pops(self, h): return self.things[h.holds].comes == "pop"
     def held(self, p, h):
         """axes and opacity, or size, of what a hand holds while its pose comes"""
-        if self.pops(h): k = self.param(p); return {k: (0, *sorted((*(.5 + x / 2 for x, _ in POP), .5 + SEEN / 2 - .0025, .5 + SEEN / 2)))}, lambda q: dict(angle=0.0, scale=popped(2 * q[k] - 1), opacity=float(2 * q[k] - 1 >= SEEN - 1e-6))
+        if self.pops(h): k = self.param(p); b = self.start(p); return {k: (0, *(b + x * (1 - b) for x, _ in POP))}, lambda q: dict(angle=0.0, scale=popped((q[k] - b) / (1 - b)))
         return {self.param(p): (0, .5, .5 + FADE / 2, 1)}, lambda q: dict(angle=0.0, opacity=float(np.clip((q[self.param(p)] - .5) / (FADE / 2), 0, 1)))
 
     def lean(self, a): return a                                                             # by how much a thing that should stand upright does not, as it is drawn
     def same(self, p, o): return False                                                      # (arms_free.py: one thing in two poses)
 
     def _tell(self, p, A, mid, r, long, H, n, **more):
-        C = p.side.upper(); S, E, W = p.S, p.E, p.W; self.info[p.key] = dict(side=p.side, S=S.tolist(), E=E.tolist(), W=W.tolist(), hang=[A.S.tolist(), mid.tolist(), A.Wr.tolist()], radius=r, long=[float(v) for v in long], reach=list(p.reach), depth=list(p.depth), over=p.over, param=self.param(p), upper=f"Arm{n}_upper", fore=f"Fore{n}", go=[f"Go{n}_upper", f"Go{n}_fore"], own="Arm" + C, hand=p.hand, hands={h: dict(v["ids"], param=f"ParamHand{C}_{h}", thing_name=self.hands[h].holds, upright=self.things[self.hands[h].holds].upright if self.hands[h].holds else 0, grip=v["grip"].tolist() if v["grip"] is not None else None, axis=v["axis"].tolist() if v["axis"] is not None else None) for h, v in H.items()}, **more)
+        C = p.side.upper(); S, E, W = p.S, p.E, p.W; self.info[p.key] = dict(side=p.side, S=S.tolist(), E=E.tolist(), W=W.tolist(), hang=[A.S.tolist(), mid.tolist(), A.Wr.tolist()], radius=r, long=[float(v) for v in long], reach=list(p.reach), depth=list(p.depth), over=p.over, param=self.param(p), **({"same": t.same or t.name} if (t := self.things.get(self.hands[p.hand].holds)) else {}), upper=f"Arm{n}_upper", fore=f"Fore{n}", go=[f"Go{n}_upper", f"Go{n}_fore"], own="Arm" + C, hand=p.hand, hands={h: dict(v["ids"], param=f"ParamHand{C}_{h}", thing_name=self.hands[h].holds, upright=self.things[self.hands[h].holds].upright if self.hands[h].holds else 0, grip=v["grip"].tolist() if v["grip"] is not None else None, axis=v["axis"].tolist() if v["axis"] is not None else None) for h, v in H.items()}, **more)
 
     def _hand(self, p, h, j, turns, first, also=()):
         """one hand at the end of one forearm: laid on by its wrist and the direction it is drawn for; what it holds stands upright if it should, and the wrist gives way for it"""
@@ -333,7 +365,7 @@ class Rig:
         if t:
             axis = rot(h.axis * [flip, 1], base); lean = self.lean(wrap(ang(axis) + 90)); base -= t.upright * float(np.clip(lean, -50, 50)); axis = rot(h.axis * [flip, 1], base)
             for w, (ax, fn) in turns.items():                                             # the hand turns back by what the arm turned. In a switch the forearm turns too far for any wrist: no further than 40 degrees
-                if t.upright: j = self._turn(f"Level{n}_{w}", j, W, ax, lambda q, fn=fn, w=w: -t.upright * (float(np.clip(fn(q), -40, 40)) if w[:2] in ("go", "di") else fn(q)))
+                if t.upright: j = self._turn(f"Level{n}_{w}", j, W, ax, lambda q, fn=fn, w=w: -t.upright * (float(np.clip(fn(q), -self.level, self.level)) if w[:2] in ("go", "di") else fn(q)))
         for w, ax, fn in also: j = self._turn(f"Wrist{n}_{w}", j, W, ax, fn)              # and whatever else its wrist does
         k = f"ParamHand{C}_"; out = 1 if p.side == "r" else -1
         if h.name != p.hand: j = self._turn(f"Has{n}", j, W, {k + h.name: ON}, lambda q: dict(angle=out * FLICK * float(np.clip((1 - q[k + h.name]) / .5, 0, 1)), opacity=float(q[k + h.name] >= .5)))
@@ -347,7 +379,7 @@ class Rig:
             if pops:
                 for o in p.hands[1:]: x = k + o; i = self._turn(f"Held{n}_{o}", i, at, {x: (0, *sorted(.5 + s * FADE * u for s in ((-1,) if h.name == p.hand else (1,) if h.name == o else ()) for u, _ in POP), 1)}, lambda q, x=x, s=-1 if h.name == p.hand else 1 if h.name == o else 0: dict(angle=0.0, scale=popped(np.clip(s * (q[x] - .5) / FADE, 0, 1)) if s else 1.0))
             for o in () if pops else p.hands[1:]: x = k + o; i = self._turn(f"Held{n}_{o}", i, W, {x: (0, .5 - FADE, .5, .5 + FADE, 1)}, (lambda q, x=x: dict(angle=0.0, opacity=float(np.clip((.5 - q[x]) / FADE, 0, 1)))) if h.name == p.hand else (lambda q, x=x: dict(angle=0.0, opacity=float(np.clip((q[x] - .5) / FADE, 0, 1)))) if h.name == o else (lambda q: dict(angle=0.0, opacity=1.0)))
-            for o in () if p.both else [self.param(o) for o in self.of(p.side) if o.name != p.name and not self.same(p, o)]:      # straight to another pose the forearm turns further than a wrist can level: it is gone before a drink would pour out
+            for o in () if p.both or p.via else [self.param(o) for o in self.of(p.side) if o.name != p.name and not self.same(p, o)]:      # straight to another pose the forearm turns further than a wrist can level: it is gone before a drink would pour out
                 K_ = self.param(p); far = lambda q, o=o: float(np.clip((1 - q[K_]) / .5, 0, 1)) * min(1, 2 * q[o]); i = self._turn(f"Held{n}_to_{o}", i, at, {K_: (0, .5, .6, .7, .8, .9, 1), o: (0, .1, .2, .3, .4, .5, 1)}, (lambda q, far=far: dict(angle=0.0, scale=float(ss(.5, .12, far(q))))) if pops else lambda q, far=far: dict(angle=0.0, opacity=float(np.clip((.5 - far(q)) / .35, 0, 1))))
             own["thing"] = i
             if t.swing:
@@ -410,9 +442,9 @@ class Rig:
         for p in self.poses: p.key == p.name and E.append(dict(name=f"pose_{p.name}", entries=[dict(parameter=f"@param:{self.param(p)}", value=1, blend="Add")]))
         for s in "rl":
             for h in dict.fromkeys(h for p in (*self.of(s), *([self.down[s]] if s in self.down else [])) for h in p.hands if h != p.hand): E.append(dict(name=f"hand_{s}_{h}", entries=[dict(parameter=f"@param:ParamHand{s.upper()}_{h}", value=1, blend="Add")]))
-        return [dict(name="expression.create", args=dict(fadeIn=t, fadeOut=t, **e)) for e in E for t in [.45 if e["name"].startswith("pose") or any(self.hands[p.hand].holds or self.hands[h].holds for p in self.poses for h in p.hands[1:] if e["name"] == f"hand_{p.side}_{h}") else .2]]
+        return [dict(name="expression.create", args=dict(fadeIn=t, fadeOut=t, **e)) for e in E for t in [.6 if e["name"].startswith("pose") and any(p.via for p in self.poses) else .45 if e["name"].startswith("pose") or any(self.hands[p.hand].holds or self.hands[h].holds for p in self.poses for h in p.hands[1:] if e["name"] == f"hand_{p.side}_{h}") else .2]]
 
 
 def words(cast):
     """what the expressions of a character's poses and hands are called on a page"""
-    side = dict(r="right", l="left"); W = {f"pose_{n}": f"arm: {n.replace('_', ' ')}" for n in cast.t.get("arms", {})}; return W | {f"hand_{s}_{h}": f"her {side[s]} hand: {h.replace('_', ' ')}{'' if h in (cast.t.get('body', {}).get(f'arm_{s}') or {}).get('hands', []) else ' (with an arm up)'}" for s in "rl" for h in cast.t.get("hands", {})}
+    side = dict(r="right", l="left"); L = {p.name for p in load(cast)[0]}; W = {f"pose_{n}": f"arm: {n.replace('_', ' ')}" for n in cast.t.get("arms", {}) if n in L}; return W | {f"hand_{s}_{h}": f"her {side[s]} hand: {h.replace('_', ' ')}{'' if h in (cast.t.get('body', {}).get(f'arm_{s}') or {}).get('hands', []) else ' (with an arm up)'}" for s in "rl" for h in cast.t.get("hands", {})}

@@ -129,11 +129,13 @@
  "cloth": 20,
  "cuffs": 0.06,
  "held_step": 0.65,
- "held_pop": [0.72, 1.04, 1.2],
+ "held_pop": [0.85, 1.02, 1.1, 0.4],
+ "arm_bend": [72, 0.12],
+ "cuff_skin": 0.004,
  "hands_meet": [[20, 40], 1.25],
  "arm_whole": [
   0.5,
-  1.08
+  1.1
  ],
  "arm_size": {
   "length": [

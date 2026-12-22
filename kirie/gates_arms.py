@@ -23,6 +23,7 @@ def files(cast, f, info, R):
     """joint: does the arm fit her? hand: is it hers?"""
     poses, hands, _ = arms.load(cast); r = f["head"]["R"]; far = whole.parts(cast); own = {}
     for p in poses:
+        if p.via and p is next(q for q in poses if q.via): _free(cast, f, p.via, info[p.key], hands, R)
         if p.free: _free(cast, f, p, info[p.key], hands, R); c, box = far[f"arm_{p.side}"]; a = cel(c, f"arm_{p.side}"); ys = np.flatnonzero(a[..., 3].any(1)); own.setdefault(p.side, (arms.ink_width(a) * box[2], arms.skin(a[int(ys[0] + .8 * np.ptp(ys)):]))); continue
         q = info[p.key]; S, E, W = (np.array(v) for v in q["hang"]); L = lambda a, b: float(np.hypot(*(np.subtract(a, b)))); up, fo, off = L(p.E, p.S) / L(E, S), L(p.W, p.E) / L(W, E), L(p.S, S) / r; u, v = arms._unit(p.E - p.S), arms._unit(p.W - p.E); a, b = _wide(p.upper.a, p.upper.box, p.E - .06 * L(p.E, p.S) * u, u), _wide(p.fore.a, p.fore.box, p.E + .06 * L(p.W, p.E) * v, v); wide = max(a, b) / max(min(a, b), 1)
         lo, hi = LIM["arm_bone"]; ok = lo <= up <= hi and lo <= fo <= hi and off <= LIM["arm_shoulder"] and wide <= LIM["arm_wide"]
@@ -35,7 +36,7 @@ def files(cast, f, info, R):
     ink, skin = next(iter(own.values()))
     for n, h in hands.items():
         if not any(n in p.hands for p in poses): continue
-        size, line, tone = h.width / r, max(arms.ink_width(z.a) * z.box[2] for z in ((h.palm, h.fingers) if h.fingers and any(p.free for p in poses) else (h.palm,))) / ink, float(np.abs(arms.skin(h.palm.a) - skin).max()) if skin.any() and arms.skin(h.palm.a).any() else 0.0; (a, b), (c, d) = LIM["hand_size"], LIM["hand_line"]; c = LIM["free_line"] if any(p.free for p in poses) else c; why = [w for w, bad in (("another size than her hands", not a <= size <= b and not any(p.free for p in poses)), (f"its line is {line:.2f} times hers", not c <= line <= d), ("another skin", tone > LIM["hand_skin"])) if bad]
+        size, line, tone = h.width / r, max(arms.ink_width(z.a) * z.box[2] for z in ((h.palm, h.fingers) if h.fingers and any(p.free for p in poses) else (h.palm,))) / ink, float(np.abs(arms.tones(h.palm.a) - skin).max(1).min()) if skin.any() and arms.skin(h.palm.a).any() else 0.0; (a, b), (c, d) = LIM["hand_size"], LIM["hand_line"]; c = LIM["free_line"] if any(p.free for p in poses) else c; why = [w for w, bad in (("another size than her hands", not a <= size <= b and not any(p.free for p in poses)), (f"its line is {line:.2f} times hers", not c <= line <= d), ("another skin", tone > LIM["hand_skin"])) if bad]
         R.add("hand", n, [round(size, 2), round(line, 2), round(tone)], [LIM["hand_size"], LIM["hand_line"], LIM["hand_skin"]], not why, note="; ".join(why))
 
 
@@ -87,7 +88,9 @@ def bends(m3, info, r, R):
     """an arm that bends by one field: no hole and no cleft opens in it, and it does not fold over itself. In the reach of its pose, and on its way there (where it has more to do, for a few frames)"""
     for n, q in info.items():
         if not q.get("free"): continue
-        k = q["param"]; near = poses_of(q); way = [{k: v} for v in (.5011, .6, .72, .86)]; S = Shot(m3, [{k: 1}, *near, *way]); ids = (q["upper"], q["fore"]); size = lambda S, i, ids: (lambda z: (*(z.min(0) - 20), *(z.max(0) + 20)))(np.concatenate([S.points(i, x) for x in ids])); base = _notch(S, 0, ids, size(S, 0, ids), r); H = [_notch(S, i, ids, size(S, i, ids), r) - base for i in range(1, S.n)]; F = [max(_folded(S, i, x, S, 0, over=ids[1] if x == ids[0] else None) for x in ids) for i in range(1, S.n)]; G = Shot(m3, [{}, *({k: v} for v in (.05, .15, .25, .35, .45, .4989))]); g0 = _notch(G, 1, q["go"], size(G, 1, q["go"]), r); Hg = [_notch(G, i, q["go"], size(G, i, q["go"]), r) - g0 for i in range(1, G.n)]; Fg = [max(_folded(G, i, x, G, 0) for x in q["go"]) for i in range(1, G.n)]; a = len(near); P = [*near, *way, *({k: v} for v in (.05, .15, .25, .35, .45, .4989))]
+        k = q["param"]; near = poses_of(q); at = q.get("at", .5); end = q["via"]["at"][0] if q.get("via") else .5; way = [{k: at + (1 - at) * v} for v in (.0025, .2, .44, .72)]; S = Shot(m3, [{k: 1}, *near, *way]); ids = (q["upper"], q["fore"]); size = lambda S, i, ids: (lambda z: (*(z.min(0) - 20), *(z.max(0) + 20)))(np.concatenate([S.points(i, x) for x in ids])); base = _notch(S, 0, ids, size(S, 0, ids), r); H = [_notch(S, i, ids, size(S, i, ids), r) - base for i in range(1, S.n)]; F = [max(_folded(S, i, x, S, 0, over=ids[1] if x == ids[0] else None) for x in ids) for i in range(1, S.n)]; go = [{k: end * v} for v in (.1, .3, .5, .7, .9, .9975)]; G = Shot(m3, [{}, *go]); g0 = _notch(G, 1, q["go"], size(G, 1, q["go"]), r); Hg = [_notch(G, i, q["go"], size(G, i, q["go"]), r) - g0 for i in range(1, G.n)]; Fg = [max(_folded(G, i, x, G, 0) for x in q["go"]) for i in range(1, G.n)]; a = len(near); P = [*near, *way, *go]
+        if v := q.get("via"):
+            mid = [{k: v["at"][0] + (v["at"][1] - v["at"][0]) * x} for x in ((.5 - v["at"][0]) / (v["at"][1] - v["at"][0]), .01, .25, .75, .99)]; M = Shot(m3, mid); m0 = _notch(M, 0, (v["upper"], v["fore"]), size(M, 0, (v["upper"], v["fore"])), r); P += mid[1:]; Hg += [_notch(M, i, (v["upper"], v["fore"]), size(M, i, (v["upper"], v["fore"])), r) - m0 for i in range(1, M.n)]; Fg += [max(_folded(M, i, x, M, 0, over=v["fore"] if x == v["upper"] else None) for x in (v["upper"], v["fore"])) for i in range(1, M.n)]
         H, F = H + Hg, F + Fg; i = int(np.argmax(H)); ok = H[i] <= LIM["arm_hole"]; R.add("hole", f"arm {n}", round(max(H[i], 0.0), 3), LIM["arm_hole"], ok, note="" if ok else f"the sleeve opens at {say(P[i])}, in half face widths squared")
         i, j = int(np.argmax(F[:a])), a + int(np.argmax(F[a:])); lim = LIM["arm_fold"]; ok = F[i] <= lim[0] and F[j] <= lim[1]; R.add("elbow", n, [round(F[i], 3), round(F[j], 3)], lim, ok, note="" if ok else f"this share of the cloth lies on its face at {say(P[i if F[i] > lim[0] else j])}")
 
@@ -108,18 +111,35 @@ def _size(S, k, id): P, T = S.points(k, id), S.T[S.ids.index(id)]; u, v = P[T[:,
 
 def meet(m3, info, r, R):
     """where one hand takes over from another, the two have to be of a size and point one way: seen for one frame, that is a hand that turns, not a hand that is swapped"""
-    J = [(n, q, None, {q["param"]: .4989}, {q["param"]: .5011}) for n, q in info.items() if q.get("free")] + [(f"{a}+{b}", info[b], info[a], {info[a]["param"]: .5011, info[b]["param"]: .4989}, {info[a]["param"]: .4989, info[b]["param"]: .5011}) for a, b in itertools.combinations(info, 2) if info[a].get("free") and info[a]["side"] == info[b]["side"]]
+    J = [(n, at, c, s) for s in "rl" if any(q.get("free") for q in info.values() if q["side"] == s) for n, at, C in ways(info, s) for c in C]
     if not J: return
-    S = Shot(m3, [x for j in J for x in j[3:]] + [{}] + [{q["param"]: 1} for q in info.values()]); at = 2 * len(J) + 1; w = 300
-    def hand(k, q, go):
-        id, P0, W = (q["go"][1], S.points(at - 1, q["go"][1]), np.array(q["hang"][2])) if go else (q["fore"], S.points(at + next(i for i, z in enumerate(info.values()) if z is q), q["fore"]), np.array(q["W"])); T = S.T[S.ids.index(id)]; t, u = _hold(P0, T, W); c = u @ S.points(k, id)[t]; box = (*(c - 2 * r), *(c + 2 * r)); o = q["hands"][q["hand"]]
-        m = np.max([a[..., 3] for _, a in S.layers(k, box, w, only={id} if go else {o[x] for x in ("palm", "fingers") if x in o})], 0) > .5
-        if go: T = T[(P0[T].mean(1) - W) @ arms._unit(W - np.array(q["hang"][1])) > .05 * r]; h = np.zeros(m.shape, np.uint8); [cv2.fillConvexPoly(h, np.round((t - box[:2]) * w / (4 * r) * 16).astype(np.int32), 1, cv2.LINE_8, 4) for t in S.points(k, id)[T]]; m &= h > 0
+    S = Shot(m3, [at(c + e) for _, at, c, _ in J for e in (-.0015, .0015)] + [{}] + [{q["param"]: 1} for q in info.values()]); home = 2 * len(J); w = 300; hold = {}
+    for i, q in enumerate(info.values()):
+        a, b = np.array(q["hang"][1]), np.array(q["hang"][2]); P0, T = S.points(home, q["go"][1]), S.T[S.ids.index(q["go"][1])]; hold[q["go"][0]] = (q["go"][1], *_hold(P0, T, b), None, T[(P0[T].mean(1) - b) @ arms._unit(b - a) > .05 * r]); o = q["hands"][q["hand"]]; hold[q["upper"]] = (q["fore"], *_hold(S.points(home + 1 + i, q["fore"]), S.T[S.ids.index(q["fore"])], np.array(q["W"])), [o[x] for x in ("palm", "fingers") if x in o], None)
+        if v := q.get("via"): hold[v["upper"]] = (v["fore"], *v["joints"]["W"], [v[x] for x in ("palm", "fingers") if x in v], None)
+    def hand(k, s):
+        on = next((u for q in info.values() if q["side"] == s for _, _, _, u, *_ in stages(q) if S.op[k, S.ids.index(u)] > .5), None)
+        if on is None: return 0.0, .01
+        id, t, u, ids, T = hold[on]; c = np.array(u) @ S.points(k, id)[t]; box = (*(c - 2 * r), *(c + 2 * r)); L = [a[..., 3] for _, a in S.layers(k, box, w, only=set(ids or [id]))]; m = np.max(L, 0) > .5 if L else np.zeros((w, w), bool)
+        if T is not None: h = np.zeros(m.shape, np.uint8); [cv2.fillConvexPoly(h, np.round((x - box[:2]) * w / (4 * r) * 16).astype(np.int32), 1, cv2.LINE_8, 4) for x in S.points(k, id)[T]]; m &= h > 0
         ys, xs = np.nonzero(m)
         if not len(xs): return 0.0, .01                                                    # (no hand at all: far too small)
         Z = np.c_[xs, ys] * 4 * r / w + box[:2]; return arms.ang(Z.mean(0) - c), float(np.sqrt(len(Z)))
-    for i, (n, q, p, *_) in enumerate(J):
-        (a, x), (b, y) = hand(2 * i, p or q, p is None), hand(2 * i + 1, q, False); d, z = abs(arms.wrap(b - a)), max(x, y) / min(x, y); lim = LIM["hands_meet"]; top = lim[0][p is not None]; ok = d <= top and z <= lim[1]; R.add("switch", f"{n} hands", [round(d), round(z, 2)], [top, lim[1]], ok, note="" if ok else "the hand that comes points elsewhere than the one that goes, by this many degrees" if d > top else "the one hand is larger than the other by this")
+    done = {}
+    for i, (n, _, c, s) in enumerate(J): (a, x), (b, y) = hand(2 * i, s), hand(2 * i + 1, s); done.setdefault(n, []).append((abs(arms.wrap(b - a)), max(x, y) / min(x, y)))
+    for n, L in done.items(): d, z = (max(v) for v in zip(*L)); lim = LIM["hands_meet"]; top = lim[0]["+" in n]; ok = d <= top and z <= lim[1]; R.add("switch", f"{n} hands", [round(d), round(z, 2)], [top, lim[1]], ok, note="" if ok else "the hand that comes points elsewhere than the one that goes, by this many degrees" if d > top else "the one hand is larger than the other by this")
+
+
+def cuffs(m3, info, r, R):
+    """a wrist comes out of its cuff and nowhere else: skin beside the rim, further up the arm than the rim itself, in half face widths squared, more than the drawing has"""
+    for n, q in info.items():
+        if not q.get("free"): continue
+        k = q["param"]; at = q.get("at", .5); P = [{k: 1}, *poses_of(q), *({k: v} for v in (at + .002, at + .06, at + .15, at + .25)), *({k: 1, f"ParamHand{q['side'].upper()}": v} for v in (10, -10)), *({k: 1, f"ParamArm{q.get('lead', q['side'].upper())}Y": v} for v in (.25, .5, .75))]; S = Shot(m3, P); o = q["hands"][q["hand"]]; ids = (q["fore"], q["fore"]); J = [_hold(S.points(0, q["fore"]), S.T[S.ids.index(q["fore"])], np.array(q[x])) for x in "EW"]; A = []
+        for i in range(S.n):
+            e, c = (w @ S.points(i, q["fore"])[t] for t, w in J); u = arms._unit(c - e); box = (*(c - .9 * r), *(c + .9 * r)); w = 240; over = np.zeros((w, w)); skin = np.zeros((w, w))
+            for id, a in S.layers(i, box, w): a = a[:w, :w, 3]; skin = skin * (1 - a) if id != o["palm"] else np.maximum(skin * (1 - a), a)
+            ys, xs = np.nonzero(skin > .5); t = (np.c_[xs, ys] * 1.8 * r / w + box[:2] - c) @ u; A.append(float((t < -.06 * r).sum()) * (1.8 / w) ** 2)
+        i = int(np.argmax(A)); v = A[i] - A[0]; ok = v <= LIM["cuff_skin"]; R.add("cuff", f"arm {n}", round(v, 4), LIM["cuff_skin"], ok, note="" if ok else f"her wrist looks out beside its cuff at {say(P[i])}")
 
 
 class Look:
@@ -145,34 +165,80 @@ def _hold(P, T, p):
     a, b, c = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]; D = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1]); v = ((p[0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (p[1] - a[:, 1])) / D; q = ((b[:, 0] - a[:, 0]) * (p[1] - a[:, 1]) - (p[0] - a[:, 0]) * (b[:, 1] - a[:, 1])) / D; i = int(np.argmax(np.minimum(np.minimum(v, q), 1 - v - q))); return T[i], np.array([1 - v[i] - q[i], v[i], q[i]])
 
 
+def stages(q):
+    """the drawings of one arm that share its switch, in order -> [(name, from, to, upper arm, forearm, what its hand is made of)]"""
+    at = q.get("at", .5); v = q.get("via"); o = [q["hands"][q["hand"]][k] for k in ("palm", "fingers") if k in q["hands"][q["hand"]]]; return [("hanging", arms.WAKE, v["at"][0] if v else at, *q["go"], None), *([("between", *v["at"], v["upper"], v["fore"], [v[k] for k in ("palm", "fingers") if k in v])] if v else []), ("posed", at, 1.0, q["upper"], q["fore"], o)]
+
+
+def ways(info, s):
+    """every way of one arm: up to each pose, and from each straight to every other -> [(name, value -> parameters, the values where a drawing takes over)]"""
+    N = [n for n, q in info.items() if q["side"] == s]; o = []; cuts = lambda q: [a for _, a, *_ in stages(q)][1:]; who = lambda q: q["hands"][q["hand"]].get("thing_name")
+    for n in N: q = info[n]; o.append((n, lambda v, q=q: {q["param"]: v}, cuts(q)))
+    for a, b in itertools.combinations(N, 2):
+        p, q = info[a], info[b]; same = who(p) and who(q) and not q.get("both") and p.get("via") and _one_thing(info, p, q); o.append((f"{a}+{b}", lambda v, p=p, q=q: {p["param"]: 1 - v, q["param"]: v}, [.5] if same or not p.get("via") else sorted({1 - p["at"], .5, *([q["at"]] if not q.get("both") else [])})))
+    return o
+
+
+def _one_thing(info, p, q): return bool(p.get("same") and p.get("same") == q.get("same"))
+
+
 def switches(m3, info, r, R):
     """exactly one arm a side, whole, at every point of a switch, and no jump where the drawing changes"""
-    P, who = [], []; by = {s: [n for n, q in info.items() if q["side"] == s] for s in "rl"}; V = (0, arms.WAKE - .0005, arms.WAKE + .0015, .25, .45, .4989, .5, .5011, .55, .75, 1)
+    P, who = [], []; by = {s: [n for n, q in info.items() if q["side"] == s] for s in "rl"}; base = (0, arms.WAKE - .0005, arms.WAKE + .0015, .25, .45, .55, .75, 1)
     for s, N in by.items():
-        for n in N: P += [{info[n]["param"]: v} for v in V]; who.append((s, n, V))
-        for a, b in itertools.combinations(N, 2): P += [{info[a]["param"]: 1 - v, info[b]["param"]: v} for v in V]; who.append((s, f"{a}+{b}", V))
+        for n, at, C in ways(info, s): V = sorted({*(v for v in base if min((abs(v - c) for c in C), default=1) > .002), *(round(c + e, 4) for c in C for e in (-.0015, 0, .0015))}); P += [at(v) for v in V]; who.append((s, n, V, C))
         for n in N:
             for h, o in info[n]["hands"].items():
-                if h != info[n]["hand"]: P += [{info[n]["param"]: 1, o["param"]: v} for v in V]; who.append((s, f"{n}:{h}", V))
+                if h != info[n]["hand"]: V = [0, .25, .4985, .5, .5015, .75, 1]; P += [{info[n]["param"]: 1, o["param"]: v} for v in V]; who.append((s, f"{n}:{h}", V, [.5]))
     S = Shot(m3, P); i = 0; drawn = Shot(m3, [{}]); joints = {}
     for q in info.values():                                                               # elbow and wrist of every arm, as weights on its forearm's mesh, from the pose it is drawn in
         for id, k, a, b in ((q["fore"], None, q["E"], q["W"]), (q["go"][1], 0, *q["hang"][1:])): D = Shot(m3, [{q["param"]: 1}]) if k is None else drawn; joints[id] = [_hold(D.points(0, id), D.T[D.ids.index(id)], np.array(p)) for p in (a, b)]
-    def ends(G, k): id = next(x for x in G if x in joints); Q = S.points(k, id); return [w @ Q[t] for t, w in joints[id]]
-    for s, n, V in who:
-        ids = {j: S.ids.index(j) for m in by[s] for j in (info[m]["own"], info[m]["upper"], info[m]["go"][0])}; pieces = {info[m]["own"]: [info[m]["own"]] for m in by[s]} | {info[m]["upper"]: [info[m]["upper"], info[m]["fore"]] for m in by[s]} | {info[m]["go"][0]: info[m]["go"] for m in by[s]}; palms = {o["palm"]: info[m]["upper"] for m in by[s] for o in info[m]["hands"].values()}; bad, shown = "", {}
+        if v := q.get("via"): joints[v["fore"]] = [v["joints"][x] for x in "EW"]
+    def ends(G, k): id = next(x for x in G if x in joints); Q = S.points(k, id); return [np.array(w) @ Q[t] for t, w in joints[id]]
+    for s, n, V, C in who:
+        pieces = {info[m]["own"]: [info[m]["own"]] for m in by[s]} | {u: [u, f] for m in by[s] for _, _, _, u, f, _ in stages(info[m])}; ids = {j: S.ids.index(j) for j in pieces}; palms = {o["palm"]: info[m]["upper"] for m in by[s] for o in info[m]["hands"].values()} | {info[m]["via"]["palm"]: info[m]["via"]["upper"] for m in by[s] if info[m].get("via")}; bad, shown = "", {}
         for j, v in enumerate(V):
-            op = {x: float(S.op[i + j, d]) for x, d in ids.items()}; full = [x for x, o in op.items() if o > .999]; some = [x for x, o in op.items() if .001 < o <= .999]; h = [x for x in palms if S.op[i + j, S.ids.index(x)] > .001]; need = [x for x in full if x in palms.values()]; shown[v] = full
-            if not full or some or (len(full) != 1 and v != .5): bad = bad or f"{len(full)} whole and {len(some)} half visible arms at {say(P[i + j])}"
-            elif (len(h) != len(need) if v != .5 else not len(need) <= len(h) <= 2): bad = bad or f"{len(h)} hands on {len(need)} arms at {say(P[i + j])}"
+            op = {x: float(S.op[i + j, d]) for x, d in ids.items()}; full = [x for x, o in op.items() if o > .999]; some = [x for x, o in op.items() if .001 < o <= .999]; h = [x for x in palms if S.op[i + j, S.ids.index(x)] > .001]; need = [x for x in full if x in palms.values()]; shown[v] = full; step = v in C
+            if not full or some or (len(full) != 1 and not step): bad = bad or f"{len(full)} whole and {len(some)} half visible arms at {say(P[i + j])}"
+            elif (len(h) != len(need) if not step else not len(need) <= len(h) <= 2): bad = bad or f"{len(h)} hands on {len(need)} arms at {say(P[i + j])}"
         R.add("switch", n, 0 if not bad else 1, 0, not bad, note=bad)
-        for a, b, name in ((1, 2, "begins"), (5, 7, "changes")):
+        for a, b, name in [(1, 2, "begins")] * (V[1] < arms.WAKE) + [(V.index(round(c - .0015, 4)), V.index(round(c + .0015, 4)), "changes" + (f" {c:.2f}" if len(C) > 1 else "")) for c in C]:
             A, B = ([x for g in shown[V[k]] for x in pieces[g]] for k in (a, b))
             if ":" in n or A == B or not A or not B: continue
             A, B = (A[:1], B) if name == "begins" else (A, B)
             z = np.concatenate([S.points(i + k, x) for k, G in ((a, A), (b, B)) for x in G]); box = (*(z.min(0) - 20), *(z.max(0) + 20)); x, y = _edge(S, i + a, A, box), _edge(S, i + b, B, box)
-            if name == "changes": x, y = (e[(e - w) @ arms._unit(w - c) < 0] for e, G, k in ((x, A, a), (y, B, b)) for c, w in [ends(G, i + k)])      # (from the cuff on it is another hand: that is what the switch is for)
-            d = _apart(x, y) / r; lim = LIM["free_jump"]["+" in n] if name == "changes" and info[by[s][0]].get("free") else LIM["switch_jump"]; ok = d <= lim; R.add("switch", f"{n} {name}", round(d, 3), lim, ok, note="" if ok else f"the arm jumps by this many half face widths at {say(P[i + b])}")
+            if name != "begins": x, y = (e[(e - w) @ arms._unit(w - c) < 0] for e, G, k in ((x, A, a), (y, B, b)) for c, w in [ends(G, i + k)])      # (from the cuff on it is another hand: that is what the switch is for)
+            d = _apart(x, y) / r; lim = LIM["free_jump"]["+" in n or name != "begins" and len(C) > 1 and not name.endswith(f"{C[0]:.2f}")] if name != "begins" and info[by[s][0]].get("free") else LIM["switch_jump"]; ok = d <= lim; R.add("switch", f"{n} {name}", round(d, 3), lim, ok, note="" if ok else f"the arm jumps by this many half face widths at {say(P[i + b])}")
         i += len(V)
+
+
+def bend(m3, info, r, R):
+    """how far a drawing is bent on any way, in degrees from what it was drawn for, and how much of its cloth is drawn out or crushed: the pattern of a sleeve bears a third of a turn, then its braid tangles and its cuff tears off"""
+    if not any(q.get("free") for q in info.values()): return
+    home = Shot(m3, [{}] + [{q["param"]: 1} for q in info.values()]); V = np.round(np.arange(.03, 1, .03), 3); T = {}
+    for i, q in enumerate(info.values()):
+        v = q.get("via"); T[q["upper"]] = (q["fore"], *[(id, *_hold(home.points(i + 1, id), home.T[home.ids.index(id)], np.array(q[x]))) for id, x in ((q["upper"], "S"), (q["fore"], "E"), (q["fore"], "W"))], arms.wrap(arms.ang(np.subtract(q["W"], q["E"])) - arms.ang(np.subtract(q["E"], q["S"]))))
+        S_, E, W = q["hang"]; T[q["go"][0]] = (q["go"][1], *[(id, *_hold(home.points(0, id), home.T[home.ids.index(id)], np.array(x))) for id, x in ((q["go"][0], S_), (q["go"][1], E), (q["go"][1], W))], arms.wrap(arms.ang(np.subtract(W, E)) - arms.ang(np.subtract(E, S_))))
+        if v: T[v["upper"]] = (v["fore"], *[(id, *v["joints"][x]) for id, x in ((v["upper"], "S"), (v["fore"], "E"), (v["fore"], "W"))], arms.wrap(arms.ang(np.subtract(v["W"], v["E"])) - arms.ang(np.subtract(v["E"], v["S"]))))
+    for s in "rl":
+        L = ways(info, s)
+        if not L: continue
+        P = [at(v) for _, at, _ in L for v in V]; S = Shot(m3, P); at = lambda k, j: np.array(j[2]) @ S.points(k, j[0])[j[1]]
+        for i, (n, *_) in enumerate(L):
+            worst, rag = (0.0, 0, ""), (0.0, 0, "")
+            for j in range(len(V)):
+                k = i * len(V) + j
+                for up, (fo, a, b, c, own) in T.items():
+                    if up in S.ids and S.op[k, S.ids.index(up)] > .5: x, y, z = (at(k, t) for t in (a, b, c)); worst = max(worst, (abs(arms.wrap(arms.ang(z - y) - arms.ang(y - x) - own)), k, up)); rag = max(rag, (_ragged(S, k, fo), k, fo))
+            lim = LIM["arm_bend"]; ok = worst[0] <= lim[0] and rag[0] <= lim[1]; R.add("bend", f"arm {n}", [round(worst[0]), round(rag[0], 2)], lim, ok, note="" if ok else f"{worst[2]} is bent by this many degrees from what it was drawn for at {say(P[worst[1]])}" if worst[0] > lim[0] else f"the pattern of {rag[2]} tangles at {say(P[rag[1]])}: this share of it is drawn out or crushed")
+
+
+def _ragged(S, k, id):
+    """the share of a cloth whose pattern is no longer what was drawn: three times as long one way as the other, against the picture itself, or turned over"""
+    d = S.ids.index(id); T, P, U = S.T[d], S.points(k, id), S.U[d] * _paper(S, d); e = lambda X: np.stack([X[T[:, 1]] - X[T[:, 0]], X[T[:, 2]] - X[T[:, 0]]], -1); A, B = e(U), e(P); D = np.linalg.det(A); ok = np.abs(D) > 1e-6; J = B[ok] @ np.linalg.inv(A[ok]); w = np.abs(D[ok]); s = np.linalg.svd(J, compute_uv=False); return float(w[s[:, 0] > 3 * np.maximum(s[:, 1], 1e-9)].sum() / max(w.sum(), 1e-9))
+
+
+def _paper(S, d): t = S.tex(S.j["texture"][d], 1.0); return np.array([t.shape[1], t.shape[0]], float)
 
 
 def elbow(L, k, E, r, upper, fore, width=220):
@@ -190,7 +256,7 @@ def poses_of(q):
 
 def moving(m3, info, r, R, S0):
     for n, q in info.items():
-        C = q["side"].upper(); free = q.get("free"); S_, E, W = (np.array(q[k]) for k in "SEW"); T = poses_of(q); half = [{q["param"]: v} for v in (.5011, .65, .8)]; L = Look(m3, q, T + half); S = L.S; L.a, L.b = S_ + .4 * (E - S_), E + .6 * (W - E)
+        C = q["side"].upper(); free = q.get("free"); S_, E, W = (np.array(q[k]) for k in "SEW"); T = poses_of(q); at_ = q.get("at", .5); half = [{q["param"]: v} for v in ((.5011, .65, .8) if at_ == .5 else (at_ + .002, at_ + .12, at_ + .24))]; L = Look(m3, q, T + half); S = L.S; L.a, L.b = S_ + .4 * (E - S_), E + .6 * (W - E)
         if not free: rad = elbow(L, 0, E, q["radius"], q["upper"], q["fore"])[0] * q["radius"]
         if not free: z = [(*elbow(L, k, E, rad, q["upper"], q["fore"]), k) for k in range(1, S.n)]; lo, hi = min(z), max(z, key=lambda v: v[1]); G = Shot(m3, [{}, *({q["param"]: v} for v in (.03, .15, .3, .4989))]); g = Look.__new__(Look); g.S = G; hs, he, hw = (np.array(v) for v in q["hang"]); g.a, g.b = hs + .4 * (he - hs), he + .6 * (hw - he); y = [(*elbow(g, k, he, q["radius"], *q["go"]), k) for k in range(1, G.n)]
         for part, (a, ka), (b, kb), P in () if free else ((n, (lo[0], lo[2]), (hi[1], hi[2]), L.P), (n + " going", (min(y)[0], min(y)[2]), max((v[1], v[2]) for v in y), [{}, *({q["param"]: v} for v in (.03, .15, .3, .4989))])): ok = a >= LIM["elbow"][0] and b <= LIM["elbow"][1]; R.add("elbow", part, [round(a, 2), round(b, 2)], LIM["elbow"], ok, note="" if ok else f"a gap or a pinch at {say(P[ka])}" if a < LIM["elbow"][0] else f"a knuckle stands out at {say(P[kb])}")
@@ -215,7 +281,7 @@ def moving(m3, info, r, R, S0):
             if v > worst[0]: worst = (v, k, max(hid, key=hid.get))
         ok = worst[0] <= LIM["through"]; R.add("through", n, round(worst[0], 3), LIM["through"], ok, note="" if ok else f"{worst[2]} lies over the raised arm at {say(L.P[worst[1]])}, and the arm should lie over the {q['over']}")
         for h, o in q["hands"].items():
-            if "thing" in o: _grip(m3, n, q, h, o, r, R, T + half[2 if free and q.get("both") else 1:])      # (what comes up between two hands is gripped when it has its size)
+            if "thing" in o: _grip(m3, n, q, h, o, r, R, T + half[1:])
 
 
 def under(S, own, sheets, r, width=900):
@@ -229,14 +295,15 @@ def under(S, own, sheets, r, width=900):
     return worst
 
 
-def comes_and_goes(m3, info, things, R):
-    """what is held is neither there nor gone from one frame to the next: the largest step in a tenth of a change, of its opacity, or of its size if it comes with a pop. That one is never seen half transparent, gets a little too large, and settles"""
+def comes_and_goes(m3, info, things, r, R):
+    """what is held is neither there nor gone from one frame to the next: the largest step in a tenth of a change, of its opacity, or of its size if it comes with a pop. That one is never seen half transparent; it is nearly whole when it comes, low, where the hand is on its way, gets a little too large, and settles"""
     V = [round(v, 3) for v in np.arange(0, 1.001, .02)]; J = [(n, q["hands"][h]["thing"], {q["param"]: 1} if h != q["hand"] or z else {}, (q["hands"][z or h]["param"]) if h != q["hand"] or z else q["param"]) for n, q in info.items() for h in q["hands"] if "thing" in q["hands"][h] for z in ([None] if h != q["hand"] else [None, *[k for k in q["hands"] if k != h]])]
     if not J: return
     S = Shot(m3, [{**up, k: v} for _, _, up, k in J for v in V])
     for i, (n, id, up, k) in enumerate(J):
         d = S.ids.index(id); o = S.op[i * len(V):(i + 1) * len(V), d]; q = info[n]; pop = things[next(h["thing_name"] for h in q["hands"].values() if h.get("thing") == id)].comes == "pop"
-        if pop: z = np.array([_size(S, i * len(V) + j, id) for j in range(len(V))]); z = z / max(z[0] * (o[0] > 0), z[-1] * (o[-1] > 0), 1e-9); veil = bool(((o > .02) & (o < .98) & (z > .05)).any()); w = float(np.abs((o * z)[5:] - (o * z)[:-5]).max()); top = float((o * z).max()); lim = LIM["held_pop"]; ok = not veil and w <= lim[0] and lim[1] <= top <= lim[2]; R.add("switch", f"{n} {id} by {k.removeprefix('Param')}", [round(w, 2), round(top, 2)], lim, ok, note="" if ok else "what she holds is half transparent on its way" if veil else "what she holds is there in one frame and gone in the next" if w > lim[0] else "what she holds does not get a little too large and settle"); continue
+        if pop:
+            g = np.array(next(h["grip"] for h in q["hands"].values() if h.get("thing") == id)); z = np.array([_size(S, i * len(V) + j, id) for j in range(len(V))]); z = z / max(z[0] * (o[0] > 0), z[-1] * (o[-1] > 0), 1e-9); veil = bool(((o > .02) & (o < .98)).any()); on = np.flatnonzero(o > .5); w = float(z[on].min()); top = float(z[on].max()); go = k == q["param"]; tr, wt = _hold(S.points(i * len(V) + int(on[-1]), id), S.T[d], g); far = [wt @ S.points(i * len(V) + int(x), id)[tr] for x in (on[0], on[-1])]; far = float(np.hypot(*(far[1] - far[0]))) / r if go else 1.0; lim = LIM["held_pop"]; ok = not veil and w >= lim[0] and lim[1] <= top <= lim[2] and far >= lim[3]; R.add("switch", f"{n} {id} by {k.removeprefix('Param')}", [round(w, 2), round(top, 2), round(far, 2)], lim, ok, note="" if ok else "what she holds is half transparent on its way" if veil else "what she holds is a toy between her fingers when it comes: it has to be there nearly whole" if w < lim[0] else "it comes to be there where it stays: it has to come up with the hand, this many half face widths at least" if far < lim[3] else "what she holds does not get a little too large and settle"); continue
         w = float(np.abs(o[5:] - o[:-5]).max()); ok = w <= LIM["held_step"]; R.add("switch", f"{n} {id} by {k.removeprefix('Param')}", round(w, 2), LIM["held_step"], ok, note="" if ok else "what she holds is there in one frame and gone in the next")
 
 
@@ -271,6 +338,6 @@ def _grip(m3, n, q, h, o, r, R, T):
 def check(cast, m3, info, f, R):
     q = info.get("arms") or {}; r = f["head"]["R"]; hanging(m3, info.get("hanging", {}), q, r, R)
     if not q: return
-    comes_and_goes(m3, q, arms.load(cast)[2], R); meet(m3, q, r, R); S0 = dict(body=[i for i, k in info["cels"].items() if cast.parts.get(k, {}).get("on") == "body"]); files(cast, f, q, R); S = Shot(m3, [{}])
+    comes_and_goes(m3, q, arms.load(cast)[2], r, R); meet(m3, q, r, R); bend(m3, q, r, R); cuffs(m3, q, r, R); S0 = dict(body=[i for i, k in info["cels"].items() if cast.parts.get(k, {}).get("on") == "body"]); files(cast, f, q, R); S = Shot(m3, [{}])
     for own in dict.fromkeys(p["own"] for p in q.values()): v, id = under(S, own, info["sheets"], r); ok = v <= LIM["under"]; R.add("through", f"under {info['sheets'][own][1]}", round(v, 2), LIM["under"], ok, note="" if ok else f"{id} ends where the arm hung on it, along this many half face widths: with the arm up there is a hole", ticket="" if ok else f"The {info['sheets'][id][1]} goes on complete underneath the arm, with its own outline, folds and shade.")
     switches(m3, q, r, R); moving(m3, q, r, R, S0); rest(cast, m3, q, r, R); bends(m3, q, r, R); passed_on(cast, m3, q, r, R)
