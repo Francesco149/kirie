@@ -1,6 +1,6 @@
 """A picture of an arm in a new pose, made by a language model alone: first the arms that the user's own picture of her shows are traced (`Ref`), then a pose is composed of them and drawn on her whole figure (`Design`).
 
-    python -m kirie.easel_design RUN --design POSE[,..] [--draft] [--by ..]           the picture of a pose of [designs.*] -> draw/design/POSE/*.txt (shapes), arms/own_design/POSE.png
+    python -m kirie.easel_design RUN --design POSE[,..] [--draft] [--by ..]           the picture of a pose of [designs.*] -> draw/design/POSE/*.txt (shapes), arms/design/POSE.png
     python -m kirie.easel_design RUN --ref [PART,..] [--by claude:opus:medium]        trace what [traces.*] of the character file names in ref.png -> draw/ref/PART.txt
 
 [traces.NAME]  part = "what it is", box = [x, y, size] the window of ref.png it lies in, hidden, without. Back to front in the order of the file."""
@@ -235,8 +235,8 @@ BOX, PX = (-575.0, 330.0, 4700.0, 6266.67), 1.0819521                           
 
 
 def export(B):
-    """arms/design/POSE.png and .json, as the easel for arms traces them; the shapes themselves lie in draw/design/POSE"""
-    d = B.cast.run / "arms/own_design"; d.mkdir(parents=True, exist_ok=True); im = B.window_(BOX, 4344); Image.fromarray(im).save(d / f"{B.pose}.png"); (d / f"{B.pose}.json").write_text(json.dumps(dict(at=list(BOX[:2]), px=PX, drawn="draw/design/" + B.pose))); print(f"  arms/own_design/{B.pose}.png {im.shape[1]} x {im.shape[0]}")
+    """arms/design/POSE.png and .json, as the easel for arms traces them (a design from elsewhere that lies there stays: then arms/own_design); the shapes themselves lie in draw/design/POSE"""
+    f = B.cast.run / f"arms/design/{B.pose}.json"; d = f.parent if not f.exists() or json.loads(f.read_text()).get("drawn") else B.cast.run / "arms/own_design"; d.mkdir(parents=True, exist_ok=True); im = B.window_(BOX, 4344); Image.fromarray(im).save(d / f"{B.pose}.png"); (d / f"{B.pose}.json").write_text(json.dumps(dict(at=list(BOX[:2]), px=PX, drawn="draw/design/" + B.pose))); print(f"  {d.name}/{B.pose}.png {im.shape[1]} x {im.shape[0]}")
 
 
 # -- judges ------------------------------------------------------------------------------------------------------------------
@@ -294,14 +294,16 @@ def sabotage(run, pose, old=None):
     print(f"{c} of {t_} caught"); return c == t_
 
 
-def main():
-    ap = argparse.ArgumentParser(prog="kirie.easel_design", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("--ref", nargs="?", const="", metavar="PARTS"); ap.add_argument("--by", default="claude:opus:medium"); ap.add_argument("--minutes", type=float, default=25); ap.add_argument("--mend", action="store_true"); ap.add_argument("--design", metavar="POSE", help="the picture of a pose of [designs.*]: the draft, and a session that goes over it"); ap.add_argument("--draft", action="store_true", help="the draft alone, for nothing"); ap.add_argument("--say", default=""); ap.add_argument("--tag", default=""); ap.add_argument("--sabotage", metavar="POSE"); ap.add_argument("--rejected", metavar="RUN", help="with --sabotage: a run whose first drawn hand must not pass either"); ap.add_argument("--serve"); ap.add_argument("--dir"); ap.add_argument("--log")
-    a = ap.parse_args()
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="kirie.easel_design", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("--ref", nargs="?", const="", metavar="PARTS"); ap.add_argument("--by", help="who draws: claude:opus:medium for --ref, claude:opus:high for --design"); ap.add_argument("--minutes", type=float, default=25); ap.add_argument("--mend", action="store_true"); ap.add_argument("--design", metavar="POSE", help="the picture of a pose of [designs.*]: the draft, and a session that goes over it"); ap.add_argument("--draft", action="store_true", help="the draft alone, for nothing"); ap.add_argument("--say", default=""); ap.add_argument("--tag", default=""); ap.add_argument("--sabotage", metavar="POSE"); ap.add_argument("--rejected", metavar="RUN", help="with --sabotage: a run whose first drawn hand must not pass either"); ap.add_argument("--serve"); ap.add_argument("--dir"); ap.add_argument("--log")
+    a = ap.parse_args(argv)
     if a.serve == "ref": return easel.serve(lambda: Ref(a.run, a.dir), a.log)
     if a.serve: return easel.serve(lambda: Design(a.run, a.serve, sub=a.tag), a.log, TOOLS)
+    a.by = a.by or f"claude:opus:{'high' if a.design else 'medium'}"
     if a.sabotage: sys.exit(0 if sabotage(a.run, a.sabotage, a.rejected and rejected(a.rejected)) else 1)
     if a.design: [design(a.run, p, a.by, a.minutes, a.draft, a.say, a.tag) for p in a.design.split(",")]; return
     if a.ref is not None: return trace(a.run, [p for p in a.ref.split(",") if p], a.by, a.minutes, a.mend)
+    ap.print_usage()
 
 
 if __name__ == "__main__": main()
