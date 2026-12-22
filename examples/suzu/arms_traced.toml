@@ -236,7 +236,7 @@ part = "her left hand under the mug, the thumb on its front"
 holds = "mug"
 
 [things.tea]
-comes = "grow"                  # out of her closing hand, springily
+comes = "behind"                # she takes it from behind her hip, whole
 straw = [[1024.7, 2214.0], [988.3, 1909.0]]      # the hole it stands in and its tip, pixels of the master. Its shapes are called straw.. on the easel, so it is a piece of its own and can lean
 part = "a clear cup of bubble tea with a lid and a lilac straw"
 upright = 1.0

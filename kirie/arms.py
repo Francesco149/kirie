@@ -91,7 +91,7 @@ def load(cast):
         p = _pic(d / "things" / f"{m}.png", ("grip", "axis")); things[n] = Thing(n, p, np.array(p.j["grip"], float), _unit(p.j["axis"]), float(t.get("upright", 0)), _pic(d / "things" / f"{m}_swing.png", ("root",)) if t.get("swing") else None, t.get("swing") or {}, t.get("is") or t.get("same"), t.get("comes") or T["things"][m].get("comes"), f("straw", ("foot", "tip")), f("front"), picture=m, rises=t.get("rises", T["things"][m].get("rises")))
         if things[n].straw: things[n].lean = float(t["lean"]) if "lean" in t else _leans(things[n], d / "things" / f"{n}.json") if m != n else 0.0
     for n, t in things.items():
-        if t.comes not in (None, "pop", "fade", "grow"): raise Bad(f"[things.{n}] comes = {t.comes!r}: \"grow\", \"pop\" or \"fade\"")
+        if t.comes not in (None, "pop", "fade", "grow", "behind"): raise Bad(f"[things.{n}] comes = {t.comes!r}: \"grow\", \"behind\", \"pop\" or \"fade\"")
     for n, t in T.get("hands", {}).items():
         q = d / "hands" / n; holds = t.get("holds"); p = _pic(q / "palm.png", ("W", "dir", "width", *(("grip", "axis") if holds else ())))
         if holds and holds not in things: raise Bad(f"[hands.{n}] holds {holds!r}, and there is no [things.{holds}]")
@@ -312,7 +312,7 @@ def rig(cast, *a):
     if len(free) > 1: raise Bad("arms: some poses are drawn with a round joint and some without (\"free\" in the json of upper.png and fore.png): all of a character's have to be of one kind")
     if free != {True}: return Rig(cast, *a)
     if any(p.via for p in P):
-        from .arms_both import Both; return Both(cast, *a)
+        from .arms_both import Both; from .arms_fetch import Fetch; return (Fetch if any(t.comes == "behind" for t in load(cast)[2].values()) else Both)(cast, *a)
     from .arms_free import Free; return Free(cast, *a)
 
 
@@ -532,7 +532,7 @@ class Rig:
         for p in self.poses: p.key == p.name and E.append(dict(name=f"pose_{p.name}", entries=[dict(parameter=f"@param:{self.param(p)}", value=1, blend="Add")]))
         for s in "rl":
             for h in dict.fromkeys(h for p in (*self.of(s), *([self.down[s]] if s in self.down else [])) for h in p.hands if h != p.hand): E.append(dict(name=f"hand_{s}_{h}", entries=[dict(parameter=f"@param:ParamHand{s.upper()}_{h}", value=1, blend="Add")]))
-        return [dict(name="expression.create", args=dict(fadeIn=t, fadeOut=t, **e)) for e in E for t in [1.0 if any(e["name"] == f"pose_{p.name}" and self.hands[p.hand].holds and self.things[self.hands[p.hand].holds].comes == "grow" for p in self.poses) else .6 if e["name"].startswith("pose") and any(p.via for p in self.poses) else .45 if e["name"].startswith("pose") or any(self.hands[p.hand].holds or self.hands[h].holds for p in self.poses for h in p.hands[1:] if e["name"] == f"hand_{p.side}_{h}") else .2]]
+        return [dict(name="expression.create", args=dict(fadeIn=t, fadeOut=t, **e)) for e in E for t in [1.0 if any(e["name"] == f"pose_{p.name}" and self.hands[p.hand].holds and self.things[self.hands[p.hand].holds].comes in ("grow", "behind") for p in self.poses) else .6 if e["name"].startswith("pose") and any(p.via for p in self.poses) else .45 if e["name"].startswith("pose") or any(self.hands[p.hand].holds or self.hands[h].holds for p in self.poses for h in p.hands[1:] if e["name"] == f"hand_{p.side}_{h}") else .2]]
 
 
 def words(cast):
