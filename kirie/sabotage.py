@@ -91,7 +91,7 @@ def heavy(): t = rig.grid; rig.grid = lambda a, step, *b, **k: t(a, .5 * step, *
 def stiff(): rig.HAIR[:] = [("ParamBreath", 1, "X")]
 def torn():
     h = rig._hang
-    def bad(*a): g = h(*a); w = lambda V, f, s, t: g(V, f, s, t) + np.c_[np.where((V[:, 1] // 130) % 2 == 0, 1, -1) * 60 * abs(s), 0 * V[:, 0]]; w.sag = g.sag; return w
+    def bad(*a): g = h(*a); w = lambda V, f, s, t: g(V, f, s, t) + np.c_[np.where((V[:, 1] // 130) % 2 == 0, 1, -1) * 60 * abs(s), 0 * V[:, 0]]; w.sag, w.long = g.sag, g.long; return w
     rig._hang = bad
 
 
@@ -105,7 +105,7 @@ def sliced(c):
 CELS = [(moved, ("place", "restack")), (grown, ("place", "restack")), (veiled, ("veil",)), (boxed, ("backdrop",)), (cut, ("cut",)), (hole, ("hole",)), (doubled, ("double",)), (spilled, ("spill",)), (one_eyed, ("pair",)), (ringed, ("ring",)), (framed, ("frame",)), (lost, ("restack",)), (long_nape, ("nape",)), (collar, ("chest",)), (sliced, ("finish",)), (long_brow, ("even",)), (turned_brow, ("even",)), (raised_eye, ("even",))]
 RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (loose_back, ("travel",)), (corner, ("bend",)), (sticker, ("seat",)), (sliding, ("stand",)), (rubber, ("stand",)), (short_neck, ("bare", "gap")), (floating_lid, ("lid",)), (stiff, ("physics",)), (torn, ("stretch", "fold")), (open_shut, ("shut",)), (two_lashes, ("ghost lash",)), (iris_stays, ("leak",)), (crossed, ("gaze",)), (parted, ("seam",)), (wide_inside, ("ghost",)), (shifted, ("rest",)), (heavy, ("size",)), (stops_short, ("window",)), (crooked, ("even",)), (longer, ("even",)), (lifted, ("even",))]
 # what a fault needs to be one: a whole figure, something worn on the head, long hair, tails, an inside of the hair drawn in code
-NEED = {stops_short: lambda c: "hair_back" in c.parts and "hair_long" not in c.parts and any(p.get("rides") == "hair_back" for p in c.parts.values()), sliding: lambda c: bool(c.sheets()), rubber: lambda c: bool(c.sheets()), sticker: lambda c: any(_worn(p, k) for k, p in c.parts.items()), wide_inside: lambda c: {"hair_long", "hair_back"} <= c.parts.keys(), long_nape: lambda c: c.parts.get("hair_back", {}).get("code") and "hair_long" not in c.parts, shifted: lambda c: "hair_front" in c.parts}
+NEED = {collar: lambda c: bool(c.opt("bust")), stops_short: lambda c: "hair_back" in c.parts and "hair_long" not in c.parts and any(p.get("rides") == "hair_back" for p in c.parts.values()), sliding: lambda c: bool(c.sheets()), rubber: lambda c: bool(c.sheets()), sticker: lambda c: any(_worn(p, k) for k, p in c.parts.items()), wide_inside: lambda c: {"hair_long", "hair_back"} <= c.parts.keys(), long_nape: lambda c: c.parts.get("hair_back", {}).get("code") and "hair_long" not in c.parts, shifted: lambda c: "hair_front" in c.parts}
 
 
 def _copy(run, d):
