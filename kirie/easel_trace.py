@@ -30,7 +30,7 @@ from .easel_whole import Tall
 from .pose import Arm
 from .rig import cel
 
-LIM = dict(swing=9.0, swell=.10, same=11.0, slip=45, hole=2600, turn=(-20, 20), gap=.015, tuck=.25, inside=.05, behind=.02, thin=(.55, .95), pair=14.0)
+LIM = dict(swing=9.0, swell=.10, same=11.0, slip=45, hole=2600, turn=(-20, 20), gap=.015, tuck=.25, under=.15, inside=.05, behind=.02, thin=(.55, .95), pair=14.0)
 LIMS = tall.easel.LIM
 HAND = "palm|thumb|index|middle|ring|pinky|nail|wrist|hand|web|mid_|g[0-9]"
 
@@ -155,7 +155,7 @@ class Traced(Tall):
             t = T.get("things", {}).get(self.held, {}); f = [add(f"{self.hand[s]}_fingers", s, f"what of the hand lies OVER the {self.held}: {H[self.hand[s]]['part']}. The fingers (or the thumb) that are before it, with their nails, and the piece of the hand they grow out of, as far as it covers the {self.held}'s edge and all lines between the fingers are on it", "", f"no wrist, no cuff, nothing of the hand that lies behind the {self.held}", "Where this part ends on the hand itself there is no line in the design: it ends there without ink, skin on skin, in a calm bow; the rest of the hand, which is the next part, goes on beneath it") for s in self.sides_] if self.held else []; g0 = f + ([add(self.held, None, f"{t['part']}. All of it, a complete drawing", "Behind the fingers it is complete: its wall, what is in it, its lights go on there as if nobody held it", "no fingers, no shadow that a finger throws on it unless it is a small one close beside the finger")] if self.held else []); g1 = []; g2 = []; g3 = []
             for s in self.sides_:
                 j, q, h = self.J[s], tag(s), self.hand[s]; g1.append([add(f"{P}_fore{q}", s, f"the FOREARM of {where(s)} in its sleeve, with the cuff: {a['part']}. From the elbow up to the near rim of the cuff's opening", "", "nothing of the upper arm, no hand, nothing of the inside of the cuff that is seen behind the hand (its far rim and the dark opening are a part of their own)", f"It turns about the elbow at {at(j['E'])} (inside the cloth). It has the whole outline of the elbow that is seen, both its long sides, all of the braid. Where it lies on the upper arm the line between them is its edge. Where the design has no line between forearm and upper arm, your fill ends without ink, cloth on cloth: the upper arm goes on beneath it. A fold or shadow that lies on both is drawn on both")])
-                g2.append([add(f"{h}_palm", s, f"the HAND: {H[h]['part']}" + (f". Here: all of it that is not on `{h}_fingers` yet: back of the hand or palm, heel, wrist, what looks out behind the {self.held}" if self.held else ". All of it"), (f"Under `{h}_fingers` the hand goes on by a finger's width or more, plain skin. " if self.held else "") + f"Under the cuff the wrist goes on by {60 + int(.25 * 270)} pixels or more, as wide as it is, towards {at(j['E'])}", "no sleeve, no cuff"), add(f"{P}_cuff{q}", s, "what is seen of the INSIDE of the cuff, behind the hand: the far rim of its opening and the dark cloth inside it, often only a small dark corner on both sides of the wrist", "It is one piece, the whole opening: it goes on behind the wrist from the one side to the other, and under the near rim of the forearm's cuff by 40 pixels", "no hand, nothing of the outside of the cuff but its far rim")])
+                g2.append([add(f"{h}_palm", s, f"the HAND: {H[h]['part']}" + (f". Here: all of it that is not on `{h}_fingers` yet: back of the hand or palm, heel, wrist, what looks out behind the {self.held}" if self.held else ". All of it"), (f"Under `{h}_fingers` the hand goes on by a finger's width or more, plain skin. " if self.held else "") + f"Under the cuff the wrist goes on by {int(.22 * self.man.hand)} pixels or more, as wide as it is, towards {at(j['E'])}", "no sleeve, no cuff"), add(f"{P}_cuff{q}", s, "what is seen of the INSIDE of the cuff, behind the hand: the far rim of its opening and the dark cloth inside it, often only a small dark corner on both sides of the wrist", "It is one piece, the whole opening: it goes on behind the wrist from the one side to the other, and under the near rim of the forearm's cuff by 40 pixels", "no hand, nothing of the outside of the cuff but its far rim")])
                 g3.append([add(f"{P}_upper{q}", s, f"the UPPER ARM of {where(s)} in its sleeve: what is seen of it behind and beside the forearm", f"Under the forearm it goes on as the cloth of a bent arm would: past the elbow at {at(j['E'])} by nearly half its width, ending there in a full soft bow, closed with ink, which nowhere looks out from behind the forearm. At its top it goes on under the collar band of the sweater, up to its shoulder at {at(j['S'])} and a little beyond, closed there in a smooth round cap", "no forearm, no collar band", "It is a whole sleeve, wide enough to belong to the forearm, also where little of it is seen")])
             G = [[g0]] if g0 else []; G += [g1, g2 + g3]
         self.waves = G; gone = {f"arm_{s}" for s in self.sides_} | ({"arm_l"} if self.both else set()); self.was = {p: self.layers.get(p) for p in ("arm_r", "arm_l")}
@@ -337,8 +337,8 @@ class Traced(Tall):
             z = self.mask([upper], (*(S - 30), *(S + 30)), 4).mean(); self.said["top"] = round(float(z), 2)
             if z < .9: say(S, 900, "elbow: the sleeve does not reach up to its shoulder joint (500,500), under the collar band")
         if part == palm:
-            v = _unit(E - W); w = self.across(part, W + .2 * 270 * -v, v); t = np.linspace(0, LIM["tuck"] * max(w, 150), 9); P = W + t[:, None] * v; z = float(self.on(part, P).mean()); self.said["wrist"] = round(z, 2); self.said["wide"] = round(w)
-            if z < .99: say(W, 800, f"wrist: it goes on under the cuff by a fourth of its width at least, from 500,500 towards {500 + v[0] * 90:.0f},{500 + v[1] * 90:.0f} and beyond, or it ends in the open when the hand turns")
+            v = _unit(E - W); w = self.across(part, W + .2 * 270 * -v, v); t = np.linspace(0, max(LIM["tuck"] * w, LIM["under"] * self.man.hand), 9); P = W + t[:, None] * v; z = float(self.on(part, P).mean()); self.said["wrist"] = round(z, 2); self.said["wide"] = round(w)
+            if z < .99: say(W, 800, f"wrist: it goes on under the cuff by a fourth of its width and a seventh of the hand's length at least, from 500,500 towards {500 + v[0] * 90:.0f},{500 + v[1] * 90:.0f} and beyond, or it ends in the open when the hand turns")
             f_ = f"{self.hand[s]}_fingers"
             if self.held and have(f_):                                                     # the open rim of the fingers' part lies on this one
                 a = self.frame_of(f_); k = a[2] / 700; b = (a[0], a[1], a[0] + a[2], a[1] + a[2]); m, p, t_ = self.mask([f_], b, k), self.mask([part], b, k), self.mask([self.held], b, k); q = Layer("i"); g = self.layers[f_]; q.shapes = [*[Shape(x.id, x.kind, x.P, x.corner, x.color, alpha=0.0) for x in g.shapes if x.kind == "fill"], *[x for x in g.shapes if x.kind in ("edge", "ink")]]; i = q.render(b[:2], k, m.shape[::-1], 1)[1] > .4; rim = m & ~nd.binary_erosion(m) & (_far(i) > 5) & ~t_; v_ = float((rim & ~nd.binary_erosion(p, iterations=3)).sum() / max(rim.sum(), 1)) if rim.sum() > 10 else 0.0; self.said["seam"] = round(v_, 2)
@@ -427,6 +427,25 @@ class Traced(Tall):
                     if len(j) * 2 < 2 * self.line or not open_[max(j[0] - 6, 0):j[-1] + 7].any(): continue
                     j = np.arange(max(j[0] - 4, 0), min(j[-1] + 5, len(P))); c = P[j]; r = max(2, len(c) // 10); c, w = c[::r], W[j][::r]; g = max(fills, key=lambda b: sum(cv2.pointPolygonTest(np.float32(b.curve(4.0)[0]), (float(x), float(y)), False) >= 0 for x, y in c)); F.shapes.append(Shape(f"seam{n}", "ink", c, [False] * len(c), self.ink, (g.id,), [float(v) for v in w])); n += 1
 
+    def _same(self):
+        """the same thing in another pose (`same` in the character file) has the same colours: what is in it was painted a little darker or lighter there"""
+        o = self.cast.t.get("things", {}).get(self.held, {}).get("same"); f = self.cast.run / "draw/arms" / f"{o}.txt"
+        if not o or not f.exists() or self.held not in self.layers: return
+        L = Layer(o); L.shapes = [tall.parse(l) for l in f.read_text().splitlines() if l.strip()]; hue = lambda c: (lambda v: (np.hypot(v[1], v[2]), np.degrees(np.arctan2(v[2], v[1]))))(lab(np.float32([[c]]))[0, 0]); main = lambda S: max((s for s in S if s.kind == "fill" and s.color is not None and hue(s.color)[0] > 15), key=lambda s: float(np.prod(np.ptp(s.P, 0)))).color; a, b = np.array(main(self.layers[self.held].shapes), float), np.array(main(L.shapes), float)
+        for s in self.layers[self.held].shapes:
+            if s.color is not None and hue(s.color)[0] > 10 and abs((hue(s.color)[1] - hue(a)[1] + 180) % 360 - 180) < 25: s.color = tuple(float(v) for v in np.clip(np.array(s.color, float) + b - a, 0, 255))
+
+    def _scale(self, s):
+        """`scale` of a hand in the character file: larger or smaller than its design, about the wrist, with the shadows its fingers throw on the thing"""
+        k = float(self.cast.t.get("hands", {}).get(self.hand[s], {}).get("scale", 1))
+        if k == 1: return
+        W = self.J[s]["W"]; to = lambda P: W + k * (P - W); f = f"{self.hand[s]}_fingers"; near = None
+        if f in self.layers: F = self.frame_of(f); b = (F[0], F[1], F[0] + F[2], F[1] + F[2]); near = nd.binary_dilation(self.mask([f], b, 4), iterations=12)
+        for x in self.layers[self.held].shapes if self.held in self.layers and near is not None else []:
+            if x.kind == "shade" and x.color is not None and max(x.color) < 200 and max(x.color) > 60: q = ((x.P - F[:2]) / 4).astype(int); x.P = to(x.P) if ((q >= 0) & (q < near.shape[0])).all() and near[q[:, 1], q[:, 0]].mean() > .7 else x.P
+        for p in (f, f"{self.hand[s]}_palm"):
+            for x in self.layers[p].shapes if p in self.layers else []: x.P = to(x.P) if len(x.P) else x.P
+
     def settle(self):
         """the last hand on the ink: every line once more along the design's own, and a hand's outline as thin beside the sleeve's as an artist has it (an enlarged picture has it too thick): .7 of it, the lines inside half of that"""
         self.inked = {}
@@ -440,6 +459,7 @@ class Traced(Tall):
                 if S["blob"] > max(LIMS["blob"], S0["blob"]) or S["colour"] < S0["colour"] - .5: self.layers[p] = old
             self.calm(p)
         for s in self.sides_ if self.held else []: self._seam(s)
+        self._same(); [self._scale(s) for s in self.sides_ if not self.hang]
         for s in self.sides_:                                                              # one hand, one line: its two parts are measured together
             T = []
             for p in [p for p, q in self.names.items() if q == s and p in self.layers and self.layers[p].shapes]:
@@ -470,13 +490,13 @@ class Traced(Tall):
             if have(p): (self.dir / f"{p}.svg").write_text(self.layers[p].svg((self.W, self.H)))
         if self.hang: return self._hang(save, made)
         held = {}
-        if self.held and have(self.held): g, x = self.holds(); held = dict(grip=g - o, axis=x); save(f"things/{self.held}.png", self.layers[self.held], **held)
+        if self.held and have(self.held): g, x = self.holds(); held = dict(grip=g - o, axis=x); t = self.cast.t["things"][self.held]; save(f"things/{self.held}.png", self.layers[self.held], **held, **({"straw": np.array(t["straw"], float)} if "straw" in t else {}))
         for s in self.sides_:
             q = "_l" if self.both and s == "l" else ""; j = {k: v - o for k, v in self.J[s].items()}; h = self.hand[s]; v = _unit(j["W"] - j["E"])
             if have(p := f"{P}_upper{q}"): save(f"{P}/upper{q}.png", self.layers[p], S=j["S"], E=j["E"], free=True)
             if have(p := f"{P}_fore{q}"): save(f"{P}/fore{q}.png", self.layers[p], E=j["E"], W=j["W"], free=True)
             if have(p := f"{P}_cuff{q}"): save(f"{P}/cuff{q}.png", self.layers[p], E=j["E"], W=j["W"])
-            if have(p := f"{h}_palm"): wide = max(self.across(p, self.J[s]["W"] + t * v, v) for t in range(40, 520, 40)); save(f"hands/{h}/palm.png", self.layers[p], W=j["W"], dir=v, width=wide, side=s, **held)
+            if have(p := f"{h}_palm"): wide = max(self.across(p, self.J[s]["W"] + t * v, v) for t in range(40, 520, 40)); save(f"hands/{h}/palm.png", self.layers[p], W=j["W"], dir=v, width=wide, wrist=self.across(p, self.J[s]["W"], v), side=s, **({"view": w} if (w := self.cast.t["hands"][h].get("view")) else {}), **held)
             if have(p := f"{h}_fingers"): save(f"hands/{h}/fingers.png", self.layers[p])
             else: (d / f"hands/{h}/fingers.png").unlink(missing_ok=True)
         return made
