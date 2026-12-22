@@ -311,6 +311,7 @@ class Rig:
         """axes and opacity of what a hand holds while its pose comes"""
         return {self.param(p): (0, .5, .5 + FADE / 2, 1)}, lambda q: dict(angle=0.0, opacity=float(np.clip((q[self.param(p)] - .5) / (FADE / 2), 0, 1)))
 
+    def lean(self, a): return a                                                             # by how much a thing that should stand upright does not, as it is drawn
     def same(self, p, o): return False                                                      # (arms_free.py: one thing in two poses)
 
     def _tell(self, p, A, mid, r, long, H, n, **more):
@@ -320,7 +321,7 @@ class Rig:
         """one hand at the end of one forearm: laid on by its wrist and the direction it is drawn for; what it holds stands upright if it should, and the wrist gives way for it"""
         C = p.side.upper(); W = p.W; flip = -1.0 if h.side != p.side else 1.0; t = self.things.get(h.holds); f = ang(p.W - p.E); base = wrap(f - ang(h.dir * [flip, 1])); plain = first and h.name == p.hand; tag = "" if plain else f"_{p.name}_{h.name}"; n = f"{C}_{p.name}_{h.name}"; axis = grip = None
         if t:
-            axis = rot(h.axis * [flip, 1], base); lean = wrap(ang(axis) + 90); base -= t.upright * float(np.clip(lean, -50, 50)); axis = rot(h.axis * [flip, 1], base)
+            axis = rot(h.axis * [flip, 1], base); lean = self.lean(wrap(ang(axis) + 90)); base -= t.upright * float(np.clip(lean, -50, 50)); axis = rot(h.axis * [flip, 1], base)
             for w, (ax, fn) in turns.items():                                             # the hand turns back by what the arm turned. In a switch the forearm turns too far for any wrist: no further than 40 degrees
                 if t.upright: j = self._turn(f"Level{n}_{w}", j, W, ax, lambda q, fn=fn, w=w: -t.upright * (float(np.clip(fn(q), -40, 40)) if w[:2] in ("go", "di") else fn(q)))
         k = f"ParamHand{C}_"; out = 1 if p.side == "r" else -1

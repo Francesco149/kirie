@@ -153,13 +153,21 @@ def pinned(c):
 def kinked(c):
     """the bend is so short that the cloth inside it lies over itself"""
     from . import arms_free; t = arms_free.share; arms_free.share = lambda V, S, E, W, r, part=None, soft=None: t(V, S, E, W, .12 * r, part)
+def cut_off(c):
+    """the upper arms end where their forearms begin: nothing was drawn underneath"""
+    for p in arms.load(c)[0]:
+        u, o = p.upper, p.fore; q = "_l" if p.both and p.side == "l" else ""; a = u.a.copy(); M = np.float32([[o.box[2] / u.box[2], 0, (o.box[0] - u.box[0]) / u.box[2]], [0, o.box[2] / u.box[2], (o.box[1] - u.box[1]) / u.box[2]]]); m = cv2.warpAffine((o.a[..., 3] > 128).astype(np.uint8), M, a.shape[1::-1], flags=cv2.INTER_NEAREST) > 0; a[nd.binary_erosion(m, iterations=6)] = 0
+        if (a[..., 3] > 128).any(): Image.fromarray(a, "RGBA").save(c.run / "arms" / p.name / f"upper{q}.png")
+def overbent(c):
+    """the hanging arm goes nearly all of the way before the drawn one takes over: bent double, its cloth lies on its face"""
+    from .arms_free import Free; t = Free.match; Free.match = lambda s, *a: (t(s, *a), (.98, .98))[1]
 def misplaced(c): p = _first(c); _json(c, f"{p.name}/fore.json", at=lambda j: [j["at"][0] + 60, j["at"][1]])      # the forearm does not lie where the picture has it
 def stalk(c):
     """a small hand on a thin wrist in the same sleeve"""
-    h = _first(c).hand
+    h = next(p.hand for p in arms.load(c)[0] if json.loads((c.run / f"arms/hands/{p.hand}/palm.json").read_text()).get("view") in ("palm", "back"))      # (of a hand round a cup nobody can say how long it is)
     for q in ("palm", "fingers"):
         if (c.run / f"arms/hands/{h}/{q}.json").exists(): W = json.loads((c.run / f"arms/hands/{h}/palm.json").read_text())["W"]; _json(c, f"hands/{h}/{q}.json", px=lambda j: .6 * j["px"], at=lambda j: [w + .6 * (a - w) for a, w in zip(j["at"], W)])
-    _json(c, f"hands/{h}/palm.json", width=lambda j: .6 * j["width"], wrist=lambda j: .5 * j.get("wrist", .62 * j["width"]))
+    _json(c, f"hands/{h}/palm.json", width=lambda j: .6 * j["width"], wrist=lambda j: .4 * j.get("wrist", .62 * j["width"]))
 def blinking(c):
     """the cup two poses share fades out of the one hand and into the other"""
     from .arms_free import Free; Free.held = arms.Rig.held
@@ -175,11 +183,11 @@ def arm_shaped(c):
 
 CELS = [(moved, ("place", "restack")), (grown, ("place", "restack")), (veiled, ("veil",)), (boxed, ("backdrop",)), (cut, ("cut",)), (hole, ("hole",)), (doubled, ("double",)), (spilled, ("spill",)), (one_eyed, ("pair",)), (ringed, ("ring",)), (framed, ("frame",)), (lost, ("restack",)), (long_nape, ("nape",)), (collar, ("chest",)), (neckline, ("chest",)), (sliced, ("finish",)), (long_brow, ("even",)), (turned_brow, ("even",)), (raised_eye, ("even",))]
 RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (loose_back, ("travel",)), (corner, ("bend",)), (sticker, ("seat",)), (sliding, ("stand",)), (rubber, ("stand",)), (hook, ("cloth",)), (short_neck, ("bare", "gap")), (giraffe, ("neck",)), (stone, ("chest",)), (wet_box, ("aslant",)), (floating_lid, ("lid",)), (stiff, ("physics",)), (torn, ("stretch", "fold")), (open_shut, ("shut",)), (two_lashes, ("ghost lash",)), (iris_stays, ("leak",)), (crossed, ("gaze",)), (parted, ("seam",)), (wide_inside, ("ghost",)), (shifted, ("rest",)), (heavy, ("size",)), (stops_short, ("window",)), (crooked, ("even",)), (longer, ("even",)), (lifted, ("even",))]
-ARMS = [(ape, ("joint",)), (giant, ("hand", "joint", "size")), (pale, ("hand",)), (stumps, ("elbow",)), (two_arms, ("switch",)), (fading, ("switch",)), (jumping, ("switch",)), (unled, ("lead",)), (taffy, ("stretch",)), (buried, ("through",)), (sliding_cup, ("grip",)), (spilling, ("grip",)), (loose_cup, ("grip",)), (popping, ("switch",)), (unpaired, ("lead",)), (third_arm, ("switch",)), (pinned, ("hole", "switch")), (kinked, ("elbow",)), (misplaced, ("rest",)), (stalk, ("size",)), (blinking, ("switch",)), (arm_shaped, ("through",))]
+ARMS = [(ape, ("joint",)), (giant, ("hand", "joint", "size")), (pale, ("hand",)), (stumps, ("elbow",)), (two_arms, ("switch",)), (fading, ("switch",)), (jumping, ("switch",)), (unled, ("lead",)), (taffy, ("stretch",)), (buried, ("through",)), (sliding_cup, ("grip",)), (spilling, ("grip",)), (loose_cup, ("grip",)), (popping, ("switch",)), (unpaired, ("lead",)), (third_arm, ("switch",)), (pinned, ("hole", "switch")), (kinked, ("hole", "elbow", "switch")), (cut_off, ("hole",)), (overbent, ("elbow",)), (misplaced, ("rest",)), (stalk, ("size",)), (blinking, ("switch",)), (arm_shaped, ("through",))]
 # what a fault needs to be one: a whole figure, something worn on the head, long hair, tails, an inside of the hair drawn in code
 _holds = lambda c: any(arms.load(c)[1][p.hand].holds for p in arms.load(c)[0])
 _free = lambda c: bool(c.t.get("arms")) and arms.load(c)[0][0].free
-NEED = {**{f: (lambda c: bool(c.t.get("arms"))) for f, _ in ARMS}, **dict.fromkeys((sliding_cup, spilling, loose_cup, popping), _holds), **dict.fromkeys((pinned, kinked, misplaced, stalk), _free), stumps: lambda c: bool(c.t.get("arms")) and not _free(c), blinking: lambda c: _free(c) and any(t.get("same") for t in c.t.get("things", {}).values()), unpaired: lambda c: any(p.both for p in arms.load(c)[0]), arm_shaped: _lies_on, third_arm: lambda c: bool(arms.hanging(c, arms.load(c)[1])), **dict.fromkeys((collar, neckline, stone), lambda c: bool(c.opt("bust"))), wet_box: lambda c: not c.sheets(), stops_short: lambda c: "hair_back" in c.parts and "hair_long" not in c.parts and any(p.get("rides") == "hair_back" for p in c.parts.values()), sliding: lambda c: bool(c.sheets()), rubber: lambda c: bool(c.sheets()), hook: lambda c: any(r["gate"] == "cloth" for r in json.loads((c.run / "report.json").read_text())), sticker: lambda c: any(_worn(p, k) for k, p in c.parts.items()), wide_inside: lambda c: {"hair_long", "hair_back"} <= c.parts.keys(), long_nape: lambda c: c.parts.get("hair_back", {}).get("code") and "hair_long" not in c.parts, shifted: lambda c: "hair_front" in c.parts}
+NEED = {**{f: (lambda c: bool(c.t.get("arms"))) for f, _ in ARMS}, **dict.fromkeys((sliding_cup, spilling, loose_cup, popping), _holds), **dict.fromkeys((pinned, kinked, cut_off, overbent, misplaced, stalk), _free), stumps: lambda c: bool(c.t.get("arms")) and not _free(c), blinking: lambda c: _free(c) and any(t.get("same") for t in c.t.get("things", {}).values()), unpaired: lambda c: any(p.both for p in arms.load(c)[0]), arm_shaped: _lies_on, third_arm: lambda c: bool(arms.hanging(c, arms.load(c)[1])), **dict.fromkeys((collar, neckline, stone), lambda c: bool(c.opt("bust"))), wet_box: lambda c: not c.sheets(), stops_short: lambda c: "hair_back" in c.parts and "hair_long" not in c.parts and any(p.get("rides") == "hair_back" for p in c.parts.values()), sliding: lambda c: bool(c.sheets()), rubber: lambda c: bool(c.sheets()), hook: lambda c: any(r["gate"] == "cloth" for r in json.loads((c.run / "report.json").read_text())), sticker: lambda c: any(_worn(p, k) for k, p in c.parts.items()), wide_inside: lambda c: {"hair_long", "hair_back"} <= c.parts.keys(), long_nape: lambda c: c.parts.get("hair_back", {}).get("code") and "hair_long" not in c.parts, shifted: lambda c: "hair_front" in c.parts}
 
 
 def _copy(run, d):

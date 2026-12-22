@@ -34,7 +34,7 @@ def files(cast, f, info, R):
     ink, skin = next(iter(own.values()))
     for n, h in hands.items():
         if not any(n in p.hands for p in poses): continue
-        size, line, tone = h.width / r, arms.ink_width(h.palm.a) * h.palm.box[2] / ink, float(np.abs(arms.skin(h.palm.a) - skin).max()) if skin.any() and arms.skin(h.palm.a).any() else 0.0; (a, b), (c, d) = LIM["hand_size"], LIM["hand_line"]; why = [w for w, bad in (("another size than her hands", not a <= size <= b and not any(p.free for p in poses)), (f"its line is {line:.2f} times hers", not c <= line <= d), ("another skin", tone > LIM["hand_skin"])) if bad]
+        size, line, tone = h.width / r, arms.ink_width(h.palm.a) * h.palm.box[2] / ink, float(np.abs(arms.skin(h.palm.a) - skin).max()) if skin.any() and arms.skin(h.palm.a).any() else 0.0; (a, b), (c, d) = LIM["hand_size"], LIM["hand_line"]; c = LIM["free_line"] if any(p.free for p in poses) else c; why = [w for w, bad in (("another size than her hands", not a <= size <= b and not any(p.free for p in poses)), (f"its line is {line:.2f} times hers", not c <= line <= d), ("another skin", tone > LIM["hand_skin"])) if bad]
         R.add("hand", n, [round(size, 2), round(line, 2), round(tone)], [LIM["hand_size"], LIM["hand_line"], LIM["hand_skin"]], not why, note="; ".join(why))
 
 
@@ -241,7 +241,7 @@ def _grip(m3, n, q, h, o, r, R, T):
     if o["upright"] >= .99:
         t = []
         for k, p in enumerate(L.P):
-            if p.get(q["param"]) == 1 and not p.get(f"ParamHand{q['side'].upper()}"): a, b = track(S, k, o["thing"], [g, g + 100 * ax]); t.append((abs(arms.wrap(arms.ang(b - a) + 90)), k))
+            if p.get(q["param"]) == 1 and not p.get(f"ParamHand{q['side'].upper()}"): a, b = track(S, k, o["thing"], [g, g + 100 * ax]); t.append((abs(arms.wrap(arms.ang(b - a) + 90 - (arms.wrap(arms.ang(ax) + 90) if q.get("free") else 0))), k))      # (a little of a tilt may be drawn)
         v = max(t); R.add("grip", f"{n}:{o['thing_name']} upright", round(v[0], 1), LIM["tilt"], v[0] <= LIM["tilt"], note="" if v[0] <= LIM["tilt"] else f"it tips over by this many degrees at {say(L.P[v[1]])}")
 
 

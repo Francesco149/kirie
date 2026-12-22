@@ -159,15 +159,17 @@ class Free(arms.Rig):
             for o in P[:i]: j = self._turn(f"Go{n}_{o.name}", j, S, {self.param(o): ON}, lambda q, k=self.param(o): dict(angle=0.0, opacity=float(q[k] < .5)))
             for o in P[i + 1:]: j = self._turn(f"Go{n}_{o.name}", j, S, {self.param(o): (0, WAKE - .001, WAKE, 1)}, lambda q, k=self.param(o): dict(angle=0.0, opacity=float(q[k] < WAKE)))
             u = self._turn(f"Go{n}_A", j, S, *shoulder); N = self.joint(f"Go{n}_E", u, E, [("S", ax, lambda q, to=to: to(q, 1)), ("B", *elbow)], [("long", ax, lambda q, half=half, g1=g1: S + g1 ** half(q) * (E - S))]); w = lambda V: share(V, S, E, W, r0)
-            def to_(V, i, q, half=half, G=G): c = half(q) ** 2; return c * rot(G["morph"](V), -(G["hub"][0] + G["hub"][1] * i / 2)) if c > 0 else 0.0      # (on each chain the same shift on the picture)
+            def to_(V, i, q, half=half, G=G, p=p): c = half(q) ** 2; return c * (1 - p.both * ss(.62, .84, (V - E) @ f / long[1]))[:, None] * rot(G["morph"](V), -(G["hub"][0] + G["hub"][1] * i / 2)) if c > 0 else 0.0      # (on each chain the same shift on the picture; on the way to a pose of both arms the forearm is seen so short that a cuff that went along would tear off its hand)
             on = (ax, lambda q, V, half=half, g1=g1, to_=to_: pull(V, S, E, g1 ** half(q)) + to_(V, 0, q)); mid = (ax, lambda q, V, to_=to_: V + to_(V, 1, q)); far = (ax, lambda q, V, to_=to_: V + to_(V, 2, q)); near = (ax, lambda q, V, to_=to_: V + to_(V, 0, q)); beyond = (ax, lambda q, V, half=half, g2=g2, to_=to_: pull(V, E, W, g2 ** half(q), *GIVE) + to_(V, 2, q)); at = self._turn(f"Wrist_go{n}_at", N[2], W, ax, lambda q, half=half, g2=g2: dict(angle=0.0, at=E + g2 ** half(q) * (W - E))); H = self._turn(f"Wrist_go{n}", at, W, ax, lambda q, half=half, hw=G["hw"]: hw * half(q)); H = self._turn(f"Wrist_go{n}_hand", H, W, {f"ParamHand{C}": (-10, 0, 10)}, lambda q: 16.0 * (1 if s == "r" else -1) * q[f"ParamHand{C}"] / 10)
             self.skin(f"Go{n}_upper", a, box, (u, N[1], N[2]), w, f"Go{C}", 0, (on, mid, far), tris=lambda c: (c - E) @ n_ <= 0, step=84)
             self.late.append((p.over, 0, lambda n=n, u=u, N=N, w=w, near=near, mid=mid, beyond=beyond, H=H: self.skin(f"Go{n}_fore", a, box, N, w, f"Go{C}", 2, (near, mid, beyond), hand=(H, hand), tris=lambda c: (c - E) @ n_ > 0, step=84)))
             self._pose(p, A, shoulder, elbow, [o for o in P[i + 1:]], [o for o in P if o is not p and not p.both], long)
 
     def cup(self, p, h):
-        """what a hand holds, when it stands upright: from the wrist to where it is held, and which way its straw points, on the picture"""
-        t = self.things[h.holds]; flip = -1.0 if h.side != p.side else 1.0; base = wrap(ang(p.W - p.E) - ang(h.dir * [flip, 1])); axis = rot(h.axis * [flip, 1], base); base -= t.upright * float(np.clip(wrap(ang(axis) + 90), -50, 50)); axis = rot(h.axis * [flip, 1], base); j = t.pic.j.get("straw"); turn = ang(axis) - ang(t.axis); return rot((h.grip - h.W) * [flip, 1], base), ang(np.subtract(j[1], j[0])) + turn if j else None
+        """what a hand holds, when it stands upright: from the wrist to where it is held, which way its straw points and which way its top, on the picture"""
+        t = self.things[h.holds]; flip = -1.0 if h.side != p.side else 1.0; base = wrap(ang(p.W - p.E) - ang(h.dir * [flip, 1])); axis = rot(h.axis * [flip, 1], base); base -= t.upright * float(np.clip(self.lean(wrap(ang(axis) + 90)), -50, 50)); axis = rot(h.axis * [flip, 1], base); j = t.pic.j.get("straw"); turn = ang(axis) - ang(t.axis); return rot((h.grip - h.W) * [flip, 1], base), ang(np.subtract(j[1], j[0])) + turn if j else None, ang(axis)
+
+    def lean(self, a): return 0.0 if abs(a) < 8 else a                                        # (a cup tipped by a few degrees was drawn like that on purpose)
 
     def same(self, p, o):
         """do two poses hold the same thing? Then it goes from the one to the other and is never gone"""
@@ -228,11 +230,11 @@ class Free(arms.Rig):
         H = super()._hand(p, h, j, turns, first)
         if not twin or h.name != p.hand: return H
         # the same cup in both: the hands turn in their wrists until it stands at one place, it stays upright meanwhile, and its straw leans to where the other one's is
-        C = p.side.upper(); n = f"{C}_{p.name}_{h.name}"; k = self.param(p); g, straw = self.cup(p, h); K = (0, .5, .62, .74, .86, 1); O_ = (0, .14, .26, .38, .5, 1); j = H["parent"]; T = H["own"]["thing"]; W = p.W; grip = H["grip"]; put = H["L"]["thing"][1]
+        C = p.side.upper(); n = f"{C}_{p.name}_{h.name}"; k = self.param(p); g, straw, up = self.cup(p, h); K = (0, .5, .62, .74, .86, 1); O_ = (0, .14, .26, .38, .5, 1); j = H["parent"]; T = H["own"]["thing"]; W = p.W; grip = H["grip"]; put = H["L"]["thing"][1]
         t = self.things[h.holds]
         for o in twin:
-            g2, s2 = self.cup(o, self.hands[o.hand]); ax = {k: K, self.param(o): O_}; psi = wrap(ang(g2) - ang(g)) / 2; off = (np.hypot(*g2) - np.hypot(*g)) / 2 * _unit(g); j = self._turn(f"Meet{n}_{o.name}", j, W, ax, lambda q, o=o, psi=psi: psi * near(q, o)); T = self._turn(f"Meet{n}_{o.name}_thing", T, W, ax, lambda q, o=o, psi=psi: psi * near(q, o)); T = self._turn(f"Meet{n}_{o.name}_level", T, grip, ax, lambda q, o=o, psi=psi, off=off: dict(angle=-psi * near(q, o), at=grip + off * near(q, o)))
-            if straw is not None and s2 is not None: H["straw"] = (ax, lambda q, V, o=o, d=wrap(s2 - straw) / 2: lean(V, *(put(np.array([v], float))[0] for v in t.pic.j["straw"]), d * near(q, o)))
+            g2, s2, up2 = self.cup(o, self.hands[o.hand]); tip = wrap(up2 - up) / 2; ax = {k: K, self.param(o): O_}; psi = wrap(ang(g2) - ang(g)) / 2; off = (np.hypot(*g2) - np.hypot(*g)) / 2 * _unit(g); j = self._turn(f"Meet{n}_{o.name}", j, W, ax, lambda q, o=o, psi=psi: psi * near(q, o)); T = self._turn(f"Meet{n}_{o.name}_thing", T, W, ax, lambda q, o=o, psi=psi: psi * near(q, o)); T = self._turn(f"Meet{n}_{o.name}_level", T, grip, ax, lambda q, o=o, psi=psi, off=off, tip=tip: dict(angle=(tip - psi) * near(q, o), at=grip + off * near(q, o)))
+            if straw is not None and s2 is not None: H["straw"] = (ax, lambda q, V, o=o, d=wrap(s2 - straw) / 2 - tip: lean(V, *(put(np.array([v], float))[0] for v in t.pic.j["straw"]), d * near(q, o)))
         # (no fade while the other one is on)
         H["parent"] = j; H["own"]["thing"] = T; return H
 
