@@ -242,7 +242,7 @@ class Tall(Board):
             if ok.any():
                 first = np.where(a.any(0), a.argmax(0), 0); last = np.where(c.any(0), c.shape[0] - 1 - c[::-1].argmax(0), 0); d = float(np.median(((last - first) * k)[ok])) / m.R; self.said["under"] = round(d, 2)
                 side = np.where(c.any(1)[:, None], a & ~nd.binary_dilation(c, iterations=2), False); rows = np.flatnonzero(c[:, mid].any(1)); xs = np.flatnonzero(c.any(0)); edge = max(min(last[xs[0]:xs[0] + 8].max(), last[xs[-1] - 7:xs[-1] + 1].max()) - 6, rows[0]); side[int(edge):] = False; side = nd.binary_opening(side, iterations=1); self.said["corner"] = int(side.sum())
-                if side.sum() > 25: y_, x_ = np.argwhere(side).mean(0) * k; say(x_, y_, 700., "a corner of it stands out beside the hem of what covers it, above that hem's lower edge. Only the arm hides it, and it comes out when the arm lifts: up there it is narrower than the hem")
+                if side.sum() > 12: y_, x_ = np.argwhere(side).mean(0) * k; say(x_, y_, 700., "a corner of it stands out beside the hem of what covers it, above that hem's lower edge. Only the arm hides it, and it comes out when the arm lifts: up there it is narrower than the hem")
                 if d < LIM["under"]: say(m.cx + ox, float(np.median(first[ok])) * k, 1200., "it begins too low: its top goes on under what covers it, by a good hand's width more, closed with a line, or a gap opens at the waist when she leans")
         return out
 
@@ -372,7 +372,10 @@ class Review:
     def __init__(self, B, out): self.B, self.out, self.F = B, out, []; self.count, self.order = B.count, B.order
     def call(self, n, a):
         if n == "look": self.count["look"] += 1; f = a["frame"]; return f"Frame {Board._f(f)}.", Image.fromarray(self.B.finished(f))
-        if n == "fault": self.F.append({k: a.get(k) for k in ("part", "frame", "words", "weight")}); self.out.write_text(json.dumps(self.F, indent=1)); self.count["done"] += 1; return f"written down: {len(self.F)}", None
+        if n == "fault":
+            p = next((p for p in sorted(self.B.mine_, key=len, reverse=True) if re.match(rf"{p}\b", str(a["part"]))), None)      # (a name with a remark behind it is still that part)
+            if p is None: raise ValueError(f"the parts are {', '.join(self.B.mine_)}")
+            self.F.append(dict(part=p, frame=a["frame"], words=a["words"], weight=a.get("weight") or 1)); self.out.write_text(json.dumps(self.F, indent=1)); self.count["done"] += 1; return f"written down: {len(self.F)}", None
         self.out.write_text(json.dumps(self.F, indent=1)); self.count["done"] += 1; return "Thank you.", None
 
 
@@ -415,7 +418,7 @@ def review(run, dir, by, minutes=12):
     """-> the faults, heaviest first"""
     from .easel_run import claude
     B = Tall(run, dir=dir); D = B.dir / "_review"; D.mkdir(exist_ok=True); out = D / "faults.json"; out.write_text("[]"); kind, model, effort = by.split(":"); srv = [sys.executable, "-m", "kirie.easel_whole", str(B.cast.run), "--dir", dir, "--serve-review", str(out)]
-    ask = f"The picture is {B.W} x {B.H} pixels. Its parts, back to front: {', '.join(p for p in B.mine_ if p in B.layers)}. Her: {B.cast.opt('whole', {}).get('build', 'an adult')}. She wears: {B.cast.opt('whole', {}).get('wear', '')}"; cfg = D / "mcp.json"; cfg.write_text(json.dumps(dict(mcpServers=dict(easel=dict(command=srv[0], args=srv[1:], env=dict(PYTHONPATH=str(ROOT))))))); import os
+    ask = f"The picture is {B.W} x {B.H} pixels. Its parts, back to front: {', '.join(p for p in B.mine_ if p in B.layers)}. Her: {B.cast.opt('whole', {}).get('build', 'an adult')}. She wears: {B.cast.opt('whole', {}).get('wear', '')} What lies above y {B.H0} is approved and stays as it is, folds and shadows too: look at it to know the hand, and write down only what is wrong below that height, or where a line does not go on well across it."; cfg = D / "mcp.json"; cfg.write_text(json.dumps(dict(mcpServers=dict(easel=dict(command=srv[0], args=srv[1:], env=dict(PYTHONPATH=str(ROOT))))))); import os
     if kind != "claude": print("  (the review needs a claude drawer: left out)"); return [], 0.0
     r = subprocess.run([claude(), "-p", ask, "--system-prompt", REVIEW, "--model", model, "--effort", effort, "--tools", "", "--mcp-config", str(cfg), "--strict-mcp-config", "--allowedTools", "mcp__easel__look,mcp__easel__fault,mcp__easel__end", "--setting-sources", "", "--disable-slash-commands", "--output-format", "json", "--no-session-persistence"], cwd=D, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=minutes * 60, env={**{k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC"))}, "MCP_TOOL_TIMEOUT": "120000"})
     try: cost = json.loads(r.stdout).get("total_cost_usd") or 0.0
@@ -526,5 +529,5 @@ if __name__ == "__main__":
     if "--serve-review" in sys.argv:
         ap = argparse.ArgumentParser(); ap.add_argument("run"); ap.add_argument("--dir"); ap.add_argument("--serve-review"); a = ap.parse_args(); import pathlib
         fr = easel.FRAME; easel.serve(lambda: Review(Tall(a.run, dir=a.dir), pathlib.Path(a.serve_review)), f"{a.serve_review}.log", [dict(name="look", description="See a square window of the picture as 1000 x 1000 pixels. Several at once are fine.", inputSchema=dict(type="object", properties=dict(frame=fr), required=["frame"])),
-            dict(name="fault", description="Write one fault down.", inputSchema=dict(type="object", properties=dict(part=dict(type="string"), frame=fr, words=dict(type="string"), weight=dict(type="integer", minimum=1, maximum=3)), required=["part", "frame", "words", "weight"])), dict(name="end", description="You are finished.", inputSchema=dict(type="object", properties={}))])
+            dict(name="fault", description="Write one fault down.", inputSchema=dict(type="object", properties=dict(part=dict(type="string", description="its name alone, as in the list of parts"), frame=fr, words=dict(type="string"), weight=dict(type="integer", minimum=1, maximum=3)), required=["part", "frame", "words", "weight"])), dict(name="end", description="You are finished.", inputSchema=dict(type="object", properties={}))])
     else: from .easel_all import main as all_; all_([*sys.argv[1:], "--whole"])
