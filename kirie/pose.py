@@ -278,7 +278,7 @@ class Arm:
         like a flag that is held at one end, and does not bend like a hook. shoulder: what the whole arm is turned by already"""
         P = np.asarray(P, float); L = self.Wr[1] - self.E[1]; e, sh = np.radians(-self.side * elbow), np.radians(-self.side * shoulder); x, s = (P - self.Wr).T; turn = lambda X, Y, a: np.stack([X * np.cos(a) - Y * np.sin(a), X * np.sin(a) + Y * np.cos(a)], 1); W = self.E + turn(*(self.Wr - self.E)[:, None], e)[0]
         t = np.linspace(0, 2.6 * L, 261); ease = ss(-.02, .62, t / L); back = -(sh + e) * .90 + np.radians(-self.side * swing); a = e + back * ease; C = np.c_[np.r_[0, np.cumsum((-np.sin(a[1:]) - np.sin(a[:-1])) / 2)], np.r_[0, np.cumsum((np.cos(a[1:]) + np.cos(a[:-1])) / 2)]] * (t[1] - t[0]); u = np.clip(s, 0, t[-1])
-        b = e + .5 * back * np.interp(u, t, ease); cloth = W + np.c_[np.interp(u, t, C[:, 0]) + x * np.cos(b), np.interp(u, t, C[:, 1]) + x * np.sin(b)]
+        b = e + .5 * back * np.interp(u, t, ease); cloth = W + np.c_[np.interp(u, t, C[:, 0]) + x * np.cos(b), np.interp(u, t, C[:, 1]) + x * np.sin(b)] + np.minimum(s, 0)[:, None] * [-np.sin(e), np.cos(e)]
         hand = ss(-.65, .05, self.side * x / L) * (1 - ss(.26, 1.0, s / L)); low = W + turn(*turn(x, s, np.radians(-self.side * wrist)).T, e); low = cloth + (low - cloth) * hand[:, None]
         X, Y = (P - self.E).T; up = self.E + turn(X, Y, e * ss(-.68, .84, (P[:, 1] - self.E[1]) / L)); k = ss(-.30, .06, s / L)[:, None]; return up * (1 - k) + low * k
 
