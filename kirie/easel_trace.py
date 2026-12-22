@@ -13,7 +13,7 @@ finished figure is there already, before and behind the arm. Parts, front to bac
 
 `hang.png` is a design for the arms that hang: they become arm_r and arm_l of the body sheet.
 
-Where the design shows something, `lines found`, `false lines` and `colour` judge it (easel.py). What it hides has gates of its own (`Traced.extra`): cover, elbow, wrist, inside, behind, seam; `palette` is that of the whole figure."""
+Where the design shows something, `lines found`, `false lines` and `colour` judge it (easel.py). What it hides has gates of its own (`Traced.extra`): cover, elbow, wrist, inside, behind, seam, bumpy; `palette` is that of the whole figure."""
 import copy, json, re, shutil, subprocess, sys, threading, time
 from concurrent.futures import ThreadPoolExecutor
 import cv2
@@ -24,13 +24,14 @@ from . import arms, easel_whole as tall, whole
 from .arms import _unit, ang, rot
 from .cast import ROOT, Cast
 from .design import lay
-from .draw import Layer, Shape, Snap, hexa, lab
+from .draw import Layer, Shape, Snap, hexa, lab, pieces, reink, sample
 from .easel import TOOLS, Board, _far
 from .easel_whole import Tall
 from .pose import Arm
 from .rig import cel
 
-LIM = dict(same=11.0, slip=45, hole=2600, turn=(-20, 20), gap=.015, tuck=.25, inside=.05, behind=.02, thin=(.55, .95), pair=14.0)
+LIM = dict(swing=9.0, swell=.10, same=11.0, slip=45, hole=2600, turn=(-20, 20), gap=.015, tuck=.25, inside=.05, behind=.02, thin=(.55, .95), pair=14.0)
+LIMS = tall.easel.LIM
 HAND = "palm|thumb|index|middle|ring|pinky|nail|wrist|hand|web|mid_|g[0-9]"
 
 
@@ -59,6 +60,75 @@ def palette(D, F):
 def recolour(M, pairs, sigma=6.0):
     """every pixel drawn to the flat colour it belongs to, in her palette: so paint that is a little cloudy lies still"""
     v = np.arange(64) * 4 + 2.0; G = np.stack(np.meshgrid(v, v, v, indexing="ij"), -1).reshape(1, -1, 3).astype(np.float32); L = lab(G)[0]; D = ((L[:, None] - lab(np.float32([[e for e, _ in pairs]]))[0][None]) ** 2).sum(-1); m = D.min(1, keepdims=True); W = np.exp(-(D - m) / 8); W *= np.exp(-m / 2 / sigma ** 2) / W.sum(1, keepdims=True); C = np.float32([m for _, m in pairs]); d = ((W @ C + .04 * G[0]) / (W.sum(1, keepdims=True) + .04) - G[0]).astype(np.float32); q = (M >> 2).astype(int); return (M + d[(q[..., 0] << 12) | (q[..., 1] << 6) | q[..., 2]]).round().clip(0, 255).astype(np.uint8)
+
+
+def _runs(corner, n, closed):
+    """the stretches of a sampled way between its corners, as lists of samples"""
+    c = np.flatnonzero(corner)
+    if closed and not len(c): return [None]
+    if closed: return [np.arange(a, b + 1) % n for a, b in zip(c, np.r_[c[1:], c[0] + n])]
+    c = np.unique(np.r_[0, c, n - 1]); return [np.arange(a, b + 1) for a, b in zip(c[:-1], c[1:])]
+
+
+def _even(Q, sigma, run):
+    """a stretch of a way made calm: bumps go, a wide bow keeps its size (what the first pass takes off a bow, the second gives back); its ends stay"""
+    g = lambda q: nd.gaussian_filter1d(q, sigma, axis=0, mode="wrap") if run is None else nd.gaussian_filter1d(np.vstack([2 * q[0] - q[1:pad + 1][::-1], q, 2 * q[-1] - q[-pad - 1:-1][::-1]]), sigma, axis=0, mode="nearest")[pad:pad + len(q)]; pad = min(int(3 * sigma), len(Q) - 1)
+    if len(Q) < 5: return Q
+    a = g(Q); o = a + g(Q - a)
+    if run is not None: x = np.linspace(0, 1, len(Q))[:, None]; o = o + (Q[0] - o[0]) * (1 - x) ** 8 + (Q[-1] - o[-1]) * x ** 8
+    return o
+
+
+def calm(s, snap, line, hidden=None, inside=1.0, dark_=None):
+    """the outline round a part, once more, from its clean side. What lies beside the part (black hair, a dark gap) runs into the ink and makes the line seem thicker there and further out. So the place comes from the edge between paint
+    and ink on the part's own side, the width from where the other side is light, and both run calmly from corner to corner. -> share of it that was read. inside: for an open line, on which side of it the part lies; dark_: fn(places) -> bool, where the part itself is dark (a nail), so that its paint says nothing"""
+    B = pieces(s.P, s.corner, s.closed); st = 2.0; S, u = sample(B, st); S, u = (S[:-1], u[:-1]) if s.closed else (S, u); n = len(S)
+    if n < 16: return 0.0
+    T = (np.roll(S, -3, 0) - np.roll(S, 3, 0)) if s.closed else np.gradient(S, axis=0); N = np.c_[-T[:, 1], T[:, 0]] / np.maximum(np.hypot(*T.T), 1e-9)[:, None]
+    if s.closed and (S[:, 0] * np.roll(S[:, 1], -1) - S[:, 1] * np.roll(S[:, 0], -1)).sum() > 0: N = -N      # outwards
+    N = N * (1.0 if s.closed else -inside); q = .5; far = 2.6 * line; off = np.arange(-far, far + q / 2, q); L = snap._look(S, N, off); D = np.sqrt(((L - snap.ink) ** 2).sum(-1)); row = np.arange(n); mid = len(off) // 2; r = int(1.1 * line / q)
+    dark = D[:, mid - r:mid + r + 1] + .2 * np.abs(off[mid - r:mid + r + 1]); c0 = dark.argmin(1) + mid - r; ok = D[row, c0] < 16
+    def edge(sg):
+        """from the darkest place to one side: where the ink ends, and how light it is beyond"""
+        i = np.clip(c0[:, None] + sg * np.arange(0, int(2.4 * line / q)), 0, len(off) - 1); d = np.take_along_axis(D, i, 1); top = np.minimum(np.maximum.accumulate(d, 1)[:, -1], 70); th = .5 * top + .5 * D[row, c0]; over = d > th[:, None]; j = np.maximum(over.argmax(1), 1); a, b = d[row, j - 1], d[row, j]; return off[c0] + sg * (j - 1 + np.clip((th - a) / np.maximum(b - a, 1e-6), 0, 1)) * q, over.any(1) & (top > 22), top
+    (ein, hin, _), (eout, hout, light) = edge(-1), edge(1); ok &= hin
+    if dark_ is not None: ok &= ~nd.binary_dilation(dark_(S - 1.3 * line * N) | dark_(S - .8 * line * N), iterations=3)
+    if hidden is not None: ok &= ~hidden(S)
+    wrap = "wrap" if s.closed else "nearest"; ok &= np.abs(ein - nd.median_filter(ein, int(5 * line / st) | 1, mode=wrap)) < .45 * line; ok = nd.binary_opening(ok, iterations=3); cor = np.zeros(n, bool); at = np.searchsorted(u, np.flatnonzero(s.corner)); cor[at[at < n]] = True; by = nd.binary_dilation(np.tile(cor, 3), iterations=max(2, int(.8 * line / st)))[n:2 * n] if cor.any() else cor; good = ok & ~by
+    if good.mean() < .1: return float(good.mean())
+    w = eout - ein; fair = good & hout & (light > 40) & (w > .3 * line) & (w < 2.2 * line); x = np.arange(n)
+    if fair.sum() < 12: return 0.0
+    typ = float(np.percentile(w[fair], 35)); reach = int(9 * line / st); W = np.full(n, typ); z = np.flatnonzero(fair)
+    for i in range(0, n, 4):
+        d = np.abs(z - i); d = np.minimum(d, n - d) if s.closed else d; k = d < reach
+        if k.sum() > 10: W[i:i + 4] = np.percentile(w[z[k]], 35)
+    W = nd.gaussian_filter1d(np.clip(W, .7 * typ, 1.3 * typ), 3 * line / st, mode=wrap); z = np.flatnonzero(good); old = 0.0; e = np.interp(x, np.r_[z - n, z, z + n], np.tile(ein[z], 3)) if s.closed else np.interp(x, z, ein[z]); gap = nd.distance_transform_edt(~np.tile(good, 3))[n:2 * n] * st if s.closed else nd.distance_transform_edt(~good) * st if not good.all() else np.zeros(n)
+    d = (e + W / 2) * np.exp(-np.maximum(gap - 4 * line, 0) / (3 * line)); Q = S + N * d[:, None]; soft = max(4.0, 1.5 * line / st); g = nd.gaussian_filter1d(Q, 3.0, axis=0, mode=wrap); V = (np.roll(g, -1, 0) - g)[:n if s.closed else n - 1]; th = np.unwrap(np.arctan2(V[:, 1], V[:, 0])); k = max(3, int(.6 * line / st)); turn = np.zeros(n)      # a corner the drawer did not mark: the way turns by more than a bump could
+    i = np.arange(k, len(th) - k); turn[i] = np.abs(th[i + k] - th[i - k]); peak = (turn > np.radians(75)) & (turn == nd.maximum_filter1d(turn, 8 * k + 1)); peak &= ~nd.binary_dilation(cor, iterations=5 * k) if cor.any() else True; cor |= peak
+    for run in _runs(cor, n, s.closed):
+        if run is None: Q = _even(Q, soft, None)
+        else: Q[run] = _even(Q[run], soft, run)
+    m = len(s.P); U = np.r_[u, m] if s.closed else u; QQ = np.vstack([Q, Q[:1]]) if s.closed else Q; WW = np.r_[W, W[0]] if s.closed else W; f = lambda v: np.c_[np.interp(v, U, QQ[:, 0]), np.interp(v, U, QQ[:, 1])]; cu = [float(u[i]) for i in np.flatnonzero(cor)]; ends = [] if s.closed else [0.0, float(m - 1)]; many = max(3, int(n * st / 90)); keep = sorted({*cu, *ends, *[float(u[int(i)]) for i in np.linspace(0, n - 1, many + 1)[:-1] if not cu or np.abs(np.array(cu) - u[int(i)]).min() > .25]}); tip = {*cu}
+    for _ in range(5):                                                                     # as few points as carry it
+        cn = [k in tip for k in keep]; C, cv_ = sample(pieces(f(np.array(keep)), cn, s.closed), st); kk = np.array(keep + [keep[0] + m]) if s.closed else np.array(keep); v = np.interp(cv_, np.arange(len(kk)), kk); er = np.hypot(*(C - f(v % m if s.closed else v)).T); new = []
+        for a in range(len(kk) - 1):
+            y = (cv_ >= a) & (cv_ < a + 1)
+            if y.sum() > 8 and er[y].max() > 1.0: new.append(float((kk[a] + kk[a + 1]) / 2) % m if s.closed else float((kk[a] + kk[a + 1]) / 2))
+        if not new: break
+        keep = sorted({*keep, *new})
+    K = np.array(keep); s.remap = (np.arange(m, dtype=float), np.interp(np.arange(m), np.r_[K, K[0] + m] if s.closed else K, np.arange(len(K) + s.closed))); s.P, s.corner = f(K), np.array([k in tip for k in keep], bool); w = np.interp(K, U, WW)
+    if s.closed: s.rimw = w
+    else: given = np.asarray(s.width, float); shape = np.interp(np.linspace(0, 1, len(K)), np.linspace(0, 1, len(given)), given) / max(np.median(given), 1e-6); s.width = [max(1.0, float(v)) for v in w * np.clip(shape, .2, 1)]
+    return float(good.mean())
+
+
+def rough(P, W, corner_at, line):
+    """how restless a line is: (degrees that it turns to and fro on 100 pixels, beyond what its own calm course turns; how much its width swings, in shares of it, at the worst twentieth). Not at its corners"""
+    d = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]
+    if d[-1] < 12 * line: return 0.0, 0.0
+    x = np.arange(0, d[-1], 2.0); Q = np.c_[np.interp(x, d, P[:, 0]), np.interp(x, d, P[:, 1])]; w = np.interp(x, d, W); V = np.gradient(nd.gaussian_filter1d(Q, 1.5, axis=0), axis=0); th = np.unwrap(np.arctan2(V[:, 1], V[:, 0])); s = 1.6 * line / 2; a = np.abs(np.gradient(th)) - np.abs(np.gradient(nd.gaussian_filter1d(th, s))); b = np.abs(w - nd.gaussian_filter1d(w, 2 * s)) / max(float(np.median(w)), 1); ok = np.ones(len(x), bool); ok[:int(2 * s)] = ok[-int(2 * s):] = False
+    for c in corner_at: ok &= np.hypot(*(Q - c).T) > 3.2 * line
+    return (float(np.degrees(a[ok].mean()) * 50), float(np.percentile(b[ok], 95))) if ok.sum() > 20 else (0.0, 0.0)
 
 
 class Traced(Tall):
@@ -135,6 +205,47 @@ class Traced(Tall):
         if n in ("draw", "done") and a["part"] not in self.names: raise ValueError(f"yours are: {', '.join(self.names)}")
         return self.look(a["frame"], a.get("part") or None) if n == "look" else None
 
+    # -- the outlines
+    def outer(self, part):
+        """the lines round a part: fills with an edge, and open lines that lie on its rim -> [(shape, on which side of it the part lies)]"""
+        L = self.layers[part]; o = [(s, 1.0) for s in L.shapes if s.kind == "fill" and any(e.kind == "edge" and e.on[0] == s.id for e in L.shapes)]; paint = Layer("p"); paint.shapes = [s for s in L.shapes if s.kind == "fill"]
+        for s in L.shapes:
+            if s.kind != "ink" or len(s.P) < 2 or max(s.width) < .5 * self.outline: continue
+            S, _ = s.curve(4.0); T = np.gradient(S, axis=0); N = np.c_[-T[:, 1], T[:, 0]] / np.maximum(np.hypot(*T.T), 1e-9)[:, None]; lo, hi = S.min(0) - 60, S.max(0) + 60; k = max(1.0, float((hi - lo).max()) / 900); a = paint.render(lo, k, tuple(int(v) for v in np.ceil((hi - lo) / k) + 1), 1)[1] > .5; on = lambda P: float(a[tuple(((P - lo) / k).astype(int).T[::-1])].mean()); r = 1.3 * self.line; x, y = on(S + r * N), on(S - r * N)
+            if max(x, y) > .8 and min(x, y) < .25: o.append((s, 1.0 if x > y else -1.0))
+        return o
+
+    def calm(self, part):
+        """every outer line of a part from its clean side. What the drawer wrote is kept as it is and comes back: this is done to a copy, once, when a part is judged and when it is exported"""
+        raw = self.layers[part]; L = self.layers[part] = copy.deepcopy(raw); hid = self.hidden(part); K = [np.float32(s.curve(4.0)[0]) for s in L.shapes if s.closed and s.color is not None and max(s.color) < 70]; black = (lambda P: np.array([any(cv2.pointPolygonTest(k, (float(x), float(y)), False) > 0 for k in K) for x, y in P], bool)) if K else None
+        for s, side in self.outer(part):
+            if self.hang and s.kind == "fill" and s.P[:, 1].min() < self.H0 - 400: continue      # (the sleeve of an arm that hangs is the master's)
+            if s.kind == "fill" and s.color is not None and max(s.color) < 110: self._dark(s, L)
+            else: calm(s, self.snap, self.line, hid, side, black)
+        for s in L.shapes:
+            if s.kind == "edge" and s.span and (b := L[s.on[0]]) is not None and getattr(b, "remap", None): a, i = b.remap; s.span = tuple(float(np.interp(v, a, i)) for v in s.span)
+        for s in L.shapes: s.__dict__.pop("remap", None)
+        return raw
+
+    def _dark(self, s, L):
+        """a dark shape (a nail, a black mug) says nothing about where its ink begins: its outline only runs calmly from corner to corner, in one width"""
+        S, u = sample(pieces(s.P, s.corner, True), 2.0); S, u = S[:-1], u[:-1]; c = np.zeros(len(S), bool); at = np.searchsorted(u, np.flatnonzero(s.corner)); c[at[at < len(S)]] = True
+        for r in _runs(c, len(S), True) if 2 * len(S) > 30 * self.line else []:            # (a nail is too small for that)
+            if r is None: S = _even(S, .75 * self.line, None)
+            else: S[r] = _even(S[r], .75 * self.line, r)
+        x = np.arange(len(s.P)); s.P = np.c_[np.interp(x, u, S[:, 0]), np.interp(x, u, S[:, 1])]
+        if s.rimw is not None and (s.rimw > 0).any(): s.rimw = np.where(s.rimw > 0, np.clip(np.percentile(s.rimw[s.rimw > 0], 35), .5 * self.line, 1.5 * self.line), 0)
+
+    def restless(self, part):
+        """gate `bumpy` -> [(degrees, share of the width, shape)], the worst first"""
+        L = self.layers[part]; out = []
+        for s, _ in self.outer(part):
+            if self.hang and s.kind == "fill" and s.P[:, 1].min() < self.H0 - 400: continue
+            if s.kind == "fill" and s.color is not None and max(s.color) < 110 and np.ptp(s.P, 0).max() < 12 * self.line: continue      # (a nail)
+            for P, W in [(lambda c: (c[0], s.widths(c[1])))(s.curve(2.0))] if s.kind == "ink" else [L.rim(e, s, 2.0) for e in L.shapes if e.kind == "edge" and e.on[0] == s.id]:
+                if len(P) > 4: out.append((*rough(P, W, s.P[s.corner], self.line), s))
+        return sorted(out, key=lambda q: -max(q[0] / LIM["swing"], q[1] / LIM["swell"]))
+
     # -- the gates
     def mask(self, parts, box, k):
         """where any of these parts is painted: box x0,y0,x1,y1 in the paper's pixels, k of them to one here"""
@@ -165,6 +276,9 @@ class Traced(Tall):
 
     def extra(self, part, frame=None):
         self.said = {}; X = []; s = self.names[part]; L = self.layers[part]; F = self.frame_of(part); say = lambda p, z, w, n=100: X.append((n, self._at(float(p[0]), float(p[1]), float(z)), w))
+        for a, b, q in self.restless(part)[:3]:
+            if "bumpy" not in self.said: self.said["bumpy"] = f"{a:.1f}/{b:.2f}"
+            if a > LIM["swing"] or b > LIM["swell"]: X.append((100, F, f"bumpy: the outline of `{q.id}` is restless ({a:.1f} degrees to and fro on 100 pixels, its width swings by {100 * b:.0f}%): what lies beside the part has pushed it about. Fewer points, one calm curve from corner to corner"))
         if self.held and part == self.held:
             fr = [p for p in self.names if p.endswith("_fingers") and p in self.layers]; b = (F[0], F[1], F[0] + F[2], F[1] + F[2]); k = F[2] / 500; big = max((q for q in L.shapes if q.kind == "fill"), key=lambda q: float(np.prod(np.ptp(q.P, 0)))); h = np.zeros((500, 500), np.uint8); cv2.fillPoly(h, [cv2.convexHull(np.round((big.curve(6.0)[0] - b[:2]) / k).astype(np.int32))], 1); z = (h > 0) & self.mask(fr, b, k) if fr else np.zeros((500, 500), bool); v = float((z & ~self.mask([part], b, k)).sum() / max(z.sum(), 1)); self.said["behind"] = round(v, 3)
             if v > LIM["behind"]: c = np.argwhere(z & ~self.mask([part], b, k)).mean(0)[::-1] * k + b[:2]; say(c, 700, f"behind: under the fingers {100 * v:.0f}% of the {part} is missing: it is whole there, the hand is another part")
@@ -225,16 +339,16 @@ class Traced(Tall):
         return keep
 
     def gate(self, part):
-        S, B, E = Board.gate(self, part); X = self.extra(part) if part in self.names else []; S.update(self.said, new=len(X)); return S, B, [(f, w) for _, f, w in X] + E
+        S, B, E = Board.gate(self, part); X = self.extra(part) if part in self.names else []; S.update(self.said, new=sum(not w.startswith("cover") for *_, w in X)); return S, B, [(f, w) for _, f, w in X] + E      # (`cover` is asked of the finished arm, once: see run)
 
     def passes(self, part, S):
-        if re.search(r"_cuff(_l)?$", part): S = dict(S, found=S["found"] + 15, false=S["false"] - 12)      # (of the inside of a cuff only two corners show: a few pixels of line are many percent)
+        few = 15 if re.search(r"_(cuff|upper)(_l)?$", part) else 0; S = dict(S, found=S["found"] + (few or 5), false=S["false"] - .8 * few)      # (of the inside of a cuff and of an upper arm only corners show: a few pixels of line are many percent. And a calm outline is thinner than the design's where black lies beside it)
         return super().passes(part, S)
 
     def done(self, part, leave=""):
         self.count["done"] += 1
         if part not in self.layers or not self.layers[part].shapes: return (f"`{part}`: LEFT AWAY: {leave}" if leave else f"nothing is drawn of `{part}`"), None
-        S, B, E = self.gate(part); ok = self.passes(part, S); L = tall.easel.LIM; out = [f"`{part}`: lines found {S['found']}% (at least {L['found']:.0f}), lines that are not in the design {S['false']}% (at most {L['false']:.0f}), colour right {S['colour']}% (at least {L['colour']:.0f}), largest wrong patch {S['blob']} (at most {L['blob']}), faulty edge {S['bare']} units (at most {L['bare']})." + (" " + ", ".join(f"{k} {v}" for k, v in self.said.items()) + "." if self.said else "")] + [f"- frame {self._f(f)}: {w}" for f, w in E[:8]] + [f"- frame {self._f(t)}: {w}" for _, t, w in B[:12 if not ok else 4]]; out.append("PASSED." if ok else f"LEFT AS IT IS: {leave}" if leave else "NOT DONE. Mend these, the largest first, then call done again; or call it with `leave` and say why it stays."); return "\n".join(out), self.picture(self.frame_of(part), part)
+        raw = self.calm(part); S, B, E = self.gate(part); im = self.picture(self.frame_of(part), part); self.layers[part] = raw; ok = self.passes(part, S); L = LIMS; out = [f"`{part}`: lines found {S['found']}% (at least {L['found']:.0f}), lines that are not in the design {S['false']}% (at most {L['false']:.0f}), colour right {S['colour']}% (at least {L['colour']:.0f}), largest wrong patch {S['blob']} (at most {L['blob']}), faulty edge {S['bare']} units (at most {L['bare']})." + (" " + ", ".join(f"{k} {v}" for k, v in self.said.items()) + "." if self.said else "")] + [f"- frame {self._f(f)}: {w}" for f, w in E[:8]] + [f"- frame {self._f(t)}: {w}" for _, t, w in B[:12 if not ok else 4]]; out.append("PASSED." if ok else f"LEFT AS IT IS: {leave}" if leave else "NOT DONE. Mend these, the largest first, then call done again; or call it with `leave` and say why it stays."); return "\n".join(out), im
 
     def finished(self, f, n=1000): return self.mine(f, None, n, None, 2)[0].clip(0, 255).astype(np.uint8)
 
@@ -260,7 +374,10 @@ class Traced(Tall):
             for s in self.layers[p].shapes if p in self.layers and p != self.held else []:
                 if s.closed and s.color is not None: s.color = self.her(s.color)
         for p in [p for p in self.names if p in self.layers and self.layers[p].shapes]:
-            if not self.hang: self.ink_all(p)
+            if not self.hang:                                                              # (the lines inside: the outlines have a hand of their own)
+                old = copy.deepcopy(self.layers[p]); S0 = Board.gate(self, p)[0]; reink(self.layers[p], self.snap, self.hidden(p), {s.id for s, _ in self.outer(p)}); S = Board.gate(self, p)[0]
+                if S["blob"] > max(LIMS["blob"], S0["blob"]) or S["colour"] < S0["colour"] - .5: self.layers[p] = old
+            self.calm(p)
         for p in [p for p in self.names if p in self.layers and self.layers[p].shapes]:
             L = self.layers[p]; S = self.arm_of(L)[1] if self.hang else L.shapes if re.search("_(palm|fingers)$", p) else []
             if not S: continue
@@ -332,9 +449,11 @@ def brief(c, scene, parts, d, mend, say, base):
 def sabotage(B, part):
     """first what is wrong where the design shows something (easel.py), then what a drawer does wrong where it is hidden: the gate that is meant for it has to notice"""
     from .easel import sabotage as shown
-    ok = shown(B, part); keep = B.layers[part]; s = B.names[part]; n = c = 0; each = lambda L, f: [setattr(q, "P", f(q.P)) for q in L.shapes if len(q.P)]; j = B.J.get(s, {}); fr = B.mate(part, "fingers") or (s and f"{B.hand[s]}_fingers"); back = lambda P, a, v, d: P - np.outer(np.clip((P - a) @ v - d, 0, None), v)      # what goes beyond d from a in direction v is pushed back
+    B.calm(part); ok = shown(B, part); keep = B.layers[part]; s = B.names[part]; n = c = 0; each = lambda L, f: [setattr(q, "P", f(q.P)) for q in L.shapes if len(q.P)]; j = B.J.get(s, {}); fr = B.mate(part, "fingers") or (s and f"{B.hand[s]}_fingers"); back = lambda P, a, v, d: P - np.outer(np.clip((P - a) @ v - d, 0, None), v)      # what goes beyond d from a in direction v is pushed back
     def stops(L): each(L, lambda P: back(P, j["E"], _unit(j["E"] - j["S"]), -160))
     def low(L): each(L, lambda P: back(P, j["S"], _unit(j["S"] - j["E"]), -170))
+    def bumpy(L):
+        for i, (q, _) in enumerate(B.outer(part)): r = np.random.default_rng(i); m = len(q.P); q.P = q.P + r.normal(0, .3 * B.line, q.P.shape); q.rimw = None if q.rimw is None else q.rimw * r.uniform(.7, 1.6, m)
     def bare_wrist(L): each(L, lambda P: back(P, j["W"], _unit(j["E"] - j["W"]), 15))
     def ends_short(L): m = B.layers[fr]; Q = np.vstack([q.P for q in m.shapes if len(q.P)]); x = Q[:, 0].min() if s == "r" else Q[:, 0].max(); each(L, lambda P: np.c_[np.minimum(P[:, 0], x + 30) if s == "r" else np.maximum(P[:, 0], x - 30), P[:, 1]])
     def eaten(L): Q = np.vstack([q.P for q in L.shapes if len(q.P)]); a, b = Q[:, 0].min(), Q[:, 0].max(); each(L, lambda P: np.c_[b - (b - P[:, 0]) * .72, P[:, 1]])
@@ -343,7 +462,7 @@ def sabotage(B, part):
     def gaudy(L): max((q for q in L.shapes if q.kind == "fill"), key=lambda q: float(np.prod(np.ptp(q.P, 0)))).color = (30, 200, 60)
     def nameless(L): L.shapes = [q for q in L.shapes if not q.id.startswith("cuff_in") and not (q.on and q.on[0].startswith("cuff_in"))]
     up, palm, cuff, th = "_upper" in part, part.endswith("_palm"), re.search("_cuff(_l)?$", part), part == B.held; norm = lambda w: re.sub(r"[-\d.]+", "", w); base = {norm(w) for _, _, w in B.extra(part)}
-    for f, gate, able in ((stops, "elbow", up), (low, "elbow", up), (bare_wrist, "wrist", palm), (ends_short, "seam", palm and B.held), (eaten, "behind", th), (corner, "inside", cuff), (stunted, "cover", palm and not B.held), (gaudy, "palette", True), (nameless, "names", B.hang)):
+    for f, gate, able in ((stops, "elbow", up), (low, "elbow", up), (bare_wrist, "wrist", palm), (ends_short, "seam", palm and B.held), (eaten, "behind", th), (corner, "inside", cuff), (stunted, "cover", palm and not B.held), (bumpy, "bumpy", bool(B.outer(part))), (gaudy, "palette", True), (nameless, "names", B.hang)):
         if not able: continue
         B.layers[part] = copy.deepcopy(keep); f(B.layers[part]); got = [w for _, _, w in B.extra(part) if w.startswith(gate) and norm(w) not in base]; n += bool(got); c += 1; print(f"  {f.__name__:10} {'caught' if got else 'MISSED'} by {gate:8} {got[0][:110] if got else B.said}")
     B.layers[part] = keep; print(f"{n} of {c} caught"); return ok and n == c
@@ -367,12 +486,16 @@ def run(a, c, S):
         for p in parts:
             f, n = D / f"{p}.txt", z / f"{p}.txt"
             if not n.exists() or not n.read_text().strip(): (p.endswith(("_cuff", "_cuff_l")) and not f.exists()) or bad.append(p); continue
-            old = f.read_text() if f.exists() else ""; s0 = board(scene).gate(p)[0] if old and not force else None; f.write_text(n.read_text()); B = board(scene); s = B.gate(p)[0]
+            old = f.read_text() if f.exists() else ""; B = board(scene) if old and not force else None; B and B.calm(p); s0 = B and B.gate(p)[0]; f.write_text(n.read_text()); B = board(scene); B.calm(p); s = B.gate(p)[0]
             if s0 and score(s) < score(s0) - .5: f.write_text(old); print(f"            {p}: no better, the old one stays: {say_(s)}", flush=True); s = s0; B = board(scene)
             elif old: (D / f"{p}.before.old").write_text(old)
             ok = B.passes(p, s); print(f"{clock()}  {p:14} {say_(s)}{'' if ok else '   does not pass'}", flush=True); ok or bad.append(p)
         return bad
     def draw(scene, parts):
+        if a.finish:                                                                       # what is there stays: only what does not pass goes to the second hand
+            B = board(scene); [B.calm(p) for p in parts if p in B.layers]; bad = [p for p in parts if p in B.layers and not B.passes(p, B.gate(p)[0])]; none = [p for p in parts if p not in B.layers]
+            if bad and (z := session(scene, bad, a.by2, mend=True, tag="_2")): keep(scene, bad, z)
+            if not (parts := none): return
         if scene != "hang": [(D / f"{p}.txt").rename(D / f"{p}.before.old") for p in parts if (D / f"{p}.txt").exists()]
         z = session(scene, parts, a.by); bad = keep(scene, parts, z) if z else parts
         if bad and a.by2 and (z := session(scene, bad, a.by2, mend=all((D / f"{p}.txt").exists() for p in bad), tag="_2")): keep(scene, bad, z)
