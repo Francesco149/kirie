@@ -20,7 +20,7 @@ from .arms import _unit, rot
 from .arms_free import cover
 from .pose import ss
 
-ROW, COLS = 36, 4                                                                       # master pixels between two rows of the band, how many cells it has across
+ROW, COLS = 42, 4                                                                       # master pixels between two rows of the band, how many cells it has across
 ROUND = 150.0                                                                           # degrees the upper arm turns about its length until the pose: more than a quarter, or the braid's inner half would be left at the edge
 HOLD, PAST = (10, 110), 200                                                             # from the cuff on: where the braid still lies as the cloth does, where it runs straight; how much of the band beyond the elbow's edge the forearm has
 CALM = 120.0                                                                            # master pixels over which the bend is smoothed

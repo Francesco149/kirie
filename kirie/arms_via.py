@@ -23,7 +23,7 @@ SINK = .42                                                                      
 FORE = .30                                                                              # how much of the way to the length of the drawing between the forearms of such a pose are seen there (0: as in the pose, 1: as in that drawing)
 
 
-FINE, CALM, EVEN = 46, .10, .25                                                                    # master pixels between two points of a sleeve that is seen in many poses; along how much of its outline, in half face widths, a dent in it is smoothed away; how far apart two places still give alike
+FINE, CALM, EVEN = 54, .10, .25                                                                    # master pixels between two points of a sleeve that is seen in many poses; along how much of its outline, in half face widths, a dent in it is smoothed away; how far apart two places still give alike
 
 
 def unpull(V, A, B, k, lo=.12, wide=.66):
@@ -323,7 +323,7 @@ class Via(Comes):
         def warped(id, j, pic, i):
             """the way up is in the mesh itself, which is fine; what comes on top of it is laid over that, coarser, there where the way up has put the cloth"""
             q_ = pic.box; g = .2 * max(pic.a.shape) * q_[2]; rect = (q_[0] - g, q_[1] - g, q_[0] + pic.a.shape[1] * q_[2] + g, q_[1] + pic.a.shape[0] * q_[2] + g); A_, B_ = bone[i]; flat = abs((B_ - A_)[0]) > abs((B_ - A_)[1])
-            self.m.warp(f"{id}_cloth_led", j, rect, *((5, 18) if flat else (18, 5)), own, lambda q, V: pull(V, A_, B_, 1 + longer(q, i), .12 * size(q, i), wide[i] * size(q, i))); j = f"{id}_cloth_led"
+            self.m.warp(f"{id}_cloth_led", j, rect, *((1, 18) if flat else (18, 2)), own, lambda q, V: pull(V, A_, B_, 1 + longer(q, i), .12 * size(q, i), wide[i] * size(q, i))); j = f"{id}_cloth_led"
             for w, axes, l, g in does[1:]: self.m.warp(f"{id}_cloth_{w}", j, rect, 16, 16, axes, lambda q, V, l=l, g=g: (lambda U: V + seen(U, i, 1 + l(q, i)) - U + g(q, i, U))(unpull(V, A_, B_, size(q, i), wide=wide[i]) if k in q else V)); j = f"{id}_cloth_{w}"
             return j
         few = [{k: K_, **{self.param(o): (0, round(1 - b, 6), .5, 1) for o in others}, **({x: (0, b1, .5, 1) for _, x, *_ in low})} for K_ in (K, K1)]; bent_ = lambda q: at(q, 1) + sum(f[1](q) for f in by.values()) + sum(d[1] * ramp(q[x]) for _, x, d, *_ in low)

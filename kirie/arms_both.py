@@ -4,12 +4,11 @@ What both hands hold goes with her chest, and the hands with it (arms_free.Free.
 A forearm that points at us is seen short. Its cloth takes that in; its braid is laid on it by itself, its loops pushed together a little (`PRESSED`), and straight. The upper arm stays before her and keeps its own, which ends in a point above the elbow, as braids do on this sweater. It needs the files of arms_braid.py, for the left arm as well (easel_twins.py --left); without them, or with `sleeve = "own"`, the pose's own sleeves come at the middle of the switch."""
 import numpy as np
 from . import arms, arms_braid, arms_free
-from .arms import WAKE, _unit, ang, lead, pull, rot, wrap
+from .arms import WAKE, ang, lead, pull, rot
 from .arms_free import bent, share
-from .arms_via import Via
+from .arms_via import FINE, Via
 from .pose import ss
 
-STEP = 54                                                                               # master pixels between two points of the sleeve
 PRESSED = .78                                                                           # how long the braid's loops are seen on such a forearm, against those of the drawing between
 
 
@@ -44,9 +43,9 @@ class Both(Via):
         away = {k: K}
         def folds(i):
             masks = [f"Arm{n}_upper", f"Fore{n}"][:1 + i]
-            if g := cut.leaves[i]: id = self.skin(f"Leaves{n}_{'uf'[i]}", g.a, g.box, ((u_, N[1], N[2]), (N[0], N[1], f_))[i], lambda V: share(V, S, E, W, r, ("upper", "fore")[i]), f"{tex}_leaves_{'uf'[i]}", 2 * i, (lambda o: (o, twin(0, -.5), twin(0, -1)) if i == 0 else (twin(1, 1), twin(1, .5), o))((away, lambda q, V: (up(q, i, V), 1 - min(1.0, max((q[k] - .5) / .32, 0.0))))), put=m.lay if i == 0 else None, step=STEP); self.m.clip(id, masks[i:]); more.append(id)
+            if g := cut.leaves[i]: id = self.skin(f"Leaves{n}_{'uf'[i]}", g.a, g.box, ((u_, N[1], N[2]), (N[0], N[1], f_))[i], lambda V: share(V, S, E, W, r, ("upper", "fore")[i]), f"{tex}_leaves_{'uf'[i]}", 2 * i, (lambda o: (o, twin(0, -.5), twin(0, -1)) if i == 0 else (twin(1, 1), twin(1, .5), o))((away, lambda q, V: (up(q, i, V), 1 - min(1.0, max((q[k] - .5) / .32, 0.0))))), put=m.lay if i == 0 else None, step=FINE); self.m.clip(id, masks[i:]); more.append(id)
             if g := p.shade[i]: t = P[0] - M[0] + i * (P[1] - M[1]); X_, Y_ = (S, S) if i == 0 else (E, p.E); id = f"Shade{n}_{'uf'[i]}"; self.mesh(id, g.a, g.box, (u_, f_)[i], put=lambda V: X_ + rot(V - Y_, -t), move=(away, lambda q, V: (V, float(ss(.66, 1, q[k]))))); self.m.clip(id, masks[i:]); self.m.cmd("mesh.update", target=f"@mesh:{id}", legacyBlend="multiplicative"); more.append(id)
-        self.skin(f"Arm{n}_upper", cut.upper.a, cut.upper.box, (u_, N[1], N[2]), lambda V: share(V, S, E, W, r, "upper"), f"{tex}_plain_upper", 0, (mv[0], twin(0, -.5), twin(0, -1)), put=m.lay, step=STEP); folds(0); made(0)
+        self.skin(f"Arm{n}_upper", cut.upper.a, cut.upper.box, (u_, N[1], N[2]), lambda V: share(V, S, E, W, r, "upper"), f"{tex}_plain_upper", 0, (mv[0], twin(0, -.5), twin(0, -1)), put=m.lay, step=FINE); folds(0); made(0)
         # the hands that lead to the one round the thing
         out = lambda q: float(np.clip((q[k] - a) / (.5 - a), 0, 1)); come = lambda q: 1 - out(q); first = G["wrist"]; j = self._turn(f"Wrist{n}_at", N[2], W, ax, lambda q: dict(angle=0.0, at=W + (ln(q, 1) - 1) * (W - E))); j = self._turn(f"Wrist{n}_led", j, W, own, lambda q: dict(angle=0.0, at=W + longer(q, 1) * (W - E))); j = self._turn(f"Wrist{n}", j, W, {f"ParamHand{C}": (-10, 0, 10), k: on}, lambda q: 16.0 * (1 if C == "R" else -1) * q[f"ParamHand{C}"] / 10 * (1 - w_(q)))
         if self.hands_in_steps(p): Hs = self.steps_to(p, n, j, ax, come, out)
@@ -56,5 +55,5 @@ class Both(Via):
             """from the cuff's inside to the sleeve, back to front; the fingers of a hand round the thing come after it"""
             if cuff: self.mesh(cuff, m.cuff.a, m.cuff.box, f_, f"{tex}_cuff", move=mv[1] if a1 == a else self.lining(k, a, mv[1]))
             for x in (*Hs, h): self._lay(x, "palm")
-            self.skin(fore, cut.fore.a, cut.fore.box, (N[0], N[1], f_), lambda V: share(V, S, E, W, r, "fore"), f"{tex}_plain_fore", 2, (twin(1, 1), twin(1, .5), mv[1]), step=STEP); folds(1); made(1); [self._lay(x, "fingers") for x in Hs]; v["joints"] = {x: arms_free.hold(*self.rest[i], z) for x, i, z in (("S", f"Arm{n}_upper", S), ("E", fore, E), ("W", fore, W)) if i in self.rest}
-        return draw, dict(cuff=cuff, one=True, braid=dict(upper=f"Braid{n}_u", fore=f"Braid{n}_f", across=arms_braid.COLS + 1, step=B.step, loop=m.braid.pic.j.get("loop", 1.0), size=PRESSED, stays=True, lean=round(float(wrap(ang(mine[1] - mine[0]) - 180)), 1), half=m.braid.half, folds=more))
+            self.skin(fore, cut.fore.a, cut.fore.box, (N[0], N[1], f_), lambda V: share(V, S, E, W, r, "fore"), f"{tex}_plain_fore", 2, (twin(1, 1), twin(1, .5), mv[1]), step=FINE); folds(1); made(1); [self._lay(x, "fingers") for x in Hs]; v["joints"] = {x: arms_free.hold(*self.rest[i], z) for x, i, z in (("S", f"Arm{n}_upper", S), ("E", fore, E), ("W", fore, W)) if i in self.rest}
+        return draw, dict(cuff=cuff, one=True, braid=dict(upper=f"Braid{n}_u", fore=f"Braid{n}_f", across=arms_braid.COLS + 1, step=B.step, loop=m.braid.pic.j.get("loop", 1.0), size=PRESSED, stays=True, half=m.braid.half, folds=more))

@@ -79,7 +79,8 @@ class Comes(Free):
         def local(h): L = steps.local(h); return L if h.side == p.side else {k: complex(-v.real, v.imag) for k, v in L.items()}      # (a hand turned over: its marks as they are seen)
         N = [p.via.hand, *p.through, p.hand]; L = [local(self.hands[h]) for h in N]; Z = [1 + 0j]
         for a, b in zip(L, L[1:]): Z.append(Z[-1] * steps.onto(a, b))
-        a, b = steps.moment(self.end(p)), steps.moment(self.start(p)); C = [round(steps.value(x), 4) for x in np.linspace(a, b, len(N))[1:]]; C[-1] = self.start(p); G["chain"] = N, L, Z, C, [steps.between(L[i], L[i + 1], Z[i], Z[i + 1]) for i in range(len(N) - 1)]; return G["chain"]
+        a, b = steps.moment(self.end(p)), steps.moment(self.start(p)); late = .42 * (b - a) / (len(N) - 1) if p.side == "r" and len(N) > 2 and any(o.name == p.name and o.side == "l" and len(o.through) == len(p.through) for o in self.poses) else 0.0; C = [round(steps.value(x + late), 4) for x in np.linspace(a, b, len(N))[1:]]; C[-1] = self.start(p);      # (two hands never change in the same frame)
+        G["chain"] = N, L, Z, C, [steps.between(L[i], L[i + 1], Z[i], Z[i + 1]) for i in range(len(N) - 1)]; return G["chain"]
 
     def gives_both(self, p, i, W, u):
         """how the hand i of such a chain, which lies at the wrist W and points along u, gives towards its neighbours -> (axes, fn)"""
