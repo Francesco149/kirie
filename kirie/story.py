@@ -34,8 +34,8 @@ def pic(im, h=None, w=None, q=80):
     s = min((h or 1e9) / im.height, (w or 1e9) / im.width, 1.0); im = im.resize((max(1, round(im.width * s)), max(1, round(im.height * s))), Image.LANCZOS) if s < 1 else im; o = io.BytesIO(); im.save(o, "WEBP", quality=q, method=4); return uri(o.getvalue(), "image/webp")
 
 
-def clip(src, h, crf=25):
-    with tempfile.TemporaryDirectory() as t: o = Path(t) / "v.mp4"; subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-vf", f"scale=-2:{h}", "-c:v", "libx264", "-preset", "fast", "-crf", str(crf), "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an", str(o)], check=True); return uri(o.read_bytes(), "video/mp4")
+def clip(src, h, crf=25, fps=None):
+    with tempfile.TemporaryDirectory() as t: o = Path(t) / "v.mp4"; subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-vf", f"scale=-2:{h}" + (f",fps={fps}" if fps else ""), "-c:v", "libx264", "-preset", "fast", "-crf", str(crf), "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an", str(o)], check=True); return uri(o.read_bytes(), "video/mp4")
 
 
 class Run:

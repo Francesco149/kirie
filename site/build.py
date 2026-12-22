@@ -1,7 +1,7 @@
 """The web page, from finished runs: `python site/build.py OUT` -> a folder to publish. Every picture on it comes out of runs/beni and runs/suzu, the moving figures are the exported models.
 The second page, local.html, sets runs/suzu and runs/toba beside runs/suzu_local and runs/toba_local, and runs/suzu_own, where the first drawing is from home as well (`--local` makes only that one).
 The third, drawn.html, shows what a language model drew: runs/suzu_drawn, and whatever of MORE is there (`--drawn` makes only that one)."""
-import json, math, re, shutil, subprocess, sys, tempfile
+import json, math, os, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import numpy as np
@@ -72,7 +72,7 @@ def work(what, n):
 # local.html: the places to look at, up close: pose, middle and width in master pixels (3:2), a name and what is to be seen there
 TURN, LIDS = {"ParamAngleX": 30}, {"ParamEyeLOpen": .3, "ParamEyeROpen": .3}
 PLACES = dict(
-    suzu=[("Face", {}, 1760, 1560, 1560, "The same eyes in the same place. At home the blush is paler, and the brows end in stray hairlines."),
+    suzu=[("Face", {}, 1760, 1560, 1560, "The same eyes in the same place. At home the blush is paler, and the green streak has another tone."),
           ("Bow", {}, 800, 800, 1500, "Nothing to choose between them."),
           ("Lock by the ear", {}, 1250, 2050, 1250, "The cloud kept the second thin loop behind the ear. At home it is gone, and the ink of the hair has turned a little green."),
           ("Sweater", {}, 950, 3300, 1600, "Every rib and every stitch is where it was. The thin lines are softer at home."),
@@ -81,7 +81,7 @@ PLACES = dict(
           ("Shoe", {}, 1350, 9420, 1500, "Here home is cleaner: the flat colours really are flat."),
           ("Half a blink", LIDS, 1760, 1500, 1500, "Took the most work. The first tries from home left a black frame standing above the lid."),
           ("Turned", TURN, 1760, 1300, 2900, "Both heads turn like a solid. Look at the ear: at home a lock cuts it in two.")],
-    toba=[("Face", {}, 1760, 1330, 1560, "The eyes came out half closed, and the locks over the face have frayed edges."),
+    toba=[("Face", {}, 1760, 1330, 1560, "The eyes came out half closed, the locks over the face have frayed edges, and the braid begins with a straight cut."),
           ("Braid", {}, 2350, 2750, 1600, "Further down all is well: the braid, the knit and the jacket match.")])
 # the same places on two drawings that do not lie on each other: pose, then middle and width in master pixels of the cloud's and of her own (3:4), a name and what is to be seen there
 OWN = [("Figure", {}, (1772, 5060, 7500), (1757, 4730, 7100), "The same girl by two hands. From home she is heavier in the bust and wider in the hip, closer to the picture she was drawn from."),
@@ -130,7 +130,7 @@ def local():
 
 # drawn.html. DRAWN is the character a language model drew; a section between <!--IF x--> and <!--END x--> in the page is kept only when what it shows is there
 DRAWN, SECOND = "suzu_drawn", "kiriko_drawn"
-MORE = dict(whole=ROOT / "runs/suzu_drawn_whole/sheets/figure.mp4", kimono=ROOT / "runs/kasumi_drawn/sheets/figure.mp4", cup=ROOT / "runs/suzu_arms/sheets/arms.mp4")      # the drawn figure down to the shoes; a drawn kimono below a painted upper body; an arm pose with a held cup
+MORE = dict(whole=ROOT / "runs/suzu_drawn_whole/sheets/figure.mp4", kimono=ROOT / "runs/kasumi_drawn/sheets/figure.mp4", cup=ROOT / "runs/suzu_traced/sheets/arms.mp4")      # the drawn figure down to the shoes; a drawn kimono below a painted upper body; arms in other poses with a cup and a mug
 BACK = dict(suzu_drawn=((200, 163, 230), (239, 231, 216)))
 
 
@@ -237,6 +237,34 @@ def appear(c, seconds=15, fps=30, W=720):
         return story.uri(out.read_bytes(), "video/mp4"), story.pic(model, q=80)
 
 
+HANDS = (("relax", None), ("peace", None), ("wave", None), ("tea", "tea"), ("mug", "mug"))      # the hands of the arms section and what they hold
+
+
+def hands(run, w=2000):
+    """the drawn hands in one row, all at one scale, with what they hold: palms, the thing, fingers, as the rig lays them. What hangs from a thing is left out"""
+    I = []
+    for hand, thing in HANDS:
+        F = [run / f"arms/hands/{n}/palm" for n in (hand, f"{hand}_l")] + [run / f"arms/things/{thing}{e}" for e in ("", "_straw", "_front")] + [run / f"arms/hands/{n}/fingers" for n in (hand, f"{hand}_l")]
+        P = [(Image.open(f.with_suffix(".png")).convert("RGBA"), json.loads(f.with_suffix(".json").read_text())) for f in F if f.with_suffix(".png").exists()]; A = np.array([j["at"] for _, j in P]).round().astype(int); A -= A.min(0)
+        o = Image.new("RGBA", tuple(int(v) for v in (A + [im.size for im, _ in P]).max(0)))
+        for (im, _), at in zip(P, A): o.alpha_composite(im, tuple(int(v) for v in at))
+        x, y = P[0][1]["dir"]; turn = math.degrees(math.atan2(x, -y))
+        if not thing and abs(turn) > 45: o = o.rotate(turn, Image.BICUBIC, expand=True)      # (a hand drawn lying: upright, like the others)
+        I.append(o.crop(o.getbbox()))
+    H = max(i.height for i in I); gap = round(.05 * H); o = Image.new("RGB", (sum(i.width for i in I) + gap * (len(I) + 1), H + 2 * gap), (214, 207, 196)); x = gap
+    for i in I: o.paste(i, (x, gap + H - i.height), i); x += i.width + gap
+    return story.pic(o, w=w, q=86)
+
+
+def smooth(f, h, most=4e6):
+    """a film with all its frames a second: pressed harder when it would be a large file, with 30 a second when that is not enough"""
+    for q in (dict(crf=25), dict(crf=28), dict(fps=30)):
+        u = story.clip(f, h, **q)
+        if (OUT / u).stat().st_size <= most: break
+        if "fps" not in q: os.remove(OUT / u)
+    return u
+
+
 def drawn(info=None):
     """the third page, drawn.html: what a language model drew. Sections whose files are not there are left out"""
     story.BESIDE = OUT / "assets"; page = (HERE / "drawn.html").read_text(); c = Cast(DRAWN); names = [DRAWN] + ([SECOND] if built(SECOND) else []); fill = {}; info = {}
@@ -258,7 +286,8 @@ def drawn(info=None):
         whole_run = T and parts <= {p for s in T["sessions_"] for p in s["parts"]}      # (a run that was taken up again knows only its own time)
         fill["KIRIKO_numbers"] = (f"{len(parts)} parts in {T['minutes']:.0f} minutes, {T['dollars']:.2f} dollars at list price, unattended. " if whole_run else "") + (f"She passes {checks(SECOND)} checks." if (k.run / "report.json").exists() else "")
     for name, f in MORE.items():
-        if has[name]: fill[f"FILM_{name}"], fill[f"POSTER_{name}"] = story.clip(f, 800), still_of(f, 800)
+        if has[name]: fill[f"FILM_{name}"], fill[f"POSTER_{name}"] = smooth(f, 800), still_of(f, 800)
+    if has["cup"]: fill["HANDS"] = hands(MORE["cup"].parents[1])
     page = re.sub(r"<!--IF (\w+)-->(.*?)<!--END \1-->", lambda m: m[2] if has.get(m[1]) else "", page, flags=re.S)
     fill |= dict(CUT=paper(), GRIP=GRIP)
     for k, v in fill.items(): page = page.replace(f"<!--{k}-->", v)
