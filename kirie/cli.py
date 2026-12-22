@@ -7,7 +7,7 @@ def main():
     ap = argparse.ArgumentParser(prog="kirie", description=__doc__); s = ap.add_subparsers(dest="cmd", required=True)
     p = s.add_parser("new", help="a run from one picture: draws the master candidates"); p.add_argument("name"); p.add_argument("ref"); p.add_argument("--takes", type=int, default=2); p.add_argument("--notes", default=""); p.add_argument("--painter")
     p = s.add_parser("master", help="pick master candidate N (or a file of your own)"); p.add_argument("name"); p.add_argument("pick"); p.add_argument("--painter"); p.add_argument("--mend", default="", help="one thing to put right in it, in words")
-    p = s.add_parser("whole", help="finish the figure down to the feet: candidates to look at"); p.add_argument("name"); p.add_argument("--takes", type=int, default=2); p.add_argument("--pick", type=int); p.add_argument("--view", choices=("body", "legs")); p.add_argument("--mend", default=""); p.add_argument("--window", type=float, nargs=4, metavar=("X0", "Y0", "X1", "Y1"), help="with --mend: only this part of the sheet, in fractions, enlarged"); p.add_argument("--take", type=int, default=0); p.add_argument("--notes", default=""); p.add_argument("--painter")
+    p = s.add_parser("whole", help="finish the figure down to the feet: candidates to look at"); p.add_argument("name"); p.add_argument("--takes", type=int, default=2); p.add_argument("--pick", type=int); p.add_argument("--view", choices=("body", "legs", "back"), help="one sheet again; `back`, from your own drawing ([back] in the character file), buys no picture"); p.add_argument("--mend", default=""); p.add_argument("--window", type=float, nargs=4, metavar=("X0", "Y0", "X1", "Y1"), help="with --mend: only this part of the sheet, in fractions, enlarged"); p.add_argument("--take", type=int, default=0); p.add_argument("--notes", default=""); p.add_argument("--painter")
     p = s.add_parser("paint", help="paint the cels"); p.add_argument("name"); p.add_argument("parts", nargs="*"); p.add_argument("--take", type=int); p.add_argument("--painter"); p.add_argument("--ticket", default="")
     p = s.add_parser("draw", help="a language model draws the cels instead, as shapes, and no picture is bought (docs/DRAW.md)", add_help=False)
     p = s.add_parser("rig", help="measure the face, build the model, export it"); p.add_argument("name")
@@ -39,12 +39,14 @@ def main():
         from . import whole
         c = Cast(a.name)
         if a.view and a.mend: whole.mend(c, a.view, a.mend, a.painter, a.take, a.window)
+        elif a.view == "back": whole.behind(c)
         elif a.view: whole.view(c, a.view, a.painter, a.take, a.notes)
         elif a.pick is None: whole.draw(c, a.takes, a.notes, a.painter)
         else:
             from concurrent.futures import ThreadPoolExecutor
             whole.pick(c, a.pick)
             with ThreadPoolExecutor(2) as ex: list(ex.map(lambda s: whole.view(c, s, a.painter), ("body", "legs")))
+            if "back" in c.t: whole.behind(c)
     elif a.cmd == "paint":
         from . import cels
         c = Cast(a.name, a.sheet); k = a.parts or list(c.parts)
@@ -123,7 +125,7 @@ def run():
         if not p.is_relative_to(runs) or p == runs: raise
         n = p.relative_to(runs).parts[0]
         if not (runs / n).exists(): sys.exit(f"kirie: there is no runs/{n}. A character starts with: kirie new {n} picture.png")
-        first = FIRST.get(p.name) or (f"kirie paint {n}" if "cels" in p.parts else f"kirie master {n} 0" if p.name.startswith("master_") else None); sys.exit(f"kirie: {p.relative_to(ROOT)} is not there yet." + (f" First: {first.format(n=n)}" if first else " The order of the steps is in AGENTS.md"))
+        of = p.relative_to(runs / n).parts[0]; first = FIRST.get(p.name) or (f"kirie paint {n}" + f" --sheet {of}" * (of in ("body", "legs", "back")) if "cels" in p.parts else f"kirie master {n} 0" if p.name.startswith("master_") else None); sys.exit(f"kirie: {p.relative_to(ROOT)} is not there yet." + (f" First: {first.format(n=n)}" if first else " The order of the steps is in AGENTS.md"))
 
 
 if __name__ == "__main__":

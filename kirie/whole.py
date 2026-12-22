@@ -8,6 +8,8 @@ gates of its own (cast.Cast(name, sheet)):
     body    from the mouth to the fingertips: first the body alone, with head and hair taken off; then the torso, the arms, a skirt from that
     legs    from the hips to the soles
 
+A third sheet, `back`, is not a window on the tall picture but a drawing of its own (behind, below): tails, wings, what is wider than any of her pictures.
+
 All places stay master pixels; a sheet only says where its corner lies and how large one of its pixels is."""
 import json, shutil, tomllib
 from concurrent.futures import ThreadPoolExecutor
@@ -135,10 +137,16 @@ def parts(cast):
 
 def behind(cast):
     """the sheet `back`: what stands out behind the whole figure and is wider than any of its pictures. [back] in the character file: `picture` (a drawing of her with it, in the run), `pins`: two places of that drawing
-    and where they are on the master, fractions of each. The size and the place of the sheet follow from them; its cels are painted from that drawing"""
-    t = cast.t["back"]; im = Image.open(cast.run / t["picture"]).convert("RGB"); M = Image.open(cast.master).size; c = Cast(cast.run, "back"); c.run.mkdir(exist_ok=True); (c.run / "cels").mkdir(exist_ok=True)
-    (p0, m0), (p1, m1) = [[np.array(a) * s for a, s in zip(q, (im.size, M))] for q in t["pins"]]; k = float(np.hypot(*(m1 - m0)) / np.hypot(*(p1 - p0))); f = max(1.0, 4096 / max(im.size)); size = [round(v * f) for v in im.size]
-    im.resize(size, Image.LANCZOS).save(c.master); (c.run / "sheet.json").write_text(json.dumps(dict(at=[round(float(v), 1) for v in m0 - p0 * k], px=round(k / f, 5), size=size))); print(f"  back: {c.master}, {k / f:.2f} master pixels to one of its own"); return c
+    and where they are on the master, fractions of each. The size and the place of the sheet follow from them; its cels are painted from that drawing. No picture is bought here (docs/CAST.md)"""
+    from .cels import aspect
+    t = cast.t.get("back", {})
+    if not {"picture", "pins"} <= t.keys(): raise SystemExit(f"kirie: runs/{cast.name}/cast.toml has no [back] with `picture` and `pins` (docs/CAST.md)")
+    im = Image.open(cast.run / t["picture"]).convert("RGB"); M = Image.open(cast.master).size; c = Cast(cast.run, "back"); c.run.mkdir(exist_ok=True); (c.run / "cels").mkdir(exist_ok=True)
+    (p0, m0), (p1, m1) = [[np.array(a) * s for a, s in zip(q, (im.size, M))] for q in t["pins"]]; k = float(np.hypot(*(m1 - m0)) / np.hypot(*(p1 - p0)))
+    shape = aspect(im); a, b = (int(v) for v in shape.split(":")); W, H = im.size; canvas = (max(W, round(H * a / b)), max(H, round(W * b / a)))      # a painter returns a few shapes only: the drawing gets margins up to one of them, or its cels come back stretched
+    if canvas != im.size: o = Image.new("RGB", canvas, tuple(int(v) for v in np.median(np.asarray(im)[:40].reshape(-1, 3), 0))); at = ((canvas[0] - W) // 2, (canvas[1] - H) // 2); o.paste(im, at); im = o; p0 = p0 + at
+    f = max(1.0, 4096 / max(im.size)); size = [round(v * f) for v in im.size]
+    im.resize(size, Image.LANCZOS).save(c.master); (c.run / "sheet.json").write_text(json.dumps(dict(at=[round(float(v), 1) for v in m0 - p0 * k], px=round(k / f, 5), size=size, aspect=shape))); print(f"  back: {c.master}, {k / f:.2f} master pixels to one of its own"); return c
 
 
 def outline(cast, P):

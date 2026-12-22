@@ -136,6 +136,29 @@ The whole figure can be added at any time later: write the two sections and go o
 
 **A skirt or kimono to the floor** hides the legs: make the cloth the part on the sheet `legs` (`[legs.legs] part = "the long skirt from the hips to its hem, and the feet below it"`) and say in `keep` that it stays.
 
+**Tails, wings: what stands out behind all of her** (`[back]`). It is wider than any picture kirie makes, so it comes from a drawing of your own that shows the whole of her with it. Put that into the folder of the run.
+
+```toml
+[back]
+picture = "ref_whole.png"                       # your drawing, a file in runs/NAME
+pins = [[[0.504, 0.217], [0.5, 0.3564]],        # two places, far apart: [x, y] in the drawing, then the same place [x, y] on the master
+        [[0.504, 0.990], [0.5, 1.6051]]]        # here the soles; they are below the master, so y passes 1: "soles" in whole.json over the master's height
+
+[back.tails]                                    # its parts, written like any part of her own
+part = "ALL HER FOX TAILS: ..."
+hidden = "The woman is taken away completely. Where she stood, the tails go on behind her ..."
+without = "no woman, no head, no hair, ..."
+swing = {amount = 8, pin = 0.15, wide = 0.072, fan = [[[0.5, 0.45], [0.32, 0.30], [0.31, 0.15]], [[0.5, 0.45], [0.68, 0.30], [0.69, 0.15]]]}
+                                                # fan: one line a tail, root to tip, in fractions of runs/NAME/back/master.png
+```
+
+```sh
+kirie whole NAME --view back      # places the drawing -> runs/NAME/back/. Buys no picture. `whole --pick` does it too
+kirie paint NAME --sheet back     # its cels, painted from the drawing
+```
+
+A drawing of a shape no painter returns gets margins of its backdrop colour first. The `restack` lines of this sheet compare a cel with a drawing that has her in front of it, so they can fail with nothing wrong: look before a `kirie fix` buys a picture for them.
+
 ## How to find the parts
 
 Go from back to front. A thing is a part when one of these is true:

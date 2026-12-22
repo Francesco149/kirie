@@ -42,6 +42,7 @@ kirie whole NAME                        # the rest of the figure, drawn on from 
 kirie whole NAME --pick 0               # the two sheets below the head                                     -> LOOK
 kirie paint NAME --sheet body           # torso, arms, skirt ...; then --sheet legs
 kirie fix NAME --sheet body
+kirie whole NAME --view back            # tails, wings, from the user's own drawing ([back], docs/CAST.md); then paint NAME --sheet back
 kirie rig NAME                          # landmarks, rig, export -> runs/NAME/model/export
 kirie check NAME                        # all gates, the exported model included
 kirie sheet NAME                        # pictures and a film  -> LOOK
