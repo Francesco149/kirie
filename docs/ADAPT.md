@@ -32,7 +32,7 @@ GEMINI_API_KEY=...          # Nano Banana 3 from Google
 OPENAI_API_KEY=...          # GPT Image 2.6 from OpenAI, for the first drawing
 ```
 
-A signed-in [Higgsfield CLI](https://higgsfield.ai) is found by itself. With none of them the whole thing can still be run through a chat window: `default_painter = "manual"` writes each request to the screen and waits for you to save the picture.
+A signed-in [Higgsfield CLI](https://higgsfield.ai) is found by itself. With a ChatGPT account the Codex CLI (`codex login`) can make pictures too, as usage of the subscription: `--painter codex`. They are about 1.5 megapixels, enough for `kirie design` (one pose, a minute or two), too small for parts. With none of them the whole thing can still be run through a chat window: `default_painter = "manual"` writes each request to the screen and waits for you to save the picture.
 
 Your own settings go into `private/kirie.local.toml`. It is laid over [kirie.toml](../kirie.toml), which has every painter we know:
 

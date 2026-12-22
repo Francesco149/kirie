@@ -142,6 +142,8 @@ python -m kirie.easel NAME --arms hold --dir draw/arms --check    # the gates of
 
 ### From a design picture
 
+Where it comes from: `kirie design NAME POSE` asks an image model for it (the rigged figure at rest and `ref.png` go along; `--painter codex` uses a ChatGPT subscription; `--take 1` another try), `--file PICTURE` takes one from an artist or a chat window, `--design` below lets the language model draw it. Hands come out too slim at first: look at them beside `ref.png`, and when one is right keep it cut out as `arms/design/hand.png`. It goes along as the model for all others.
+
 **The design** is one picture of her whole figure in the pose, as she stands in the rig: `runs/NAME/arms/design/POSE.png`, one for each `[arms.POSE]`, and `hang.png` for the two arms that hang. Judge it as a picture, at the size at which she is seen, before anything is taken apart: gesture, proportion and line come from it. It may come from `kirie design NAME POSE` (an image model), an artist, a chat window, your own hand.
 
 How to frame it:
@@ -169,6 +171,8 @@ At the end code goes over the ink (`Traced.settle`): an outline takes its place 
 | palette | as above | a colour that neither she nor the design has |
 
 `python -m kirie.easel NAME --arms peace --dir draw/arms --sabotage peace_palm` breaks a part in the ways these are for. On the inside of a cuff the first set catches only the large faults: a few pixels of it show.
+
+**A design that changed.** Put the new picture in the old one's place, take away the drawings of what is another now (`draw/arms/HAND_*.txt`), and call it with `--finish`: the lines that still lie near the new design are moved onto it, what does not pass goes to a drawer, what is missing is drawn.
 
 **What it takes.** Suzu, six designs (five poses, one of them with two arms, and the hanging arms): 33 parts, about $24 with Opus medium and high, 25 to 60 cents for most parts and $1 to $1.80 for fingers with a cup. About an hour. Look at every hand enlarged beside the design; what is left is a matter of `--ask`.
 
