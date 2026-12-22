@@ -51,10 +51,18 @@ class Model:
         self._keyforms(f"@warp:{id}", axes, lambda p: dict(grid=self._r(self.local(parent, fn(p, g)), parent)))
 
     def rotation(self, id, parent, origin, axes, fn):
+        """fn(param values) -> degrees, or a dict: angle, and any of scale, opacity (both go down the chain) and at (the origin, in master pixels)"""
         self.def_[id] = dict(at=np.array(origin, float), size=np.ones(2), parent=parent, rot=True); o = self.local(parent, [origin])[0]
         args = dict(exportId=id, origin=dict(x=float(o[0]), y=float(o[1])), part="@part:PartModel")
         if parent: args["parent"] = self.ref(parent)
-        self.cmd("deformer.createRotation", **args); self._keyforms(f"@rotation:{id}", axes, lambda p: dict(angle=float(fn(p))))
+        self.cmd("deformer.createRotation", **args)
+        def form(p):
+            q = fn(p)
+            if not isinstance(q, dict): return dict(angle=float(q))
+            f = {k: round(float(v), 6) for k, v in q.items() if k != "at"}
+            if "at" in q: x, y = self.local(parent, [q["at"]])[0]; f |= dict(originX=float(x), originY=float(y))
+            return f
+        self._keyforms(f"@rotation:{id}", axes, form)
 
     def ref(self, id): return f"@{'rotation' if self.def_[id].get('rot') else 'warp'}:{id}"
 
