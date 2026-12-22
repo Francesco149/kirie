@@ -26,6 +26,7 @@ _far = lambda m: cv2.distanceTransform((~m).astype(np.uint8), cv2.DIST_L2, 5)   
 
 
 class Board:
+    beside = 5                                                                             # how far beside a part a line of the drawing still counts as one of its own, in units
     def __init__(self, run, order=None, raw=False, dir="draw"):
         self.cast = Cast(run); self.M = np.asarray(Image.open(self.cast.master).convert("RGB")); self.H, self.W = self.M.shape[:2]; self.L = lab(self.M); self.bg = ground(self.M); self.raw = raw; self.dir = self.cast.run / dir; self.dir.mkdir(exist_ok=True)
         self.new = [k for k in self.cast.order if self.cast.parts.get(k, {}).get("new")]; self.order = order or self._order(); self.layers = {}; self.undo = {}; self.refs = {}; self.tops = {}; self.count = dict(draw=0, look=0, done=0)
@@ -129,10 +130,11 @@ class Board:
         if part:
             z = self.alpha(part, frame) > .5
             for p in self.above(part): z &= self.alpha(p, frame) < .5
-        near = nd.binary_dilation(z, iterations=5); bad = []
+        near = nd.binary_dilation(z, iterations=self.beside) if self.beside else z.copy(); bad = []
         if K is not None: z &= K; near &= K                                                # (a whole figure: below the picture's edge there is nothing to compare with)
         if z.sum() < 50: return dict(found=0.0, false=0.0, colour=0.0, area=0), []
         t = 3.0; r_, m_ = self.thin(R, w), self.thin(C, w); dr, dm = _far(r_), _far(m_); zi = nd.binary_erosion(z, iterations=2) if part else near; miss, extra = r_ & zi & (dm > t), m_ & near & (dr > t)
+        if not self.beside: extra &= ~((R.max(-1) < 70) & (C.max(-1) < 70))                 # an outline that runs into something black behind it is no line there, and not wrong
         LR, LC = lab(R), lab(C); d = np.full(z.shape, 1e9, np.float32); sR = cv2.blur(LR, (3, 3)); sC = cv2.blur(LC, (3, 3))
         for dy in (-3, 0, 3):
             for dx in (-3, 0, 3): q = np.roll(sR, (dy, dx), (0, 1)); d = np.minimum(d, np.sqrt(((q - sC) ** 2).sum(-1)))

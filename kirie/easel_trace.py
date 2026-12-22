@@ -58,10 +58,11 @@ def palette(D, F):
 
 def recolour(M, pairs, sigma=6.0):
     """every pixel drawn to the flat colour it belongs to, in her palette: so paint that is a little cloudy lies still"""
-    v = np.arange(64) * 4 + 2.0; G = np.stack(np.meshgrid(v, v, v, indexing="ij"), -1).reshape(1, -1, 3).astype(np.float32); L = lab(G)[0]; W = np.exp(-((L[:, None] - lab(np.float32([[e for e, _ in pairs]]))[0][None]) ** 2).sum(-1) / 2 / sigma ** 2); C = np.float32([m for _, m in pairs]); d = ((W @ C + .04 * G[0]) / (W.sum(1, keepdims=True) + .04) - G[0]).astype(np.float32); q = (M >> 2).astype(int); return (M + d[(q[..., 0] << 12) | (q[..., 1] << 6) | q[..., 2]]).round().clip(0, 255).astype(np.uint8)
+    v = np.arange(64) * 4 + 2.0; G = np.stack(np.meshgrid(v, v, v, indexing="ij"), -1).reshape(1, -1, 3).astype(np.float32); L = lab(G)[0]; D = ((L[:, None] - lab(np.float32([[e for e, _ in pairs]]))[0][None]) ** 2).sum(-1); m = D.min(1, keepdims=True); W = np.exp(-(D - m) / 8); W *= np.exp(-m / 2 / sigma ** 2) / W.sum(1, keepdims=True); C = np.float32([m for _, m in pairs]); d = ((W @ C + .04 * G[0]) / (W.sum(1, keepdims=True) + .04) - G[0]).astype(np.float32); q = (M >> 2).astype(int); return (M + d[(q[..., 0] << 12) | (q[..., 1] << 6) | q[..., 2]]).round().clip(0, 255).astype(np.uint8)
 
 
 class Traced(Tall):
+    beside = 0                                                                             # (beside a hand lies the finished figure, which the design has a little otherwise)
     def __init__(self, run, scene, dir="draw/arms"):
         super().__init__(run, raw=False, dir="draw/whole"); c = self.cast; self.scene = self.pose = P = scene; self.dir = c.run / dir; self.dir.mkdir(exist_ok=True, parents=True); T = c.t; self.hang = P == "hang"; a = self.arm = T.get("arms", {}).get(P, {}) if not self.hang else {"side": "both"}; H = T.get("hands", {}); self.both = a.get("side") == "both"; self.side = "l" if a.get("side") == "l" else "r"
         self.sides_ = ("r", "l") if self.both and (self.hang or a.get("hand_l")) else (self.side,); own = lambda s, k: a.get(f"{k}_l") if self.both and s == "l" else a.get(k); tag = lambda s: "_l" if self.both and s == "l" else ""; self.hand = {s: own(s, "hand") for s in self.sides_}; self.held = None if self.hang else H[self.hand[self.sides_[0]]].get("holds"); size = np.array([self.W0, self.H0], float); o = np.array([self.ox, 0.0])
@@ -92,7 +93,7 @@ class Traced(Tall):
         w = json.loads(j.read_text()); z, px = np.array(w["at"], float) + o, float(w["px"]); self.H = int(min(self.H, z[1] + px * D.shape[0])); keep = self.dir / f"design_{P}.png"; src = max(design(c, P).stat().st_mtime, j.stat().st_mtime, (c.run / "draw/body.txt").stat().st_mtime if (c.run / "draw/body.txt").exists() else 0)
         warp = lambda k, size: cv2.warpAffine(D if k <= 1.2 * px else cv2.GaussianBlur(D, (0, 0), .42 * k / px), np.float32([[k / px, 0, -z[0] / px + .5 * k / px - .5], [0, k / px, -z[1] / px + .5 * k / px - .5]]), size, flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
         if not keep.exists() or keep.stat().st_mtime < src: small = warp(f, q); self.pairs = palette(small, F); tmp = keep.with_suffix(".part"); Image.fromarray(recolour(warp(1.0, (self.W, self.H)), self.pairs)).save(tmp, "PNG", compress_level=1); tmp.replace(keep)
-        self.M = np.asarray(Image.open(keep)); self.empty = self._empty(); x0, y0, s = self.frame_all(); part = self.M[int(max(y0, 0)):int(y0 + s), int(max(x0, 0)):int(x0 + s)]; self.wide = self.line; M, self.M = self.M, part; self.line = self._line(cv2.cvtColor(part, cv2.COLOR_RGB2GRAY))[0]; self.M = M; self.snap = Snap(lab(self.M), self.ink, self.line); self.refs.clear(); m = self.M[::6, ::6].reshape(-1, 3).astype(np.float32); self.hers = [np.array(s.color, float) for p, L in self.layers.items() for s in L.shapes if s.closed and s.color is not None]; self.named = [*self.named, *[v for v, sh in self._palette(m[np.abs(m - self.bg).max(-1) > 10], 60) if sh > 2e-4]]
+        self.M = np.asarray(Image.open(keep)); self.empty = self._empty(); x0, y0, s = self.frame_all(); part = self.M[int(max(y0, 0)):int(y0 + s), int(max(x0, 0)):int(x0 + s)]; self.wide = self.line; M, self.M = self.M, part; self.line = self._line(cv2.cvtColor(part, cv2.COLOR_RGB2GRAY))[0]; self.M = M; self.snap = Snap(lab(self.M), self.ink, self.line); self.refs.clear(); m = part[::4, ::4].reshape(-1, 3).astype(np.float32); self.hers = [np.array(s.color, float) for p, L in self.layers.items() for s in L.shapes if s.closed and s.color is not None]; self.named = [*self.named, *[v for v, sh in self._palette(m[np.abs(m - self.bg).max(-1) > 10], 80) if sh > 5e-5]]
         # what lies on the paper
         i = min(self.order.index(p) for p in gone); up = [p for p in self.names if "_upper" in p or self.hang][::-1]; self.order = [p for p in self.order if p not in gone]; self.order[i:i] = up; self.figure = [p for p in self.order if p in self.layers and p not in gone]; self.order += [p for p in self.names if p not in up][::-1]; self.layers = {p: L for p, L in self.layers.items() if p in self.figure}; self.mine_ = {p: None for p in self.names}
         for p in self.names:
@@ -107,7 +108,7 @@ class Traced(Tall):
         up = Board.hidden(self, part); return (lambda S: (S[:, 1] < self.H0 - 60) | (up(S) if up else False)) if self.hang else up
     def faint(self, frame): return self.ref(frame)
     def sources(self): return {}
-    def frame_all(self): P = np.vstack([v for j in self.J.values() for v in j.values()]); a, b = P.min(0) - 800, P.max(0) + 800; s = float((b - a).max()); c = (a + b) / 2; return (float(c[0] - s / 2), float(c[1] - s / 2), s)
+    def frame_all(self): P = np.vstack([v for j in self.J.values() for v in (*j.values(), j["W"] + 1.1 * self.man.hand * _unit(j["W"] - j["E"]))]); a, b = P.min(0) - 600, P.max(0) + 600; s = float((b - a).max()); c = (a + b) / 2; return (float(c[0] - s / 2), float(c[1] - s / 2), s)
 
     def _under(self, s, hid):
         c = np.array(Board._under(self, s, hid), float); d = np.linalg.norm(lab(np.float32([self.hers]))[0] - lab(np.float32([[c]]))[0, 0], axis=1); return tuple(self.hers[int(d.argmin())]) if d.min() < 5 else tuple(c)
@@ -137,7 +138,7 @@ class Traced(Tall):
     # -- the gates
     def mask(self, parts, box, k):
         """where any of these parts is painted: box x0,y0,x1,y1 in the paper's pixels, k of them to one here"""
-        w, h = int((box[2] - box[0]) / k), int((box[3] - box[1]) / k); m = np.zeros((h, w), bool)
+        w, h = round((box[2] - box[0]) / k), round((box[3] - box[1]) / k); m = np.zeros((h, w), bool)
         for p in parts:
             if p in self.layers and self.layers[p].shapes: m |= self.layers[p].render(box[:2], k, (w, h), 1)[1] > .5
         return m
@@ -244,9 +245,20 @@ class Traced(Tall):
         for _ in range(2): hand |= {s.id for s in L.shapes if s.on and s.on[0] in hand}; inn |= {s.id for s in L.shapes if s.on and s.on[0] in inn}
         return [s for s in L.shapes if s.id not in hand | inn], [s for s in L.shapes if s.id in hand], [s for s in L.shapes if s.id in inn]
 
+    def her(self, c, near=8.0):
+        """a colour that was read a little off -> the one of hers that it is"""
+        if not hasattr(self, "main"):                                                      # her colours, those that differ by a hair taken together, the most used first
+            k, n = np.unique(np.round(self.hers).astype(int), axis=0, return_counts=True); self.main = []
+            for q in k[np.argsort(-n)]:
+                if all(np.linalg.norm(lab(np.float32([[q]]))[0, 0] - l) > 5 for _, l in self.main): self.main.append((tuple(float(v) for v in q), lab(np.float32([[q]]))[0, 0]))
+        l = lab(np.float32([[c]]))[0, 0]; q, d = min(((q, float(np.linalg.norm(l - m))) for q, m in self.main), key=lambda z: z[1]); return q if d < near else c
+
     def settle(self):
         """the last hand on the ink: every line once more along the design's own, and a hand's outline as thin beside the sleeve's as an artist has it (an enlarged picture has it too thick): .7 of it, the lines inside half of that"""
         self.inked = {}
+        for p in self.names:
+            for s in self.layers[p].shapes if p in self.layers and p != self.held else []:
+                if s.closed and s.color is not None: s.color = self.her(s.color)
         for p in [p for p in self.names if p in self.layers and self.layers[p].shapes]:
             if not self.hang: self.ink_all(p)
         for p in [p for p in self.names if p in self.layers and self.layers[p].shapes]:
@@ -370,7 +382,7 @@ def run(a, c, S):
             for p in B.names: (D / f"{p}.txt").exists() or shutil.copy(c.run / f"draw/whole/{p}.txt", D / f"{p}.txt")
         for w in W:
             with ThreadPoolExecutor(3) as ex: list(ex.map(lambda g: draw(scene, g), [g for g in w if g]))
-        for n in range(2):                                                                 # the finished arm: what no part was asked for goes to the part it lies next to
+        for n in range(1):                                                                 # the finished arm: what no part was asked for goes to the part it lies next to
             todo = {}
             for _, p, f, w in board(scene).uncovered(): todo.setdefault(p, []).append(f"- frame {Board._f(f)}: {w}")
             if not todo: break
