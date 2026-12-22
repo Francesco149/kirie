@@ -22,12 +22,12 @@ def files(cast, f, info, R):
     """joint: does the arm fit her? hand: is it hers?"""
     poses, hands, _ = arms.load(cast); r = f["head"]["R"]; far = whole.parts(cast); own = {}
     for p in poses:
-        q = info[p.name]; S, E, W = (np.array(v) for v in q["hang"]); L = lambda a, b: float(np.hypot(*(np.subtract(a, b)))); up, fo, off = L(p.E, p.S) / L(E, S), L(p.W, p.E) / L(W, E), L(p.S, S) / r; u, v = arms._unit(p.E - p.S), arms._unit(p.W - p.E); a, b = _wide(p.upper.a, p.upper.box, p.E - .06 * L(p.E, p.S) * u, u), _wide(p.fore.a, p.fore.box, p.E + .06 * L(p.W, p.E) * v, v); wide = max(a, b) / max(min(a, b), 1)
+        q = info[p.key]; S, E, W = (np.array(v) for v in q["hang"]); L = lambda a, b: float(np.hypot(*(np.subtract(a, b)))); up, fo, off = L(p.E, p.S) / L(E, S), L(p.W, p.E) / L(W, E), L(p.S, S) / r; u, v = arms._unit(p.E - p.S), arms._unit(p.W - p.E); a, b = _wide(p.upper.a, p.upper.box, p.E - .06 * L(p.E, p.S) * u, u), _wide(p.fore.a, p.fore.box, p.E + .06 * L(p.W, p.E) * v, v); wide = max(a, b) / max(min(a, b), 1)
         lo, hi = LIM["arm_bone"]; ok = lo <= up <= hi and lo <= fo <= hi and off <= LIM["arm_shoulder"] and wide <= LIM["arm_wide"]
         why = [w for w, bad in ((f"the upper arm is {up:.2f} of the hanging one's", not lo <= up <= hi), (f"the forearm is {fo:.2f} of the hanging one's", not lo <= fo <= hi), ("its shoulder is not at her shoulder", off > LIM["arm_shoulder"]), (f"upper arm and forearm are not equally wide at the elbow ({a:.0f} and {b:.0f})", wide > LIM["arm_wide"])) if bad]
-        R.add("joint", p.name, [round(x, 2) for x in (up, fo, off, wide)], [lo, hi, LIM["arm_shoulder"], LIM["arm_wide"]], ok, note="; ".join(why))
+        R.add("joint", p.key, [round(x, 2) for x in (up, fo, off, wide)], [lo, hi, LIM["arm_shoulder"], LIM["arm_wide"]], ok, note="; ".join(why))
         cuff = _wide(p.fore.a, p.fore.box, p.W - .05 * L(p.W, p.E) * v, v)
-        for h in p.hands: k = hands[h].width / max(cuff, 1); R.add("joint", f"{p.name}+{h}", round(k, 2), LIM["cuff"], k <= LIM["cuff"], note="" if k <= LIM["cuff"] else "the hand is wider than the cuff it comes out of")
+        for h in p.hands: k = hands[h].width / max(cuff, 1); R.add("joint", f"{p.key}+{h}", round(k, 2), LIM["cuff"], k <= LIM["cuff"], note="" if k <= LIM["cuff"] else "the hand is wider than the cuff it comes out of")
         if p.side not in own: c, box = far[f"arm_{p.side}"]; a = cel(c, f"arm_{p.side}"); ys = np.flatnonzero(a[..., 3].any(1)); own[p.side] = arms.ink_width(a) * box[2], arms.skin(a[int(ys[0] + .8 * np.ptp(ys)):])
     if not own: return
     ink, skin = next(iter(own.values()))
@@ -99,7 +99,7 @@ def elbow(L, k, E, r, upper, fore, width=220):
 
 def poses_of(q):
     """what a raised arm goes through: led to every side, bent, swung, with the body turned and leaning"""
-    C = q["side"].upper(); X, Y, k = f"ParamArm{C}X", f"ParamArm{C}Y", {q["param"]: 1}; P = [{**k, X: x, Y: y} for x, y in itertools.product((-1, 0, 1), repeat=2) if x or y] + [{**k, X: x, Y: y, BX: b} for x, y, b in ((.75, .75, 5), (-.75, .25, -5), (.25, -.75, 10), (-.25, .75, -10), (.6, .8, 0), (.75, -.25, 0))]
+    C = q["side"].upper(); X, Y, k = f"ParamArm{q.get('lead', C)}X", f"ParamArm{q.get('lead', C)}Y", {q["param"]: 1}; P = [{**k, X: x, Y: y} for x, y in itertools.product((-1, 0, 1), repeat=2) if x or y] + [{**k, X: x, Y: y, BX: b} for x, y, b in ((.75, .75, 5), (-.75, .25, -5), (.25, -.75, 10), (-.25, .75, -10), (.6, .8, 0), (.75, -.25, 0))]
     P += [{**k, **p} for p in ({BX: 10}, {BX: -10}, {BZ: 10}, {BZ: -10}, {BY: 10, "ParamBreath": 1}, {BY: -10}, {f"ParamArm{C}A": 15}, {f"ParamArm{C}A": -30}, {f"ParamArm{C}B": 30}, {f"ParamArm{C}B": -30}, {"ParamSwingArms": 1, "ParamSwingArmsTip": 1}, {"ParamSwingArms": -1, "ParamSwingArmsTip": -1}, {BX: 10, BZ: -10, X: 1, Y: 1})]; return P
 
 
@@ -109,14 +109,16 @@ def moving(m3, info, r, R, S0):
         z = [(*elbow(L, k, E, rad, q["upper"], q["fore"]), k) for k in range(1, S.n)]; lo, hi = min(z), max(z, key=lambda v: v[1]); G = Shot(m3, [{}, *({q["param"]: v} for v in (.03, .15, .3, .4989))]); g = Look.__new__(Look); g.S = G; hs, he, hw = (np.array(v) for v in q["hang"]); g.a, g.b = hs + .4 * (he - hs), he + .6 * (hw - he); y = [(*elbow(g, k, he, q["radius"], *q["go"]), k) for k in range(1, G.n)]
         for part, (a, ka), (b, kb), P in ((n, (lo[0], lo[2]), (hi[1], hi[2]), L.P), (n + " going", (min(y)[0], min(y)[2]), max((v[1], v[2]) for v in y), [{}, *({q["param"]: v} for v in (.03, .15, .3, .4989))])): ok = a >= LIM["elbow"][0] and b <= LIM["elbow"][1]; R.add("elbow", part, [round(a, 2), round(b, 2)], LIM["elbow"], ok, note="" if ok else f"a gap or a pinch at {say(P[ka])}" if a < LIM["elbow"][0] else f"a knuckle stands out at {say(P[kb])}")
         # the hand goes where it is led, and by its depth in a turn
+        if q.get("both"):                                                                  # (what two hands hold: the hands go with it, and each forearm has to be where its hand is)
+            o = q["hands"][q["hand"]]; w = max((float(np.hypot(*(track(S, k, q["fore"], W) - track(S, k, o["palm"], W))[0])) / r, k) for k in range(len(T) + 1)); ok = w[0] <= LIM["cuffs"]; R.add("lead", n, round(w[0], 3), LIM["cuffs"], ok, note="" if ok else f"hand and forearm come apart by this many half face widths at {say(L.P[w[1]])}")
         rc = q["reach"] if C == "R" else [q["reach"][1], q["reach"][0], *q["reach"][2:]]; worst = (0.0, 0); far = lambda p: r * np.array([p.get(f"ParamArm{C}X", 0) * rc[p.get(f"ParamArm{C}X", 0) > 0], -p.get(f"ParamArm{C}Y", 0) * rc[2 if p.get(f"ParamArm{C}Y", 0) > 0 else 3]]); wrist = [track(S, k, q["fore"], W)[0] for k in range(S.n)]; sh = [track(S, k, q["upper"], S_)[0] for k in range(S.n)]
         for k, p in enumerate(L.P):
             if set(p) <= {q["param"], f"ParamArm{C}X", f"ParamArm{C}Y", BX} and p[q["param"]] == 1: t = np.radians(21) * p.get(BX, 0) / 10; want = W - S_ + far(p) + [(q["depth"][2] - q["depth"][0]) * r * np.sin(t) - (W - S_)[0] * (1 - np.cos(t)), 0]; worst = max(worst, (float(np.hypot(*(wrist[k] - sh[k] - want))) / r, k))
-        ok = worst[0] <= LIM["lead"]; R.add("lead", n, round(worst[0], 3), LIM["lead"], ok, note="" if ok else f"the hand is not where it was led, in half face widths, at {say(L.P[worst[1]])}")
+        ok = worst[0] <= LIM["lead"]; q.get("both") or R.add("lead", n, round(worst[0], 3), LIM["lead"], ok, note="" if ok else f"the hand is not where it was led, in half face widths, at {say(L.P[worst[1]])}")
         for id, stay in ((q["upper"], 0), (q["fore"], 0)):
             s = [strain(S.points(0, id), S.points(k, id), S.T[S.ids.index(id)]) for k in range(1, len(T) + 1)]; a, b = max(float(np.percentile(v[0][v[2]], 99)) for v in s), min(float(np.percentile(np.abs(v[1][v[2]]), 1)) for v in s); ok = a <= LIM["stretch"] and b >= LIM["squash"]; R.add("stretch", id, [round(a, 2), round(b, 2)], [LIM["stretch"], LIM["squash"]], ok, note="" if ok else "an arm that is led becomes rubber")
         # what lies over what
-        mine = {q["upper"], q["fore"], *(v for h in q["hands"].values() for k, v in h.items() if k in ("palm", "thing", "fingers"))}; front = mine - {q["upper"]}; worst = (0.0, 0, ""); body = {i for i in S.ids if i.startswith(("Body", "Neck", "Bell", "Skirt", "Legs", "Arm", "Go"))} | set(S0["body"])
+        mine = {q["upper"], q["fore"], *(v for h in q["hands"].values() for k, v in h.items() if k in ("palm", "thing", "swing", "fingers"))} | ({i for z in info.values() if z.get("both") == q["both"] for i in (z["upper"], z["fore"], *z["hands"][z["hand"]].values()) if isinstance(i, str)} if q.get("both") else set()); front = mine - {q["upper"]}; worst = (0.0, 0, ""); body = {i for i in S.ids if i.startswith(("Body", "Neck", "Bell", "Skirt", "Legs", "Arm", "Go"))} | set(S0["body"])
         for k in range(len(T) + 1):
             z = np.concatenate([S.points(k, i) for i in front if L.on(k, i) > 0]); box = (*(z.min(0) - 5), *(z.max(0) + 5)); w = 260; A = S.layers(k, box, w); al = np.zeros(A[0][1].shape[:2], np.float32); hid = {}
             for id, a in A:
@@ -140,6 +142,26 @@ def under(S, own, sheets, r, width=900):
     return worst
 
 
+def comes_and_goes(m3, info, R):
+    """what is held is neither there nor gone from one frame to the next: the largest step of its opacity in a tenth of a change"""
+    V = [round(v, 3) for v in np.arange(0, 1.001, .02)]; J = [(n, q["hands"][h]["thing"], {q["param"]: 1} if h != q["hand"] or z else {}, (q["hands"][z or h]["param"]) if h != q["hand"] or z else q["param"]) for n, q in info.items() for h in q["hands"] if "thing" in q["hands"][h] for z in ([None] if h != q["hand"] else [None, *[k for k in q["hands"] if k != h]])]
+    if not J: return
+    S = Shot(m3, [{**up, k: v} for _, _, up, k in J for v in V])
+    for i, (n, id, up, k) in enumerate(J): d = S.ids.index(id); o = S.op[i * len(V):(i + 1) * len(V), d]; w = float(np.abs(o[5:] - o[:-5]).max()); ok = w <= LIM["held_step"]; R.add("switch", f"{n} {id} by {k.removeprefix('Param')}", round(w, 2), LIM["held_step"], ok, note="" if ok else "what she holds is there in one frame and gone in the next")
+
+
+def hanging(m3, down, info, r, R):
+    """another hand on the arm that hangs: one arm with one hand at every point, and nobody sees that a stiff copy takes over"""
+    for s, q in down.items():
+        for h, o in q["hands"].items():
+            if h == q["hand"]: continue
+            V = (0, arms.WAKE - .0005, arms.WAKE + .0015, .25, .4989, .5011, .75, 1); S = Shot(m3, [{o["param"]: v} for v in V]); bad = ""
+            for j, v in enumerate(V):
+                on = [x for x in (q["own"], q["upper"]) if S.op[j, S.ids.index(x)] > .001]; palms = [x["palm"] for x in q["hands"].values() if S.op[j, S.ids.index(x["palm"])] > .001]
+                if len(on) != 1 or len(palms) != (on == [q["upper"]]): bad = bad or f"{len(on)} arms with {len(palms)} hands at {say({o['param']: v})}"
+            z = S.points(1, q["own"]); box = (*(z.min(0) - 20), *(z.max(0) + 20)); d = _apart(_edge(S, 1, [q["own"]], box), _edge(S, 2, [q["upper"], q["fore"], q["hands"][q["hand"]]["palm"]], box)) / r; ok = not bad and d <= LIM["switch_jump"]; R.add("switch", f"hanging {s}:{h}", round(d, 3), LIM["switch_jump"], ok, note=bad or ("" if ok else "the arm jumps when its hand begins to change"))
+
+
 def _grip(m3, n, q, h, o, r, R, T):
     """what she holds stays in her hand: at one place of the palm, the palm behind it, the fingers before it; upright if it should be"""
     own = {} if h == q["hand"] else {o["param"]: 1}; L = Look(m3, q, [{**p, **own} for p in T] + [{q["param"]: 1, f"ParamHand{q['side'].upper()}": v, **own} for v in (10, -10)]); S = L.S; S.P[0] = S.P[0] if not own else Shot(m3, [{q["param"]: 1, **own}]).P[0]; g = np.array(o["grip"]); ax = np.array(o["axis"]); w = max((float(np.hypot(*(track(S, k, o["thing"], g) - track(S, k, o["palm"], g))[0])) / r, k) for k in range(S.n)); R.add("grip", f"{n}:{h}", round(w[0], 3), LIM["grip"], w[0] <= LIM["grip"], note="" if w[0] <= LIM["grip"] else f"{o['thing_name']} slides in the hand at {say(L.P[w[1]])}, in half face widths")
@@ -157,8 +179,8 @@ def _grip(m3, n, q, h, o, r, R, T):
 
 
 def check(cast, m3, info, f, R):
-    q = info.get("arms")
+    q = info.get("arms") or {}; r = f["head"]["R"]; hanging(m3, info.get("hanging", {}), q, r, R)
     if not q: return
-    r = f["head"]["R"]; S0 = dict(body=[i for i, k in info["cels"].items() if cast.parts.get(k, {}).get("on") == "body"]); files(cast, f, q, R); S = Shot(m3, [{}])
+    comes_and_goes(m3, q, R); S0 = dict(body=[i for i, k in info["cels"].items() if cast.parts.get(k, {}).get("on") == "body"]); files(cast, f, q, R); S = Shot(m3, [{}])
     for own in dict.fromkeys(p["own"] for p in q.values()): v, id = under(S, own, info["sheets"], r); ok = v <= LIM["under"]; R.add("through", f"under {info['sheets'][own][1]}", round(v, 2), LIM["under"], ok, note="" if ok else f"{id} ends where the arm hung on it, along this many half face widths: with the arm up there is a hole", ticket="" if ok else f"The {info['sheets'][id][1]} goes on complete underneath the arm, with its own outline, folds and shade.")
     switches(m3, q, r, R); moving(m3, q, r, R, S0)

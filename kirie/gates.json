@@ -121,6 +121,9 @@
  "through": 0.02,
  "under": 0.6,
  "grip": 0.01,
+ "cloth": 20,
+ "cuffs": 0.06,
+ "held_step": 0.65,
  "held_seen": 0.3,
  "held_by": 0.05,
  "tilt": 8

@@ -3,14 +3,20 @@
 The files are a contract between whoever draws them (an image model, a language model, a hand) and the rig, which reads nothing else (docs/CAST.md "Arms in other poses"):
     runs/NAME/arms/POSE/{upper,fore}.png      upper.json: S, E    fore.json: E, W
     runs/NAME/arms/hands/HAND/{palm,fingers}.png      palm.json: W, dir, width, side, and for a hand that holds something grip, axis
-    runs/NAME/arms/things/THING.png      THING.json: grip, axis
+    runs/NAME/arms/things/THING.png      THING.json: grip, axis      THING_swing.png, .json: root, what hangs from it
+    runs/NAME/arms/hang_r/{upper,fore}.png, hands/own_r/palm.png      the arm as it hangs without its hand, and that hand: only if the hanging hand can change
+A pose for both arms has the files of her right arm; the left one is their mirror image, unless POSE/upper_l.png and fore_l.png are there.
 Every json has `at` and `px`: where its picture's corner lies, how large one of its pixels is, in master pixels. Joints are master pixels too. A hand and a thing may lie anywhere: they are laid on by their joints.
 
 The rig is a chain of rotations, nothing in it bends (upper arm and forearm can be seen shorter or longer, `pull`):  root (where the shoulder goes) > at S > upper arm > at E > forearm > at W > one branch for each hand > palm, thing, fingers.
 Angles about one joint add up, so each cause has a small rotation of its own: the switch, the hand that is led, the angles by hand, the swing. An opacity on a rotation goes down the chain (moc3 4.2, Cubism Core agrees): switching is a matter of those too.
 
 A switch. The arm as it hangs lies behind the torso and is one soft mesh: it can not carry its hand up before her. So a copy of it, cut at the elbow, takes its place as soon as a pose begins to come (WAKE; at that moment the two are one picture) and turns
-a good half of the way (HUB); in the middle the drawn pose takes over from the copy and does the rest. When she goes from one pose straight to another, both come to the place half way between their hubs: no jump there either."""
+a good half of the way (HUB); in the middle the drawn pose takes over from the copy and does the rest. When she goes from one pose straight to another, both come to the place half way between their hubs: no jump there either.
+
+What both hands hold hangs on none of them: it goes with her chest, the hands are one piece with it, and both arms reach for their hand (`_both`). So nothing can slide.
+
+A hand that holds something and changes: the arm dips towards its hub and comes back (DIP), and what it held fades on the way down, so nothing disappears from one frame to the next."""
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,6 +30,7 @@ from .pose import ss
 WAKE = .02                                                                              # from here on the copy stands for the hanging arm. Not at 0: what a program leaves behind of a faded expression is no pose
 ON = (0, .499, .5, .501, 1)                                                             # the step. At .5 both are there, whole: two half transparent arms would let the torso shine through in that one frame
 HUB = .6                                                                                # how far of the way the copy carries the arm: with more the hand that comes, and what it holds, appears nearly upright; with less the arm that goes has less to do
+DIP, FADE, DROP = .55, .34, 1.15                                                           # a hand with something in it changes: how far the arm dips on its way to the hub; over how much of the way the thing goes; how far below its place, in half face widths, a thing for two hands is taken up
 FLICK = 15.0                                                                            # degrees the wrist turns while a hand changes
 OVER = ("body", "hair", "head")
 
@@ -43,12 +50,13 @@ class Hand:
 
 @dataclass
 class Thing:
-    name: str; pic: Pic; grip: np.ndarray; axis: np.ndarray; upright: float
+    name: str; pic: Pic; grip: np.ndarray; axis: np.ndarray; upright: float; swing: Pic | None = None; hang: dict = field(default_factory=dict)
 
 
 @dataclass
 class Pose:
-    name: str; side: str; upper: Pic; fore: Pic; S: np.ndarray; E: np.ndarray; W: np.ndarray; hand: str; over: str; depth: tuple; reach: tuple; way: str | None; hands: list = field(default_factory=list)
+    name: str; side: str; upper: Pic; fore: Pic; S: np.ndarray; E: np.ndarray; W: np.ndarray; hand: str; over: str; depth: tuple; reach: tuple; way: str | None; hands: list = field(default_factory=list); both: bool = False
+    key = property(lambda s: s.name + "_l" if s.both and s.side == "l" else s.name)
 
 
 def _pic(f, need=()):
@@ -75,21 +83,44 @@ def load(cast):
     """-> (poses in the order of the character file, hands, things), all empty without [arms]"""
     T = cast.t; d = cast.run / "arms"; poses, hands, things = [], {}, {}
     if not T.get("arms"): return poses, hands, things
-    for n, t in T.get("things", {}).items(): p = _pic(d / "things" / f"{n}.png", ("grip", "axis")); things[n] = Thing(n, p, np.array(p.j["grip"], float), _unit(p.j["axis"]), float(t.get("upright", 0)))
+    for n, t in T.get("things", {}).items(): p = _pic(d / "things" / f"{n}.png", ("grip", "axis")); things[n] = Thing(n, p, np.array(p.j["grip"], float), _unit(p.j["axis"]), float(t.get("upright", 0)), _pic(d / "things" / f"{n}_swing.png", ("root",)) if t.get("swing") else None, t.get("swing") or {})
     for n, t in T.get("hands", {}).items():
         q = d / "hands" / n; holds = t.get("holds"); p = _pic(q / "palm.png", ("W", "dir", "width", *(("grip", "axis") if holds else ())))
         if holds and holds not in things: raise Bad(f"[hands.{n}] holds {holds!r}, and there is no [things.{holds}]")
         hands[n] = Hand(n, p, _pic(q / "fingers.png") if (q / "fingers.png").exists() else None, np.array(p.j["W"], float), _unit(p.j["dir"]), float(p.j["width"]), p.j.get("side", t.get("side", "r")), np.array(p.j["grip"], float) if holds else None, _unit(p.j["axis"]) if holds else None, holds)
     for n, t in T["arms"].items():
         s = t.get("side", "r")
-        if s not in ("r", "l"): raise Bad(f"[arms.{n}] side = {s!r}: only \"r\" and \"l\" so far (a thing held in two hands has no rig yet)")
+        if s not in ("r", "l", "both"): raise Bad(f"[arms.{n}] side = {s!r}: \"r\", \"l\" or \"both\"")
         if (h := t.get("hand")) not in hands: raise Bad(f"[arms.{n}] hand = {h!r}, and there is no [hands.{h}]")
         if (o := t.get("over", "hair")) not in OVER: raise Bad(f"[arms.{n}] over = {o!r}: one of {', '.join(OVER)}")
         if t.get("way") not in (None, "in", "out"): raise Bad(f"[arms.{n}] way: \"in\" or \"out\"")
-        u, f = _pic(d / n / "upper.png", ("S", "E")), _pic(d / n / "fore.png", ("E", "W")); E = np.array(f.j["E"], float)
-        if np.hypot(*(E - u.j["E"])) > 3: raise Bad(f"arms/{n}: upper arm and forearm do not name the same elbow")
-        poses.append(Pose(n, s, u, f, np.array(u.j["S"], float), E, np.array(f.j["W"], float), h, o, tuple(t.get("depth", (0.0, .35, .8))), _reach(t.get("reach", (.4, .4)), n), t.get("way"), [h] + [k for k in t.get("hands", [k for k in hands if k != h]) if k != h]))
-    return poses, hands, things
+        u, f = _pic(d / n / "upper.png", ("S", "E")), _pic(d / n / "fore.png", ("E", "W")); rest = tuple(t.get("depth", (0.0, .35, .8))), _reach(t.get("reach", (.4, .4)), n), t.get("way")
+        if s == "both" and not (hands[h].holds and things[hands[h].holds].upright): raise Bad(f"[arms.{n}] side = \"both\": its hand {h!r} has to hold a thing with upright = 1")
+        if s == "both": x = float(hands[h].grip[0] + f.j["W"][0] - hands[h].W[0]); g = [_pic(d / n / f"{k}_l.png", q) if (d / n / f"{k}_l.png").exists() else _mirror(p, x) for k, p, q in (("upper", u, ("S", "E")), ("fore", f, ("E", "W")))]
+        for s_, u, f in ((s, u, f),) if s != "both" else (("r", u, f), ("l", *g)):
+            E = np.array(f.j["E"], float)
+            if np.hypot(*(E - u.j["E"])) > 3: raise Bad(f"arms/{n}: upper arm and forearm do not name the same elbow")
+            poses.append(Pose(n, s_, u, f, np.array(u.j["S"], float), E, np.array(f.j["W"], float), h, o, *rest, [h] + ([] if s == "both" else [k for k in t.get("hands", [k for k in hands if k != h and not _two(T, k)]) if k != h]), s == "both"))
+    return sorted(poses, key=lambda p: p.both), hands, things                              # (of two poses that are on the later one is seen: one for both arms goes before all others)
+
+
+def _two(T, hand): return any(t.get("side") == "both" and t.get("hand") == hand for t in T.get("arms", {}).values())
+
+
+def _mirror(p, x):
+    """a picture and its joints, turned over at the line x"""
+    X, Y, q = p.box; w = p.a.shape[1] * q; j = {k: [2 * x - v[0], v[1]] if k in ("S", "E", "W") else v for k, v in p.j.items()}; return Pic(p.a[:, ::-1].copy(), (2 * x - X - w, Y, q), j)
+
+
+def hanging(cast, hands):
+    """sides whose hanging hand can change ([body.arm_r] hands = [..]) -> {side: Pose}, with the joints of its files"""
+    o = {}; d = cast.run / "arms"
+    for s in "rl":
+        L = (cast.t.get("body", {}).get(f"arm_{s}") or {}).get("hands")
+        if not L: continue
+        if miss := [h for h in L if h not in hands or hands[h].holds]: raise Bad(f"[body.arm_{s}] hands: {miss[0]!r} is no hand of [hands] that holds nothing")
+        n = f"hang_{s}"; u, f = _pic(d / n / "upper.png", ("S", "E")), _pic(d / n / "fore.png", ("E", "W")); p = _pic(d / f"hands/own_{s}/palm.png", ("W", "dir", "width")); hands[f"own_{s}"] = Hand(f"own_{s}", p, None, np.array(p.j["W"], float), _unit(p.j["dir"]), float(p.j["width"]), s, None, None, None); o[s] = Pose(n, s, u, f, np.array(u.j["S"], float), np.array(f.j["E"], float), np.array(f.j["W"], float), f"own_{s}", "body", (0, 0, 0), (0, 0, 0, 0), None, [f"own_{s}", *L])
+    return o
 
 
 # -- cutting one arm at its elbow ----------------------------------------------------------------------------------
@@ -136,6 +167,11 @@ def lead(S, E, W, T, long):
     e = minimize(cost, E + .3 * (T - W), method="Nelder-Mead", options=dict(xatol=.05, fatol=1e-9, maxiter=900)).x; q = off(e); return q[0], wrap(ang(T - e) - ang(W - E) - q[0]), float(np.exp(q[1])), float(np.exp(q[2]))
 
 
+def fold(S, E, W, T):
+    """two stiff bones reach T, the elbow on the side it is on -> degrees at the shoulder, degrees at the elbow"""
+    a, b = np.hypot(*(E - S)), np.hypot(*(W - E)); d = T - S; r = float(np.clip(np.hypot(*d), abs(a - b) + 1, a + b - 1)); c = np.degrees(np.arccos(np.clip((a * a + r * r - b * b) / (2 * a * r), -1, 1))); q = np.sign(np.cross(W - S, E - S)) or 1; e = S + a * np.array([np.cos(np.radians(ang(d) + q * c)), np.sin(np.radians(ang(d) + q * c))]); s = wrap(ang(e - S) - ang(E - S)); return s, wrap(ang(S + d / np.hypot(*d) * r - e) - ang(W - E) - s)
+
+
 def pull(V, A, B, k):
     """a stiff piece on the bone A > B seen longer or shorter: only its middle gives, both joints keep their shape"""
     L = np.hypot(*(B - A)); u = (B - A) / L; return V + np.outer((k - 1) * L * np.clip(((V - A) @ u / L - .12) / .66, 0, 1), u)
@@ -143,11 +179,12 @@ def pull(V, A, B, k):
 
 class Rig:
     """the chains of all poses of a character. build() makes the hanging arm as ever and calls hang(), then uppers() at its place in the order, and lowers(over) where the forearms belong"""
-    def __init__(self, cast, B, m, P, scale):
-        self.poses, self.hands, self.things = load(cast); self.B, self.m, self.P, self.scale = B, m, P, scale; self.late = []; self.info = {}; self.R = B.R
+    def __init__(self, cast, B, m, P, scale, phys=None):
+        self.poses, self.hands, self.things = load(cast); self.down = hanging(cast, self.hands); self.pairs, self.phys, self.hands_down = {}, phys, {}; self.B, self.m, self.P, self.scale = B, m, P, scale; self.late = []; self.info = {}; self.R = B.R
 
     def of(self, s): return [p for p in self.poses if p.side == s]
-    def param(self, p): return f"ParamPose{p.side.upper()}_{p.name}"
+    def param(self, p): return f"ParamPose_{p.name}" if p.both else f"ParamPose{p.side.upper()}_{p.name}"
+    def new(self, id, *a, **k): id in self.m.params or self.P(id, *a, **k)                 # (a pose for both arms comes by twice)
 
     def _turn(self, id, parent, at, axes, fn):
         """one rotation; fn -> degrees, or a dict of angle, scale, opacity, at"""
@@ -161,21 +198,37 @@ class Rig:
 
     def hang(self, s, A, parent, shoulder, elbow, a, box):
         """for the side s: the arm as it hangs goes when a pose comes -> the parent its mesh gets. shoulder, elbow: (axes, params -> degrees), the angles by hand and the swing, which act on whatever arm shows. a: the finished cel of the hanging arm"""
-        P = self.of(s)
+        P = self.of(s); down = self.down.get(s)
+        if down:                                                                           # another hand on the arm that hangs: a stiff copy takes over that can change it
+            for h in down.hands[1:]: self.new(f"ParamHand{s.upper()}_{h}", 0, 1, keys=ON)
+            ax = {f"ParamHand{s.upper()}_{h}": (0, WAKE, WAKE + .001, 1) for h in down.hands[1:]}; parent = self._turn(f"Hangs{s.upper()}_hands", parent, A.S, ax, lambda q: dict(angle=0.0, opacity=float(all(q[k] <= WAKE for k in ax)))); self.arm = {**getattr(self, "arm", {}), s: (A, None, None, None, None, None, shoulder, elbow)}
         if not P: return parent
-        for x in "XY": self.P(f"ParamArm{s.upper()}{x}", -1, 1, keys=(-1, -.5, 0, .5, 1))
-        for p in P: self.P(self.param(p), 0, 1, keys=ON); parent = self._turn(f"Hangs{s.upper()}_{p.name}", parent, A.S, {self.param(p): (0, WAKE, WAKE + .001, 1)}, lambda q, k=self.param(p): dict(angle=0.0, opacity=float(q[k] <= WAKE)))
-        for h in dict.fromkeys(h for p in P for h in p.hands[1:]): self.P(f"ParamHand{s.upper()}_{h}", 0, 1, keys=ON)
+        for x in "XY": self.new(f"ParamArm{s.upper()}{x}", -1, 1, keys=(-1, -.5, 0, .5, 1))
+        for p in P: self.new(self.param(p), 0, 1, keys=ON); parent = self._turn(f"Hangs{s.upper()}_{p.name}", parent, A.S, {self.param(p): (0, WAKE, WAKE + .001, 1)}, lambda q, k=self.param(p): dict(angle=0.0, opacity=float(q[k] <= WAKE)))
+        for h in dict.fromkeys(h for p in P for h in p.hands[1:]): self.new(f"ParamHand{s.upper()}_{h}", 0, 1, keys=ON)
         up, fo, E, r = cut(a, box, A.S, A.E, A.Wr); a1, a2 = ang(E - A.S), ang(A.Wr - E); self.arm = {**getattr(self, "arm", {}), s: (A, E, r, up, fo, box, shoulder, elbow)}; W1, W2 = [], []
         for p in P:
             d1, d2 = wrap(ang(p.E - p.S) - a1), wrap(ang(p.W - p.E) - a2); inward = -1 if s == "r" else 1                             # her right forearm swings in before her against the clock
             if p.way and d2 * inward * (1 if p.way == "in" else -1) < 0: d2 -= 360 * np.sign(d2)
             W1.append(d1); W2.append(d2)
-        self.hub = {**getattr(self, "hub", {}), s: {p.name: (HUB * u, HUB * v, u, v) for p, u, v in zip(P, W1, W2)}}; return parent
+        far = lambda p, u, v: (HUB * u, HUB * v, u, v) if not p.both else (lambda a: (u + a[0], v + a[0] + a[1], u, v))(self._up(p, 1.0))
+        self.hub = {**getattr(self, "hub", {}), s: {p.name: far(p, u, v) for p, u, v in zip(P, W1, W2)}}; return parent
+
+    def _up(self, p, w): return fold(p.S, p.E, p.W, p.W + [0, DROP * self.R * w])          # both arms on their way up with one thing: the shoulder's and the elbow's degrees when it is w of the way below its place
+
+    def _down(self, s):
+        """the arm as it hangs, with a hand that can change: it lies where the hanging arm lies, and shows as soon as another hand is asked for and no pose is on"""
+        p = self.down[s]; A, *_, shoulder, elbow = self.arm[s]; C = s.upper(); n = f"{C}_down"; ax = {f"ParamHand{C}_{h}": (0, WAKE, WAKE + .001, 1) for h in p.hands[1:]}; j = self._root(f"Arm{n}", A, p.S); j = self._turn(f"Arm{n}_on", j, p.S, ax, lambda q: dict(angle=0.0, opacity=float(any(q[k] > WAKE for k in ax))))
+        for o in self.of(s): j = self._turn(f"Arm{n}_{o.name}", j, p.S, {self.param(o): (0, WAKE, WAKE + .001, 1)}, lambda q, k=self.param(o): dict(angle=0.0, opacity=float(q[k] <= WAKE)))
+        j = self._turn(f"Arm{n}_A", j, p.S, *shoulder); up = j; j = fore = self._turn(f"Fore{n}_B", j, p.E, *elbow); out = 1 if s == "r" else -1; j = self._turn(f"Wrist{n}", j, p.W, {f"ParamHand{C}": (-10, 0, 10)}, lambda q: 16.0 * out * q[f"ParamHand{C}"] / 10); H = {h: self._hand(p, self.hands[h], j, {}, False) for h in p.hands}
+        self.mesh(f"Arm{n}_upper", p.upper.a, p.upper.box, up)
+        for h in H.values(): self._lay(h, "palm")
+        self.mesh(f"Fore{n}", p.fore.a, p.fore.box, fore); self.hands_down[s] = dict(side=s, own="Arm" + C, upper=f"Arm{n}_upper", fore=f"Fore{n}", W=p.W.tolist(), hand=p.hand, hands={h: dict(v["ids"], param=f"ParamHand{C}_{h}") for h, v in H.items()})
 
     def uppers(self, s):
         """the copies' upper arms and those of the poses: where the hanging arm lies, so what covers its top covers theirs"""
         P = self.of(s)
+        if s in self.down: self._down(s)
         if not P: return
         A, mid, r, up, fo, box, shoulder, elbow = self.arm[s]; C = s.upper(); a1, a2 = np.hypot(*(mid - A.S)), np.hypot(*(A.Wr - mid))
         for i, p in enumerate(P):
@@ -188,10 +241,12 @@ class Rig:
             j = self._turn(f"Go{n}_A", j, A.S, *shoulder); self.mesh(f"Go{n}_upper", up, box, j, f"Go{C}_upper", move=(ax, lambda q, V: pull(V, A.S, mid, g1 ** half(q))))
             j = self._turn(f"Go{n}_E", j, mid, ax, lambda q: dict(angle=(h2 - h1) * half(q), at=A.S + g1 ** half(q) * (mid - A.S))); j = self._turn(f"Go{n}_B", j, mid, *elbow)
             self.late.append((p.over, 0, lambda j=j, n=n, ax=ax, half=half, g2=g2: self.mesh(f"Go{n}_fore", fo, box, j, f"Go{C}_fore", move=(ax, lambda q, V: pull(V, mid, A.Wr, g2 ** half(q))))))
-            self._pose(p, A, mid, shoulder, elbow, (h1 - w1, h2 - w2), P[i + 1:], [(self.param(o), [(self.hub[s][o.name][x] - (h1, h2)[x]) / 2 for x in (0, 1)]) for o in P if o is not p], r)
+            self._pose(p, A, mid, shoulder, elbow, (h1 - w1, h2 - w2), P[i + 1:], [(self.param(o), [(self.hub[s][o.name][x] - (h1, h2)[x]) / (1 if o.both else 2) for x in (0, 1)]) for o in P if o is not p and not p.both], r)      # (what two hands hold does not leave its way for one of them)
 
     def _pose(self, p, A, mid, shoulder, elbow, hub, later, others, r):
-        C = p.side.upper(); n = f"{C}_{p.name}"; k = self.param(p); R = self.R; S, E, W = p.S, p.E, p.W; way = lambda q: float(np.clip((1 - q[k]) / .5, 0, 1)); XY = {f"ParamArm{C}X": (-1, -.5, 0, .5, 1), f"ParamArm{C}Y": (-1, -.5, 0, .5, 1), "ParamBodyAngleX": (-10, 0, 10)}; long = (np.hypot(*(mid - A.S)), np.hypot(*(A.Wr - mid))); far = p.reach if p.side == "r" else (p.reach[1], p.reach[0], *p.reach[2:]); memo = {}
+        C = p.side.upper(); n = f"{C}_{p.name}"; k = self.param(p); R = self.R; S, E, W = p.S, p.E, p.W; way = lambda q: float(np.clip((1 - q[k]) / .5, 0, 1)); XY = {f"ParamArm{C}X": (-1, -.5, 0, .5, 1), f"ParamArm{C}Y": (-1, -.5, 0, .5, 1), "ParamBodyAngleX": (-10, 0, 10)}; long = (np.hypot(*(mid - A.S)), np.hypot(*(A.Wr - mid)))
+        if p.both: return self._both(p, A, mid, hub, later, r, long)
+        far = p.reach if p.side == "r" else (p.reach[1], p.reach[0], *p.reach[2:]); memo = {}
         def led(q):
             """the hand is led, and in a turn it travels by its depth: what stands out before her goes further than her shoulder does"""
             v = tuple(q[x] for x in XY)
@@ -200,19 +255,25 @@ class Rig:
         j = self._root(f"Arm{n}", A, S); j = self._turn(f"Arm{n}_S", j, S, {k: ON}, lambda q: dict(angle=hub[0] * way(q), opacity=float(q[k] >= .5)))
         for o, (d1, d2) in others: j = self._turn(f"Arm{n}_by_{o}", j, S, {k: ON, o: (0, .5, 1)}, lambda q, o=o, d1=d1: d1 * way(q) * min(1, 2 * q[o]))
         for o in later: j = self._turn(f"Arm{n}_{o.name}", j, S, {self.param(o): ON}, lambda q, k=self.param(o): dict(angle=0.0, opacity=float(q[k] < .5)))      # of two poses the later one in the file wins; at .5 both show
+        dips = [f"ParamHand{C}_{h}" for h in p.hands[1:] if self.hands[h].holds or self.hands[p.hand].holds]; dip = lambda q, d: DIP * 2 * min(q[d], 1 - q[d])
+        for d in dips: j = self._turn(f"Arm{n}_dip_{d[11:]}", j, S, {d: (0, .5, 1)}, lambda q, d=d: hub[0] * dip(q, d))
         j = self._turn(f"Arm{n}_lead", j, S, XY, lambda q: led(q)[0]); j = self._turn(f"Arm{n}_A", j, S, *shoulder); self.mesh(f"Arm{n}_upper", p.upper.a, p.upper.box, j, move=(XY, lambda q, V: pull(V, S, E, led(q)[2])))
         j = self._turn(f"Fore{n}_at", j, E, XY, lambda q: dict(angle=0.0, at=S + led(q)[2] * (E - S))); j = self._turn(f"Fore{n}_E", j, E, {k: ON}, lambda q: (hub[1] - hub[0]) * way(q)); 
         for o, (d1, d2) in others: j = self._turn(f"Fore{n}_by_{o}", j, E, {k: ON, o: (0, .5, 1)}, lambda q, o=o, d=d2 - d1: d * way(q) * min(1, 2 * q[o]))
+        for d in dips: j = self._turn(f"Fore{n}_dip_{d[11:]}", j, E, {d: (0, .5, 1)}, lambda q, d=d: (hub[1] - hub[0]) * dip(q, d))
         j = self._turn(f"Fore{n}_lead", j, E, XY, lambda q: led(q)[1]); fore = j = self._turn(f"Fore{n}_B", j, E, *elbow)
         w = f"ParamHand{C}"; out = 1 if p.side == "r" else -1; j = self._turn(f"Wrist{n}_at", j, W, XY, lambda q: dict(angle=0.0, at=E + led(q)[3] * (W - E))); j = self._turn(f"Wrist{n}", j, W, {w: (-10, 0, 10)}, lambda q: 16.0 * out * q[w] / 10)
         H = {}; first = p is self.poses[next(i for i, q in enumerate(self.poses) if q.side == p.side)]
         for h in p.hands:
-            H[h] = self._hand(p, self.hands[h], j, dict(lead=(XY, lambda q: sum(led(q)[:2])), A=shoulder, B=elbow, bz=({"ParamBodyAngleZ": (-10, 0, 10)}, lambda q: 7.0 * .45 * q["ParamBodyAngleZ"] / 10), go=({k: ON}, lambda q: hub[1] * way(q))), first)
+            H[h] = self._hand(p, self.hands[h], j, dict(lead=(XY, lambda q: sum(led(q)[:2])), A=shoulder, B=elbow, bz=({"ParamBodyAngleZ": (-10, 0, 10)}, lambda q: 7.0 * .45 * q["ParamBodyAngleZ"] / 10), go=({k: ON}, lambda q: hub[1] * way(q)), **{f"dip_{d[11:]}": ({d: (0, .5, 1)}, lambda q, d=d: hub[1] * dip(q, d)) for d in dips}), first)
         def draw():
             for h in H.values(): self._lay(h, "palm")
             self.mesh(f"Fore{n}", p.fore.a, p.fore.box, fore, move=(XY, lambda q, V: pull(V, E, W, led(q)[3])))
-            for h in H.values(): self._lay(h, "thing"); self._lay(h, "fingers")
-        self.late.append((p.over, 1, draw)); self.info[p.name] = dict(side=p.side, S=S.tolist(), E=E.tolist(), W=W.tolist(), hang=[A.S.tolist(), mid.tolist(), A.Wr.tolist()], radius=r, long=[float(v) for v in long], reach=list(p.reach), depth=list(p.depth), over=p.over, param=k, upper=f"Arm{n}_upper", fore=f"Fore{n}", go=[f"Go{n}_upper", f"Go{n}_fore"], own="Arm" + C, hand=p.hand, hands={h: dict(v["ids"], param=f"ParamHand{C}_{h}", thing_name=self.hands[h].holds, upright=self.things[self.hands[h].holds].upright if self.hands[h].holds else 0, grip=v["grip"].tolist() if v["grip"] is not None else None, axis=v["axis"].tolist() if v["axis"] is not None else None) for h, v in H.items()})
+            for h in H.values(): self._lay(h, "thing"); self._lay(h, "swing"); self._lay(h, "fingers")
+        self.late.append((p.over, 1, draw)); self._tell(p, A, mid, r, long, H, n)
+
+    def _tell(self, p, A, mid, r, long, H, n, **more):
+        C = p.side.upper(); S, E, W = p.S, p.E, p.W; self.info[p.key] = dict(side=p.side, S=S.tolist(), E=E.tolist(), W=W.tolist(), hang=[A.S.tolist(), mid.tolist(), A.Wr.tolist()], radius=r, long=[float(v) for v in long], reach=list(p.reach), depth=list(p.depth), over=p.over, param=self.param(p), upper=f"Arm{n}_upper", fore=f"Fore{n}", go=[f"Go{n}_upper", f"Go{n}_fore"], own="Arm" + C, hand=p.hand, hands={h: dict(v["ids"], param=f"ParamHand{C}_{h}", thing_name=self.hands[h].holds, upright=self.things[self.hands[h].holds].upright if self.hands[h].holds else 0, grip=v["grip"].tolist() if v["grip"] is not None else None, axis=v["axis"].tolist() if v["axis"] is not None else None) for h, v in H.items()}, **more)
 
     def _hand(self, p, h, j, turns, first):
         """one hand at the end of one forearm: laid on by its wrist and the direction it is drawn for; what it holds stands upright if it should, and the wrist gives way for it"""
@@ -220,16 +281,56 @@ class Rig:
         if t:
             axis = rot(h.axis * [flip, 1], base); lean = wrap(ang(axis) + 90); base -= t.upright * float(np.clip(lean, -50, 50)); axis = rot(h.axis * [flip, 1], base)
             for w, (ax, fn) in turns.items():                                             # the hand turns back by what the arm turned. In a switch the forearm turns too far for any wrist: no further than 40 degrees
-                if t.upright: j = self._turn(f"Level{n}_{w}", j, W, ax, lambda q, fn=fn, w=w: -t.upright * (float(np.clip(fn(q), -40, 40)) if w == "go" else fn(q)))
+                if t.upright: j = self._turn(f"Level{n}_{w}", j, W, ax, lambda q, fn=fn, w=w: -t.upright * (float(np.clip(fn(q), -40, 40)) if w[:2] in ("go", "di") else fn(q)))
         k = f"ParamHand{C}_"; out = 1 if p.side == "r" else -1
         if h.name != p.hand: j = self._turn(f"Has{n}", j, W, {k + h.name: ON}, lambda q: dict(angle=out * FLICK * float(np.clip((1 - q[k + h.name]) / .5, 0, 1)), opacity=float(q[k + h.name] >= .5)))
         for o in p.hands[1:] if h.name == p.hand else p.hands[p.hands.index(h.name) + 1:]: j = self._turn(f"Has{n}_not_{o}", j, W, {k + o: ON}, lambda q, o=k + o: dict(angle=out * FLICK * float(np.clip(q[o] / .5, 0, 1)), opacity=float(q[o] < .5)))
         put = lambda V: W + rot((np.asarray(V, float) - h.W) * [flip, 1], base); L = {"palm": (h.palm, put), **({"fingers": (h.fingers, put)} if h.fingers else {})}
-        if t: grip = put(h.grip); turn = ang(axis) - ang(t.axis); L["thing"] = (t.pic, lambda V: grip + rot(np.asarray(V, float) - t.grip, turn))
-        return dict(parent=j, L=L, ids={q: f"Hand{C}_{q}{tag}" for q in L}, grip=grip, axis=axis, tex={q: f"{'Thing_' + t.name if q == 'thing' else 'Hand_' + h.name + '_' + q}" for q in L})
+        if t: grip = put(h.grip); turn = ang(axis) - ang(t.axis); L["thing"] = (t.pic, lambda V: grip + rot(np.asarray(V, float) - t.grip, turn)); T_ = L["thing"][1]
+        if t and t.swing: L["swing"] = (t.swing, T_)
+        own = {}
+        if t:                                                                              # what is held does not come and go from one frame to the next
+            i = self._turn(f"Held{n}", j, W, {self.param(p): (0, .5, .5 + FADE / 2, 1)}, lambda q: dict(angle=0.0, opacity=float(np.clip((q[self.param(p)] - .5) / (FADE / 2), 0, 1))))
+            for o in p.hands[1:]: x = k + o; i = self._turn(f"Held{n}_{o}", i, W, {x: (0, .5 - FADE, .5, .5 + FADE, 1)}, (lambda q, x=x: dict(angle=0.0, opacity=float(np.clip((.5 - q[x]) / FADE, 0, 1)))) if h.name == p.hand else (lambda q, x=x: dict(angle=0.0, opacity=float(np.clip((q[x] - .5) / FADE, 0, 1)))) if h.name == o else (lambda q: dict(angle=0.0, opacity=1.0)))
+            own["thing"] = i
+            if t.swing:
+                x = f"ParamSwing_{t.name}"; at = T_(np.array([t.swing.j["root"]], float))[0]
+                if x not in self.m.params:
+                    self.P(x, -1, 1); C_ = "R" if p.both else C
+                    if self.phys is not None: self.phys.hang(f"Held_{t.name}", [(f"ParamArm{C_}X", 60, "X"), (self.param(p), 30, "X"), ("ParamBodyAngleX", 40, "X"), ("ParamBodyAngleZ", 40, "Angle")], (x,), float(t.swing.a.shape[0] * t.swing.box[2]), t.hang.get("length"))
+                own["swing"] = self._turn(f"Swing{n}", i, at, {x: (-1, 0, 1)}, lambda q: float(t.hang.get("amount", 14)) * q[x])
+        return dict(parent=j, own=own, L=L, ids={q: f"Hand{C}_{q}{tag}" for q in L}, grip=grip, axis=axis, tex={q: f"{'Thing_' + t.name + ('_swing' if q == 'swing' else '') if q in ('thing', 'swing') else 'Hand_' + h.name + '_' + q}" for q in L})
+
+    def _both(self, p, A, mid, hub, later, r, long):
+        """one arm of a pose for both. What they hold goes with her chest and is led by ParamArmRX and RY; both hands are one piece with it; each arm reaches for its hand, wherever that is"""
+        C = p.side.upper(); n = f"{C}_{p.name}"; k = self.param(p); R, B, S, E, W = self.R, self.B, p.S, p.E, p.W; h = self.hands[p.hand]; x0 = float(h.grip[0] - h.W[0]); mx = W[0] + (x0 if p.side == h.side else -x0); C0 = np.array([mx, W[1]]); X = dict(ParamBodyAngleX=(-10, 0, 10), ParamBodyAngleY=(-10, 0, 10), ParamBodyAngleZ=(-10, 0, 10), ParamBreath=(0, 1)); XY = dict(ParamArmRX=(-1, -.5, 0, .5, 1), ParamArmRY=(-1, -.5, 0, .5, 1)); steps = (0, .5, .625, .75, .875, 1); way = lambda q: float(np.clip((1 - q[k]) / .5, 0, 1)); memo = {}
+        def chest(q): """where the thing goes with her, and how it leans"""; a, b, c, t = (q.get(x, 0) for x in X); return B.sway(B.breath(C0[None], t), a, b, c)[0] + [(p.depth[2] - p.depth[0]) * R * np.sin(np.radians(21) * a / 10), 0], 7.0 * .45 * c / 10
+        def by(q): v, u = q.get("ParamArmRX", 0), q.get("ParamArmRY", 0); return R * np.array([v * p.reach[v > 0], -u * p.reach[2 if u > 0 else 3]])
+        def led(q):
+            v = tuple(q.get(x, 0) for x in (*XY, *X))
+            if v not in memo:
+                at, turn = chest(q); to = at + rot(W + by(q) - C0, turn); a, b = A.carry(np.array([S, S + [100, 0]]), B, *(q.get(x, 0) for x in X)); u = b - a; memo[v] = lead(S, E, W, S + rot((to - a) / (np.hypot(*u) / 100), -ang(u)), long) if any(v) else (0.0, 0.0, 1.0, 1.0)
+            return memo[v]
+        main = {**XY, "ParamBodyAngleX": (-10, 0, 10)}; rest = {x: X[x] for x in ("ParamBodyAngleY", "ParamBodyAngleZ", "ParamBreath")}; j = self._root(f"Arm{n}", A, S); up = {w: self._up(p, w) if w else (0.0, 0.0) for w in (0, .25, .5, .75, 1)}
+        j = self._turn(f"Arm{n}_S", j, S, {k: tuple(sorted({*ON, *steps}))}, lambda q: dict(angle=up[round(way(q) * 4) / 4][0], opacity=float(q[k] >= .5)))
+        for o in later: j = self._turn(f"Arm{n}_{o.name}", j, S, {self.param(o): ON}, lambda q, k=self.param(o): dict(angle=0.0, opacity=float(q[k] < .5)))
+        j = self._turn(f"Arm{n}_lead", j, S, main, lambda q: led(q)[0]); j = self._turn(f"Arm{n}_lean", j, S, rest, lambda q: led(q)[0]); self.mesh(f"Arm{n}_upper", p.upper.a, p.upper.box, j, move=(main, lambda q, V: pull(V, S, E, led(q)[2])))
+        j = self._turn(f"Fore{n}_at", j, E, main, lambda q: dict(angle=0.0, at=S + led(q)[2] * (E - S))); j = self._turn(f"Fore{n}_E", j, E, {k: steps}, lambda q: up[round(way(q) * 4) / 4][1]); j = self._turn(f"Fore{n}_lead", j, E, main, lambda q: led(q)[1]); fore = self._turn(f"Fore{n}_lean", j, E, rest, lambda q: led(q)[1])
+        pair = self.pairs.setdefault(p.name, {})
+        if not pair:                                                                       # the thing's own way: made once
+            g = self._turn(f"Hold_{p.name}", None, C0, X, lambda q: (lambda a: dict(at=a[0], angle=a[1]))(chest(q))); g = self._turn(f"Hold_{p.name}_up", g, C0, {k: tuple(sorted({*ON, *steps}))}, lambda q: dict(angle=0.0, at=C0 + [0, DROP * R * way(q)], opacity=float(q[k] >= .5)))
+            for o in later: g = self._turn(f"Hold_{p.name}_{o.name}", g, C0, {self.param(o): ON}, lambda q, k=self.param(o): dict(angle=0.0, opacity=float(q[k] < .5)))
+            pair["at"] = self._turn(f"Hold_{p.name}_lead", g, C0, XY, lambda q: dict(angle=0.0, at=C0 + by(q)))
+        H = {p.hand: self._hand(p, h, pair["at"], {}, False)}; pair[p.side] = (H[p.hand], lambda: self.mesh(f"Fore{n}", p.fore.a, p.fore.box, fore, move=(main, lambda q, V: pull(V, E, W, led(q)[3]))))
+        if len(pair) == 3:
+            def draw():
+                S_ = [pair[s] for s in "rl"]; [self._lay(h, "palm") for h, _ in S_]; [f() for _, f in S_]; self._lay(S_[0][0], "thing"); self._lay(S_[0][0], "swing"); [self._lay(h, "fingers") for h, _ in S_]
+            self.late.append((p.over, 1, draw))
+        self._tell(p, A, mid, r, long, H, n, both=p.name, lead="R")
+        if p.side == "l": self.info[p.key]["hands"][p.hand] |= {q: v for q, v in self.info[p.name]["hands"][p.hand].items() if q in ("thing", "swing")}      # (there is one thing: her right hand has it)
 
     def _lay(self, h, q):
-        if q in h["L"]: pic, put = h["L"][q]; self.mesh(h["ids"][q], pic.a, pic.box, h["parent"], h["tex"][q], put)
+        if q in h["L"]: pic, put = h["L"][q]; self.mesh(h["ids"][q], pic.a, pic.box, h["own"].get(q, h["parent"]), h["tex"][q], put)
 
     def mesh(self, id, a, box, parent, tex=None, put=None, move=None):
         """a stiff piece: few points, no keys (but move: (axes, fn(params, points)). One picture is packed once, however many poses show it"""
@@ -246,12 +347,12 @@ class Rig:
     def expressions(self):
         """one for each pose and one for each hand that a pose can change to: what a hotkey switches. The fade is the movement"""
         E = []
-        for p in self.poses: E.append(dict(name=f"pose_{p.name}", entries=[dict(parameter=f"@param:{self.param(p)}", value=1, blend="Add")]))
+        for p in self.poses: p.key == p.name and E.append(dict(name=f"pose_{p.name}", entries=[dict(parameter=f"@param:{self.param(p)}", value=1, blend="Add")]))
         for s in "rl":
-            for h in dict.fromkeys(h for p in self.of(s) for h in p.hands if h != p.hand): E.append(dict(name=f"hand_{s}_{h}", entries=[dict(parameter=f"@param:ParamHand{s.upper()}_{h}", value=1, blend="Add")]))
-        return [dict(name="expression.create", args=dict(fadeIn=.45 if e["name"].startswith("pose") else .2, fadeOut=.45 if e["name"].startswith("pose") else .2, **e)) for e in E]
+            for h in dict.fromkeys(h for p in (*self.of(s), *([self.down[s]] if s in self.down else [])) for h in p.hands if h != p.hand): E.append(dict(name=f"hand_{s}_{h}", entries=[dict(parameter=f"@param:ParamHand{s.upper()}_{h}", value=1, blend="Add")]))
+        return [dict(name="expression.create", args=dict(fadeIn=t, fadeOut=t, **e)) for e in E for t in [.45 if e["name"].startswith("pose") or any(self.hands[p.hand].holds or self.hands[h].holds for p in self.poses for h in p.hands[1:] if e["name"] == f"hand_{p.side}_{h}") else .2]]
 
 
 def words(cast):
     """what the expressions of a character's poses and hands are called on a page"""
-    side = dict(r="right", l="left"); W = {f"pose_{n}": f"arm: {n.replace('_', ' ')}" for n in cast.t.get("arms", {})}; return W | {f"hand_{s}_{h}": f"her {side[s]} hand: {h.replace('_', ' ')} (with an arm up)" for s in "rl" for h in cast.t.get("hands", {})}
+    side = dict(r="right", l="left"); W = {f"pose_{n}": f"arm: {n.replace('_', ' ')}" for n in cast.t.get("arms", {})}; return W | {f"hand_{s}_{h}": f"her {side[s]} hand: {h.replace('_', ' ')}{'' if h in (cast.t.get('body', {}).get(f'arm_{s}') or {}).get('hands', []) else ' (with an arm up)'}" for s in "rl" for h in cast.t.get("hands", {})}

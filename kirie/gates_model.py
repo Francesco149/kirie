@@ -70,7 +70,7 @@ def check_model(cast, f, R, C=None, far=None, width=640):
         for c in cast.sheets(): s = json.loads((c.run / "sheet.json").read_text()); _motion(c, Window(F, s["at"], s["px"], s["size"], info["sheets"]), Q, (far or {}).get(c.sheet) or Cels(c), {i: q for i, (sh, q) in info["sheets"].items() if sh == c.sheet}, R, width, only=True)
         _stand(F, Q, f, R, info["sheets"])
         _seams(S, PS, {i: q for i, (_, q) in info["sheets"].items()}, R, " (head)")        # neck and body too: only the head's own poses move the one against the other
-    _rest(cast, S, f, R); _turn(S, PS, f, R, W and width / W); _travel(cast, S, PS, f, R, parts); _through(S, PS, f, R); _gap(cast, S, PS, f, R, parts); _torso(cast, m3, f, R, [i for i in S.ids if parts.get(i) == "body"] + [i for i, (_, q) in (info.get("sheets") or {}).items() if q == "body"]); _bend(S, PS, f, R, C); _seat(cast, S, PS, f, R, C, parts); _eyes(m3, f, R); _blink(m3, f, R); _even(cast, m3, f, R, S.j["params"], drawn); _physics(m3, R); from . import gates_arms; gates_arms.check(cast, m3, info, f, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
+    _rest(cast, S, f, R); _turn(S, PS, f, R, W and width / W); _travel(cast, S, PS, f, R, parts); _through(S, PS, f, R); _gap(cast, S, PS, f, R, parts); _torso(cast, m3, f, R, [i for i in S.ids if parts.get(i) == "body"] + [i for i, (_, q) in (info.get("sheets") or {}).items() if q == "body"]); _bend(S, PS, f, R, C); _seat(cast, S, PS, f, R, C, parts); _eyes(m3, f, R); _blink(m3, f, R); _even(cast, m3, f, R, S.j["params"], drawn); _physics(m3, R); _cloth(cast, m3, f, info, R); from . import gates_arms; gates_arms.check(cast, m3, info, f, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
     n = sum(S.j["verts"]); lim = (LIM["verts"], LIM["moc_mb"]) if not info.get("sheets") else (1.4 * LIM["verts"], 2 * LIM["moc_mb"]); R.add("size", "moc3", [n, round(st_, 1)], list(lim), n <= lim[0] and st_ <= lim[1]); return S
 
 
@@ -232,6 +232,19 @@ def _torso(cast, m3, f, R, ids):
     if vol: R.add("chest", "volume", round(min(vol), 2), LIM["chest_volume"], min(vol) >= LIM["chest_volume"], note="how far the drawn underside goes, as a share of the tip's way" + ("" if min(vol) >= LIM["chest_volume"] else ": only the upper part of her breasts moves, the rest is stuck to the ribs"))
     if still: R.add("chest", "ribs", round(max(still), 2), LIM["chest_still"], max(still) <= LIM["chest_still"], note="how far collarbone and ribs go along, as a share of the tip's way")
     if far: v = min(far) / max(C.give, .1); R.add("chest", "travel", round(v, 2), LIM["chest_travel"], v >= LIM["chest_travel"], note="the tip's way at full swing, in half heights of a breast")
+
+
+def _cloth(cast, m3, f, info, R):
+    """a wide sleeve whose cloth hangs on below the hand hangs wherever the arm goes: by how many degrees it leaves the vertical"""
+    from . import whole
+    from .pose import Arm
+    from .rig import cel
+    mine = {q: i for i, (sh, q) in (info.get("sheets") or {}).items() if q in ("arm_r", "arm_l")}; far = whole.parts(cast) if mine else {}
+    for q, id in mine.items():
+        c, box = far[q]; a = cel(c, q); A = Arm(a[..., 3], box, -1 if q == "arm_r" else 1, f["head"]["cx"], {k: np.array(v) * f["size"] for k, v in c.parts[q].get("joints", {}).items()})
+        if not A.hangs(a[..., 3], box): continue
+        s = q[-1].upper(); P = [{}, {f"ParamArm{s}A": 30}, {f"ParamArm{s}B": 30}, {f"ParamArm{s}A": 30, f"ParamArm{s}B": 30}, {f"ParamArm{s}A": 20, f"ParamArm{s}B": 10}]; S = Shot(m3, P); al = a[..., 3] > 128; end = float(np.flatnonzero(al.sum(1) > 4)[-1]) * box[2] + box[1]; mid = lambda y: [float(np.flatnonzero(al[int((y - box[1]) / box[2])]).mean()) * box[2] + box[0], y]; J = [mid(A.Wr[1] + t * (end - A.Wr[1])) for t in (.55, .92)]
+        v = [track(S, k, id, J) for k in range(S.n)]; d = [abs(float(np.degrees(np.arctan2(*(p[1] - p[0])) - np.arctan2(*(v[0][1] - v[0][0]))))) for p in v]; k = int(np.argmax(d)); ok = d[k] <= LIM["cloth"]; R.add("cloth", id, round(d[k], 1), LIM["cloth"], ok, note="" if ok else f"the cloth below her hand goes with the arm instead of hanging, by this many degrees at {P[k]}")
 
 
 def _through(S, PS, f, R, width=520):

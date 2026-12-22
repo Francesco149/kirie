@@ -1,4 +1,5 @@
 # Suzu with arms, hands and things that a language model draws. Goes to the end of the cast.toml of a figure drawn whole; then `kirie draw NAME --arms`, `kirie rig NAME`.
+# With `hands = ["open"]` in [body.arm_r] the hanging hand can change too.
 
 [arms.hold]
 side = "r"
@@ -26,7 +27,7 @@ way = "out"
 [arms.mug]
 side = "both"
 elbow = [0.105, 0.827]
-wrist = [0.384, 0.700]
+wrist = [0.384, 0.712]
 part = "both arms bent before her chest, both hands round one mug"
 hand = "cradle"
 hands = []
@@ -57,12 +58,13 @@ part = "a tall clear plastic cup of bubble tea: milk tea with a soft gradient of
 upright = 1.0
 size = [0.66, 1.15]
 grip = 0.46
+swing = {part = "a small golden star charm on a short black ribbon tied in a tiny bow", root = [0.46, 0.33], amount = 16, length = 6}
 colours = ["#E3B98F", "#C9966B", "#F6E3CC", "#2A1C1E", "#EAF2F5", "#CFDDE4"]
 
 [things.mug]
 part = "a big round black mug with a wide lilac rim inside, a simple white cat face with pink cheeks on its front, and a heap of white whipped cream with two pink marshmallows above the rim"
 upright = 1.0
 size = [1.30, 1.10]
-grip = 0.50
+grip = 0.60
 narrow = 0.94
 colours = ["#FFFFFF", "#F4EFF6", "#F3A6C0", "#D9D0E2"]

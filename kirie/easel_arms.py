@@ -5,7 +5,7 @@ A scene is one pose with one hand: `hold` (the hand it comes with) or `raised:op
     POSE_upper     the upper arm, down to a round end about the elbow. It lies where the hanging arm lay, under the clothes of the torso
     HAND_palm      the hand, but for what lies over the thing it holds
     POSE_fore      forearm and cuff, over the wrist
-    THING          what is held, whole
+    THING          what is held, whole; THING_swing what hangs from it, if the character file has a `swing` for it
     HAND_fingers   what lies over it
 
 A pose for both arms is drawn on her right side; the other one is its mirror image. The guide, in blue: the bones and the joint, her own hanging arm laid into the pose (`own`: to take from), and hands with the right bones (hands.py).
@@ -54,8 +54,13 @@ def parts_of(cast, pose, hand):
     o = {f"{pose}_upper": f"the UPPER ARM of: {a['part']}{two}. From the shoulder down to the elbow, in its sleeve. It ends in a round elbow about the joint of the guide",
          f"{hand}_palm": f"the HAND: {h['part']}. {K.words}" + (f" On this part: palm, back of the hand, wrist and thumb. The four fingers that lie over the {held} are the next part." if held else " All of it is on this part."),
          f"{pose}_fore": f"the FOREARM of: {a['part']}{two}, with its cuff. From the elbow, where it begins as round as the upper arm ends, to the cuff, out of which the hand comes"}
-    if held: o |= {held: T[held]["part"] + ". Complete, also where the hand covers it", f"{hand}_fingers": f"the FINGERS that lie over the {held}: index, middle, ring, pinky, and `back`: the strip of the hand at their roots, so that no {held} looks out between them there. The same hand as `{hand}_palm`"}
+    if held: o |= {held: T[held]["part"] + ". Complete, also where the hand covers it", **({f"{held}_swing": T[held]["swing"]["part"] + f". It hangs from the {held} at the place `root` of the guide and swings there: it is drawn hanging straight down from it, complete"} if T[held].get("swing", {}).get("part") else {}), f"{hand}_fingers": f"the FINGERS that lie over the {held}: index, middle, ring, pinky, and `back`: the strip of the hand at their roots, so that no {held} looks out between them there. The same hand as `{hand}_palm`"}
     return o
+
+
+def hand_ids(L, wrist):
+    """which shapes of a hanging arm are its hand"""
+    o = {s.id for s in L.shapes if re.match("palm|thumb|index|middle|ring|pinky|nail|wrist|hand|web|mid_", s.id)}; return o | {s.id for s in L.shapes if s.on and s.on[0] in o} | {s.id for s in L.shapes if len(s.P) and s.kind != "edge" and s.P[:, 1].min() > wrist - 5}
 
 
 class Raised(Tall):
@@ -68,7 +73,7 @@ class Raised(Tall):
         K = kind(hand, h); t = T.get(self.held, {}); R = self.man.R; w, tl = t.get("size", (.70, 1.15)); self.size = np.array([w, tl], float) * R; g = hands.hand(K, self.size[0] / 2 / self.k); f = ang(self.Wr - self.E); up = bool(t) and float(t.get("upright", 0)) > 0
         axis = g.axis * [self.flip, 1] if g.axis is not None else None; self.turn = float(-90 - ang(axis)) if up and axis is not None else f + 90 + float(h.get("tilt", 0)); put = lambda P: rot(np.asarray(P, float) * [self.flip, 1] * self.k, self.turn) + self.Wr; self.grip = self.axis = None
         if g.grip is not None and t:
-            if self.both: self.Wr = np.array([self.man.cx + self.ox - rot(g.grip * [self.flip, 1] * self.k, self.turn)[0] - .13 * self.flip * self.size[0], self.Wr[1]])      # both hands hold one thing in the middle of her: how far out the wrist is follows from that. A little further out than one hand would: the fingertips do not meet
+            if self.both: self.Wr = np.array([self.man.cx + self.ox - rot(g.grip * [self.flip, 1] * self.k, self.turn)[0] - .16 * self.flip * self.size[0], self.Wr[1]])      # both hands hold one thing in the middle of her: how far out the wrist is follows from that. A little further out than one hand would: the fingertips do not meet
             self.grip, self.axis = put(g.grip), rot(axis, self.turn)
             if self.both: self.grip[0] = self.man.cx + self.ox
         self.g = g; self.joints = {d: put(P) for d, P in g.joints.items()}; self.width = 367 * self.k; self.dir_ = _unit(self.Wr - self.E); own = lambda s: f"{hand}_fingers" if t and any(s.id.startswith(d) for d in (*g.front, "back")) else f"{hand}_palm"; self.guide = Layer("guide"); self.of = {}
@@ -77,6 +82,8 @@ class Raised(Tall):
             if s.kind != "edge": self.of.setdefault(own(s), []).append(s.id)
         if t and g.front: J = [self.joints[d][0] for d in DIGITS[1:]]; out = hands._outline([[(*((p - self.Wr) / self.k), .85 * hands.THICK[d][0]) for d, p in zip(DIGITS[1:], J)]], 6.0) * self.k + self.Wr; i = hands._few(out, 14); n = next(i_ for i_, s in enumerate(self.guide.shapes) if s.id in g.front); self.guide.shapes.insert(n, Shape("back", "fill", out[i], [False] * len(i), (255, 214, 200))); self.of[f"{hand}_fingers"].append("back")
         if t: n = next((i for i, s in enumerate(self.guide.shapes) if s.id == "back"), len(self.guide.shapes)); self.guide.shapes[n:n] = self._thing(t)
+        self.root = None if not t.get("swing") else self.grip + self.axis * self.size[1] * float(t["swing"]["root"][1]) + np.array([-self.axis[1], self.axis[0]]) * self.size[0] * float(t["swing"]["root"][0])
+        if self.root is not None: self.guide.shapes += [Shape("root", "ink", self.root + np.array([[-26, -26], [26, 26], [0, 0], [26, -26], [-26, 26]]), [True] * 5, BLUE, (), [6.0])]
         self.own = Layer("own"); self.own.shapes = self._own(self.layers.get(q)); self.sleeve_ = self._sleeve()
         # what lies on the paper: the finished figure without its hanging arm, and the new parts
         gone = {"arm_r", "arm_l"} if self.both else {q}; at = self.order.index(q); self.order.insert(at, f"{self.pose}_upper"); self.order = [p for p in self.order if p not in gone]; self.figure = [p for p in self.order if p in self.layers]; self.order += [p for p in self.names if p != f"{self.pose}_upper"]; self.mine_ = {p: None for p in self.names}; self.H0 = 0; self.drawn = True; self.design = Layer("design")
@@ -97,7 +104,7 @@ class Raised(Tall):
     def _own(self, L):
         """her hanging arm as shapes, without its hand, cut at the elbow and laid into the pose: `u_..` the upper arm, `f_..` the forearm"""
         if L is None or not L.shapes: return []
-        S, M, W = self.hang; m = _unit(_unit(M - S) + _unit(W - M)); hand_ = {s.id for s in L.shapes if re.match("palm|thumb|index|middle|ring|pinky|nail|wrist|hand|web|mid_", s.id)}; hand_ |= {s.id for s in L.shapes if s.on and s.on[0] in hand_} | {s.id for s in L.shapes if len(s.P) and s.kind != "edge" and s.P[:, 1].min() > W[1] - 5}; out = []; n0 = np.array([-m[1], m[0]])
+        S, M, W = self.hang; m = _unit(_unit(M - S) + _unit(W - M)); hand_ = hand_ids(L, W[1]); out = []; n0 = np.array([-m[1], m[0]])
         for half, sg in (("u", -1), ("f", 1)):
             ids = {}
             for s in L.shapes:
@@ -246,16 +253,24 @@ class Raised(Tall):
 
     def extra(self, part, frame=None):
         self.said = {}; X = []; h = part.startswith(self.hand_ + "_")
-        for g in ((self.sleeve,) if part.startswith(self.pose + "_") else (self.hand,) if h else (self.thing,)) + (self.ink_, self.palette): X += g(part)
-        if h or part == self.held: X = [x for x in X if "with nothing in it" not in x[2]]      # (a hand and a cup have calm places)
+        for g in ((self.sleeve,) if part.startswith(self.pose + "_") else (self.hand,) if h else (self.hangs,) if part.endswith("_swing") else (self.thing,)) + (self.ink_, self.palette): X += g(part)
+        if h or part.startswith(str(self.held)): X = [x for x in X if "with nothing in it" not in x[2]]      # (a hand and a cup have calm places)
         if frame is None: return X
         x, y, s = frame; return [q for q in X if x < q[1][0] + q[1][2] / 2 < x + s and y < q[1][1] + q[1][2] / 2 < y + s] if s < 3000 else X
 
+    def hangs(self, part):
+        """what swings on the thing: it begins at its root and hangs below it"""
+        P = np.vstack([s.P for s in self.layers[part].shapes if len(s.P)]) - self.root; f = self._at(*self.root, 700.); d = float(np.hypot(*P.T).min()) / self.man.R; up = float(-P[:, 1].min() / max(np.ptp(P[:, 1]), 1)); self.said["root"] = round(d, 2); out = []
+        if d > .06 or not self.on(part, self.root[None] + [0, .04 * self.man.R])[0]: out.append((100, f, "thing: it does not begin at the guide's `root`: it swings about that place"))
+        if up > .25: out.append((100, f, f"thing: {100 * up:.0f}% of it lie above the place it hangs from"))
+        return out
+
     def palette(self, part):
-        if part == self.held: named = self.named; self.named = [*named, *[np.array(tall.rgb(v), float) for v in asked(self.cast)[2][part].get("colours", [])]]
+        held = self.held and part.startswith(self.held)
+        if held: named = self.named; self.named = [*named, *[np.array(tall.rgb(v), float) for v in asked(self.cast)[2][self.held].get("colours", [])]]
         try: return super().palette(part)
         finally:
-            if part == self.held: self.named = named
+            if held: self.named = named
 
     def ink_gate(self, part, frame):
         """(a finger has no line where it grows out of the hand, a forearm none where it begins at the elbow, a wrist none under its cuff)"""
@@ -311,6 +326,10 @@ class Raised(Tall):
         if want(f"{H}_fingers"): a, at = self._raster(self.layers[f"{H}_fingers"]); save(f"hands/{H}/fingers.png", a.round().astype(np.uint8), np.array(at) - o)
         elif not self.held: (d / f"hands/{H}/fingers.png").unlink(missing_ok=True)
         if self.held and want(self.held): a, at = self._raster(self.layers[self.held]); save(f"things/{self.held}.png", a.round().astype(np.uint8), np.array(at) - o, **held)
+        if self.held and want(f"{self.held}_swing"): a, at = self._raster(self.layers[f"{self.held}_swing"]); save(f"things/{self.held}_swing.png", a.round().astype(np.uint8), np.array(at) - o, root=self.root - o)
+        t = self.cast.t.get("body", {}).get(f"arm_{self.side}") or {}; f = self.cast.run / f"draw/whole/arm_{self.side}.txt"
+        if t.get("hands") and f.exists():                                                  # her hanging hand can change: the arm without it, and that hand alone
+            L = Layer("a"); L.shapes = [tall.parse(l) for l in f.read_text().splitlines() if l.strip()]; I = hand_ids(L, self.hang[2][1]); A, B = Layer("a"), Layer("b"); A.shapes, B.shapes = [s for s in L.shapes if s.id not in I and not (s.on and s.on[0] in I)], [s for s in L.shapes if s.id in I or s.on and s.on[0] in I]; a, at = self._raster(A); S, M, W = self.hang; up, fo, e, _ = arms.cut(a.round().astype(np.uint8), (*at, 1.0), S, M, W); s = self.side; save(f"hang_{s}/upper.png", up, np.array(at) - o, S=S - o, E=e - o); save(f"hang_{s}/fore.png", fo, np.array(at) - o, E=e - o, W=W - o); a, at = self._raster(B); save(f"hands/own_{s}/palm.png", a.round().astype(np.uint8), np.array(at) - o, W=W - o, dir=_unit(W - M), width=self.width, side=s)
         return made
 
 
@@ -326,7 +345,7 @@ Raised.call = call
 def brief(c, scene, parts, d, mend, say, base):
     """-> (the instructions, the task, the tools)"""
     B = Raised(str(c.run), scene, dir=d); A, H, T = asked(c); t = c.opt("whole", {}); q = B.M[::6, ::6].reshape(-1, 3).astype(np.float32); pal = B._palette(q[np.abs(q - B.bg).max(-1) > 10], 24); f = B.frame_all(); ref = f" The artist's own picture of her: look(frame, \"reference\"), {' x '.join(map(str, Image.open(c.run / 'ref.png').size))} pixels." if (c.run / "ref.png").exists() else ""; sk = [s for s in (B.layers.get("arm_r") or Layer("")).shapes if s.closed and s.color is not None and s.id.startswith(("palm", "wrist", "thumb", "index", "nail", "g1"))]; hc = ", ".join(dict.fromkeys(f"{hexa(s.color)} ({'nail' if s.id.startswith('nail') else 'light on a nail' if s.id.startswith('g1') else 'skin' if s.kind == 'fill' else 'skin in shade'})" for s in sk))
-    colours = [*t.get("colours", []), *(T[B.held].get("colours", []) if B.held in parts else [])]
+    colours = [*t.get("colours", []), *(T[B.held].get("colours", []) if any(p.startswith(str(B.held)) for p in parts) else [])]
     ask = f"""The paper is {B.W} x {B.H} pixels; the pose lies in the frame {B._f(f)}. Her outlines are about {B.outline:.0f} pixels wide, a hand's {.8 * B.outline:.0f}, the lines inside a form {B.inner:.0f} and thinner.{ref}
 Who she is: {t.get('build', 'an adult')}.
 The drawing's flat colours: {', '.join(f'{hexa(v)} {100 * s:.1f}%' for v, s in pal)}{'; and for this ' + ', '.join(colours) if colours else ''}. Her hanging hand: {hc}. The ink: {hexa(B.ink)}.
@@ -394,7 +413,7 @@ def main(a):
     S = scenes(c); jobs = []; done_ = set()                                                # (scene, its parts, wave): an arm and a thing need nobody; a hand needs its cuff and its thing
     for s in S:
         B = Raised(str(c.run), s, dir=d); first = s == B.pose
-        for w, ps in ((0, [f"{B.pose}_fore", f"{B.pose}_upper"] if first else []), (0, [B.held] if B.held else []), (1, [p for p in (f"{B.hand_}_fingers", f"{B.hand_}_palm") if p in B.names])):
+        for w, ps in ((0, [f"{B.pose}_fore", f"{B.pose}_upper"] if first else []), (0, [B.held] if B.held else []), (1, [f"{B.held}_swing"] if f"{B.held}_swing" in B.names else []), (1, [p for p in (f"{B.hand_}_fingers", f"{B.hand_}_palm") if p in B.names])):
             ps = [p for p in ps if p not in done_ and (by_ is None or {p, p.rsplit("_", 1)[0]} & set(by_))]; done_ |= set(ps); ps and jobs.append((s, ps, w))
     say_ = lambda p, s: f"{clock()}  {p:14} " + "  ".join(f"{k} {v}" for k, v in s.items() if k not in ("found", "false", "colour", "blob"))
     def session(scene, parts, by, mend=False, say="", tag=""):
