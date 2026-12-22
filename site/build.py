@@ -130,7 +130,7 @@ def local():
 
 # drawn.html. DRAWN is the character a language model drew; a section between <!--IF x--> and <!--END x--> in the page is kept only when what it shows is there
 DRAWN, SECOND = "suzu_drawn", "kiriko_drawn"
-MORE = dict(whole=ROOT / "runs/suzu_drawn_whole/sheets/figure.mp4", cup=ROOT / "runs/suzu_arms/sheets/arms.mp4")      # the drawn figure down to the shoes; an arm pose with a held cup
+MORE = dict(whole=ROOT / "runs/suzu_drawn_whole/sheets/figure.mp4", kimono=ROOT / "runs/kasumi_drawn/sheets/figure.mp4", cup=ROOT / "runs/suzu_arms/sheets/arms.mp4")      # the drawn figure down to the shoes; a drawn kimono below a painted upper body; an arm pose with a held cup
 BACK = dict(suzu_drawn=((200, 163, 230), (239, 231, 216)))
 
 
@@ -249,10 +249,12 @@ def drawn(info=None):
     fill["PASS_suzu"] = checks(DRAWN); fill["FILM_suzu"] = story.clip(c.run / "sheets/film.mp4", 800); fill["POSTER_suzu"] = still_of(c.run / "sheets/film.mp4", 800)
     fill |= steps_drawn() or {}; fill["FILM_appear"], fill["POSTER_appear"] = appear(c)
     fill["WORDS"] = story.uri((HERE / "drawn/words.webp").read_bytes(), "image/webp"); fill["MODELS_hair"], fill["MODELS_close"] = (story.uri((HERE / f"drawn/models_{n}.webp").read_bytes(), "image/webp") for n in ("hair", "close"))
+    t = MORE["whole"].parents[1] / "draw/whole/total.json"; T = json.loads(t.read_text()) if t.exists() else []      # (one entry a run: the drawing, then what was asked for in words)
+    fill["WHOLE_suzu"] = f"{sum(x['minutes'] for x in T):.0f} minutes, {sum(x['dollars'] for x in T):.2f} dollars at list price" if T else "one run"
     has = dict(how="STEP_rough" in fill, appear=True, kiriko=built(SECOND), **{k: f.exists() for k, f in MORE.items()}); has["nowhole"] = not has["whole"]
     if has["kiriko"]:
         k = Cast(SECOND); m, d = pair(k, 900); fill["KIRIKO_master"], fill["KIRIKO_drawn"] = story.pic(m, q=86), story.pic(d, q=86); fill["KIRIKO_film"] = story.clip(k.run / "sheets/film.mp4", 800); fill["KIRIKO_poster"] = still_of(k.run / "sheets/film.mp4", 800)
-        t = k.run / "draw/total.json"; T = json.loads(t.read_text()) if t.exists() else None; parts = {f.stem for f in (k.run / "draw").glob("*.txt") if "." not in f.stem}
+        t = k.run / "draw/total.json"; T = json.loads(t.read_text()) if t.exists() else None; parts = {f.stem for f in (k.run / "draw").glob("*.txt") if "." not in f.stem} - {"lash_shut"}
         whole_run = T and parts <= {p for s in T["sessions_"] for p in s["parts"]}      # (a run that was taken up again knows only its own time)
         fill["KIRIKO_numbers"] = (f"{len(parts)} parts in {T['minutes']:.0f} minutes, {T['dollars']:.2f} dollars at list price, unattended. " if whole_run else "") + (f"She passes {checks(SECOND)} checks." if (k.run / "report.json").exists() else "")
     for name, f in MORE.items():
