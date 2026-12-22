@@ -76,9 +76,11 @@ it goes where the shoulder goes, on a real rotation, and bends at elbow and wris
 
 **An arm in another pose is another drawing.** Turned by more than 45 degrees a sleeve has its folds, its shade and its elbow in the wrong place. So a pose has cels of its own, and what remains is the change from one drawing to the other (`kirie/arms.py`).
 It happens in the middle of a movement, in one step: a slow fade shows two arms, or the wall through both. The arm as it hangs is one soft mesh behind the torso and can not bring its hand up before her, so a copy of it, cut at the elbow, does that; it takes over at the first
-moment, when the two are the same picture. Both drawings stand at the same angles and are equally long where they change, so only the folds change, and the hand. A cup appears in the hand that comes.
+moment, when the two are the same picture. Both drawings stand at the same angles and are equally long where they change, so only the folds change, and the hand. A cup comes into the hand that comes, over a few frames of the movement.
 Every joint is two circles about one point: the upper one has the ink, the lower one lies on it, a little smaller and without a line. The ink shows exactly as far as the elbow opens.
 A hand that is led up to the mouth does not turn its arm like the hands of a clock: the elbow comes forward, the upper arm is seen shorter and the forearm longer. The rig looks for the elbow that turns and stretches least. The wrist turns back by what the arm turned, so a drink stays level.
+What two hands hold hangs on neither: two arms that each carry their hand would let it slide. The thing goes with her chest, the hands are part of it, and each arm reaches for its hand.
+A hand changes in the flick of a wrist, but a cup in it can not be gone in one frame. So the arm dips towards the place where poses change and the cup fades on the way down; the new hand comes up. Nothing else on her is ever half transparent.
 
 **An open jacket is five parts**, not two: each sleeve with its hand, each front panel, and the inside of its back. Panel and sleeve in one picture look fine until the elbow bends.
 

@@ -176,7 +176,7 @@ class Raised(Tall):
         if part and part not in self.names and part in self.layers: self.count["look"] += 1; return f"`{part}` of the finished figure, alone, frame {self._f(frame)}.{self.list_(self.layers[part], frame)}", self.alone(part, frame)
         t, im = super().look(frame, part, guide); return t.replace("The drawing's lines", "Her lines"), im
 
-    def frame_all(self): P = np.vstack([self.S, self.E, self.Wr, *self.joints.values(), *([self.grip + .6 * self.size[1] * self.axis, self.grip - .6 * self.size[1] * self.axis] if self.grip is not None else [])]); a, b = P.min(0) - 420, P.max(0) + 420; s = float((b - a).max()); c = (a + b) / 2; return (float(c[0] - s / 2), float(c[1] - s / 2), s)
+    def frame_all(self): P = np.vstack([self.S, self.E, self.Wr, *self.joints.values(), *([self.grip + .6 * self.size[1] * self.axis, self.grip - .6 * self.size[1] * self.axis] if self.grip is not None else [])]); P = np.vstack([P, P * [-1, 1] + [2 * (self.man.cx + self.ox), 0]]) if self.both else P; a, b = P.min(0) - 420, P.max(0) + 420; s = float((b - a).max()); c = (a + b) / 2; return (float(c[0] - s / 2), float(c[1] - s / 2), s)
 
     # -- the gates
     def on(self, part, P):
@@ -255,6 +255,8 @@ class Raised(Tall):
         self.said = {}; X = []; h = part.startswith(self.hand_ + "_")
         for g in ((self.sleeve,) if part.startswith(self.pose + "_") else (self.hand,) if h else (self.hangs,) if part.endswith("_swing") else (self.thing,)) + (self.ink_, self.palette): X += g(part)
         if h or part.startswith(str(self.held)): X = [x for x in X if "with nothing in it" not in x[2]]      # (a hand and a cup have calm places)
+        if h: X = [x for x in X if "the lines inside your forms" not in x[2]]      # (one finger's outline on another is an outline)
+        if part.endswith("_swing") and .45 <= self.said.get("line", 1) <= 1: X = [x for x in X if "ink: your outlines" not in x[2]]      # (a small thing has a thinner line)
         if frame is None: return X
         x, y, s = frame; return [q for q in X if x < q[1][0] + q[1][2] / 2 < x + s and y < q[1][1] + q[1][2] / 2 < y + s] if s < 3000 else X
 
@@ -307,7 +309,7 @@ class Raised(Tall):
         else: inner = a[..., :3] * (a[..., 3:] / 255) + np.array(base.color, np.float32) * (1 - a[..., 3:] / 255)
         yy, xx = np.mgrid[:a.shape[0], :a.shape[1]]; X, Y = xx - e[0], yy - e[1]; t, u = X * v[0] + Y * v[1], X * n[0] + Y * n[1]; d = np.hypot(X, Y); w = ss(-1, 1, u / np.maximum(d, 1e-6)); r = side[0] * (1 - w) + side[1] * w; out = a.copy(); z = t > 0
         if half == "u": disc = np.clip(r - d + .5, 0, 1); ring = np.clip(d - (r - lw) + .5, 0, 1)[..., None]; ink = np.array(self.ink); far = d > r - 3.2 * lw; plain = np.where((far & (inner @ [.3, .59, .11] < 60))[..., None], np.array(base.color, np.float32), inner); new = np.dstack([plain * (1 - ring) + ink * ring, 255 * disc])
-        else: disc = ss(1.0, .80, d / np.maximum(r - 1.1 * lw, 1)); new = np.dstack([inner, 255 * disc])
+        else: disc = ss(1.0, .92, d / np.maximum(r - 1.1 * lw, 1)); new = np.dstack([inner, 255 * disc])
         out[z] = new[z]; return out.round().clip(0, 255).astype(np.uint8), (x0 - self.ox, y0), side
 
     def export(self, only=None):
@@ -329,7 +331,7 @@ class Raised(Tall):
         if self.held and want(f"{self.held}_swing"): a, at = self._raster(self.layers[f"{self.held}_swing"]); save(f"things/{self.held}_swing.png", a.round().astype(np.uint8), np.array(at) - o, root=self.root - o)
         t = self.cast.t.get("body", {}).get(f"arm_{self.side}") or {}; f = self.cast.run / f"draw/whole/arm_{self.side}.txt"
         if t.get("hands") and f.exists():                                                  # her hanging hand can change: the arm without it, and that hand alone
-            L = Layer("a"); L.shapes = [tall.parse(l) for l in f.read_text().splitlines() if l.strip()]; I = hand_ids(L, self.hang[2][1]); A, B = Layer("a"), Layer("b"); A.shapes, B.shapes = [s for s in L.shapes if s.id not in I and not (s.on and s.on[0] in I)], [s for s in L.shapes if s.id in I or s.on and s.on[0] in I]; a, at = self._raster(A); S, M, W = self.hang; up, fo, e, _ = arms.cut(a.round().astype(np.uint8), (*at, 1.0), S, M, W); s = self.side; save(f"hang_{s}/upper.png", up, np.array(at) - o, S=S - o, E=e - o); save(f"hang_{s}/fore.png", fo, np.array(at) - o, E=e - o, W=W - o); a, at = self._raster(B); save(f"hands/own_{s}/palm.png", a.round().astype(np.uint8), np.array(at) - o, W=W - o, dir=_unit(W - M), width=self.width, side=s)
+            L = Layer("a"); L.shapes = [tall.parse(l) for l in f.read_text().splitlines() if l.strip()]; I = hand_ids(L, self.hang[2][1]); A, B = Layer("a"), Layer("b"); A.shapes, B.shapes = [s for s in L.shapes if s.id not in I and not (s.on and s.on[0] in I)], [s for s in L.shapes if s.id in I or s.on and s.on[0] in I]; a, at = self._raster(A); S, M, W = self.hang; up, fo, e, _ = arms.cut(a.round().astype(np.uint8), (*at, 1.0), S, M, W, flat=True); s = self.side; save(f"hang_{s}/upper.png", up, np.array(at) - o, S=S - o, E=e - o); save(f"hang_{s}/fore.png", fo, np.array(at) - o, E=e - o, W=W - o); a, at = self._raster(B); save(f"hands/own_{s}/palm.png", a.round().astype(np.uint8), np.array(at) - o, W=W - o, dir=_unit(W - M), width=self.width, side=s)
         return made
 
 
