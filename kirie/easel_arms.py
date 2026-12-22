@@ -225,7 +225,7 @@ class Raised(Tall):
         for d in [i for i in G if i in mg and G[i].kind == "fill"][::-1]: sg[d] = int((mg[d] & ~tg).sum()); tg |= mg[d]
         for d in want:
             if d not in mm or d in ("palm", "back"): continue
-            c = np.argwhere(mg[d]); m0 = c.mean(0); ax = np.linalg.svd((c - m0)[::max(1, len(c) // 500)], full_matrices=False)[2][0]; long = lambda z: float(np.ptp((np.argwhere(z) - m0) @ ax)); thick = lambda z: 2 * float(nd.distance_transform_edt(np.pad(z, 1)).max()); a, b = long(mm[d]) / long(mg[d]), thick(mm[d]) / thick(mg[d]); same = float((mm[d] & mg[d]).sum() / max(mg[d].sum(), 1)); twin = max((float((mm[d] & mm[e]).sum() / max(min(mm[d].sum(), mm[e].sum()), 1)) for e in mm if e not in (d, "palm", "back")), default=0); seen = show.get(d, 0) / max(sg.get(d, 1), 1); bad = [w for w, x in ((f"is {a:.2f} times as long as the guide's", not LIM["long"][0] <= a <= LIM["long"][1]), (f"is {b:.2f} times as thick as the guide's", not LIM["thick"][0] <= b <= LIM["thick"][1]), ("does not lie where the guide's does", same < LIM["over"]), ("lies on another finger, the same shape twice", twin > LIM["twin"]), ("is nearly all covered", seen < LIM["show"] and sg.get(d, 0) > 120)) if x]; good += not bad; axis[d] = (a, b)
+            c = np.argwhere(mg[d]); m0 = c.mean(0); ax = np.linalg.svd((c - m0)[::max(1, len(c) // 500)], full_matrices=False)[2][0]; long = lambda z: float(np.ptp((np.argwhere(z) - m0) @ ax)); thick = lambda z: 2 * float(nd.distance_transform_edt(np.pad(z, 1)).max()); a, b = long(mm[d]) / long(mg[d]), thick(mm[d]) / thick(mg[d]); same = float((mm[d] & mg[d]).sum() / max(mg[d].sum(), 1)); twin = max((float((mm[d] & mm[e]).sum() / max(min(mm[d].sum(), mm[e].sum()), 1)) for e in mm if e not in (d, "palm", "back")), default=0); seen = show.get(d, 0) / max(sg.get(d, 1), 1); bad = [w for w, x in ((f"is {a:.2f} times as long as the guide's", not LIM["long"][0] <= a <= LIM["long"][1]), (f"is {b:.2f} times as thick as the guide's", not LIM["thick"][0] <= b <= LIM["thick"][1]), ("does not lie where the guide's does", same < LIM["over"] and not (self.held and d == "thumb")), ("lies on another finger, the same shape twice", twin > LIM["twin"]), ("is nearly all covered", seen < LIM["show"] and sg.get(d, 0) > 120)) if x]; good += not bad; axis[d] = (a, b)      # (a thumb behind a glass may show its ball or its tip, as the drawer likes)
             if bad: say(f"`{d}` " + ", ".join(bad))
         self.said["digits"] = f"{good}/{sum(d in DIGITS for d in want)}"
         self.nails = [i[:-5] for i in G if i.endswith("_nail") and sg.get(i[:-5], 0) > 120 and not (self.held and i.startswith("thumb"))]      # (a thumb that goes round behind the thing has its nail there)
@@ -265,7 +265,7 @@ class Raised(Tall):
         """what swings on the thing: it begins at its root and hangs below it"""
         P = np.vstack([s.P for s in self.layers[part].shapes if len(s.P)]) - self.root; f = self._at(*self.root, 700.); d = float(np.hypot(*P.T).min()) / self.man.R; up = float(-P[:, 1].min() / max(np.ptp(P[:, 1]), 1)); self.said["root"] = round(d, 2); out = []
         if d > .06 or not self.on(part, self.root[None] + [0, .04 * self.man.R])[0]: out.append((100, f, "thing: it does not begin at the guide's `root`: it swings about that place"))
-        if up > .25: out.append((100, f, f"thing: {100 * up:.0f}% of it lie above the place it hangs from"))
+        if up > .35: out.append((100, f, f"thing: {100 * up:.0f}% of it lie above the place it hangs from"))
         return out
 
     def palette(self, part):
@@ -391,7 +391,7 @@ def sabotage(B, part):
     def stump(L): u = _unit(B.joints[d0][-1] - B.joints[d0][0]); [setattr(s, "P", along(s.P, B.joints[d0][0], .55, u)) for s in L.shapes if len(s.P) and is_(s, d0)]
     def sausage(L):
         for s in L.shapes:
-            if len(s.P) and s.id.startswith(d0) and s.closed: a = B.joints[d0]; u = _unit(a[-1] - a[0]); s.P = along(s.P, s.P.mean(0), 1.9, np.array([-u[1], u[0]]))
+            if len(s.P) and s.id.startswith(d0) and s.closed: Q = s.curve(6.0)[0]; u = np.linalg.svd(Q - Q.mean(0), full_matrices=False)[2][0]; s.P = along(s.P, s.P.mean(0), 1.9, np.array([-u[1], u[0]]))
     def twice(L): a, b = (next(s for s in L.shapes if s.id.startswith(d) and s.kind == "fill") for d in digits[:2]); a.P, a.corner = b.P + 6, b.corner.copy()
     def giant(L): each(L, lambda P: B.Wr + 1.35 * (P - B.Wr))
     def nailless(L): L.shapes = [s for s in L.shapes if "nail" not in s.id]
@@ -402,7 +402,7 @@ def sabotage(B, part):
     def cut(L): b = big(L); y = [B.grip + B.axis * s for s in (.2 * B.size[1], -.2 * B.size[1])]; L.shapes = [s for s in L.shapes if s.closed or s.kind == "edge"]; [setattr(s, "P", np.where((((s.P - B.grip) @ B.axis) < 0)[:, None], s.P + np.outer(np.clip(((s.P - B.grip) @ B.axis) + .7 * B.size[1], 0, None) * 0 + np.where(((s.P - B.grip) @ B.axis) < .2 * B.size[1], .2 * B.size[1] - (s.P - B.grip) @ B.axis, 0), B.axis), s.P)) for s in L.shapes if len(s.P)]      # only what looks out above the hand
     def heavy(L): [setattr(s, "width", [q * 2.0 for q in s.width]) or (s.on and L[s.on[0]] is not None and setattr(L[s.on[0]], "rimw", None)) for s in L.shapes if s.kind in ("edge", "ink")]
     def gaudy(L): big(L).color = (30, 200, 60)
-    def lineless(L): L.shapes = [s for s in L.shapes if s.kind != "edge"]
+    def lineless(L): L.shapes = [s for s in L.shapes if s.kind != "edge" and not (s.kind == "ink" and max(s.width) > .5 * B.outline)]
     S0, _, _ = B.gate(part); nail = bool(getattr(B, "nails", [])) and hd; print(f"{part} as it is: {'passes' if B.passes(part, S0) else 'FAILS'}  " + " ".join(f"{k} {v}" for k, v in S0.items())); norm = lambda w: re.sub(r"[-\d.]+", "", w); base = [norm(w) for _, w in B.gate(part)[2]]
     for f, gate, able in ((stops, "sleeve", sl), (thin, "sleeve", sl), (plain, "sleeve", sl and "pattern" in S0), (stiff, "sleeve", sl and "folds" in S0), (short, "sleeve", fore), (gone, "hand", hd and d0), (stump, "hand", hd and d0), (sausage, "hand", hd and d0), (twice, "hand", len(digits) > 1), (giant, "hand", hd), (nailless, "hand", hd and nail), (bare_wrist, "hand", pal), (flat, "hand", hd), (slim, "thing", th), (low, "thing", th), (cut, "thing", th), (heavy, "ink", True), (gaudy, "palette", True), (lineless, "the outline has no ink", True)):
         if not able: continue

@@ -156,7 +156,7 @@ A pose for both arms is drawn on her right side, the other is its mirror image. 
 | hand | each digit .76 to 1.28 of the guide's length, .66 to 1.42 of its thickness, 45 % of it in the guide's place; none twice, none covered; nails where they show; the whole .86 to 1.16; the wrist goes on under the cuff | a finger missing, a stump, a sausage, a paw, a bare wrist, fingers on the wrong side of the thing |
 | thing | .84 to 1.18 of the guide's width where it is held, 80 % of its height without a hole, on the axis; what swings begins at its `root` | a cup that is too thin for the hand, or ends where the hand covers it |
 
-**What it takes.** Suzu: three poses (one for both arms), four hands, two things and a charm. @@COST@@ Hands and sleeves passed the gates at the first try; what the reviews found (@@REV@@) no gate sees: a nail that sits crooked, fingers without joints, a pattern that breaks off. The gates measure, they do not see: look at every hand enlarged.
+**What it takes.** Suzu: three poses (one for both arms), four hands, two things and a charm. 14 parts by Opus medium in 29 minutes and $7.30, the charm and one asked change $1, two reviews with their mends by Opus high 45 minutes and $12.60 (on a machine busy with other work). Hands and sleeves passed the gates at the first try; what the reviews found (23 faults a viewer would see in the first round, 17 in the second) no gate sees: a nail that sits crooked, fingers without joints, a pattern that breaks off. The gates measure, they do not see: look at every hand enlarged.
 
 ## Who draws, and what it costs
 
