@@ -24,7 +24,7 @@ class Model:
     def cmd(self, name, /, **args): self.cmds.append(dict(name=name, args=args))
 
     def param(self, id, lo, hi, default=0, keys=None, name=None):
-        self.params[id] = dict(lo=lo, hi=hi, default=default, keys=set(keys or (lo, default, hi)) | {default})
+        self.params[id] = dict(lo=lo, hi=hi, default=default, keys={round(float(v), 6) for v in (*(keys or (lo, default, hi)), default)})
 
     # -- spaces: a deformer's inner space <- master pixels -----------------------------------------------------------
     def local(self, parent, P):
@@ -33,7 +33,7 @@ class Model:
         d = self.def_[parent]; return (P - d["at"]) / d["size"]
 
     def _keyforms(self, ref, axes, fn):
-        names = list(axes)
+        axes = {n: {round(float(v), 6) for v in K} for n, K in axes.items()}; names = list(axes)      # (.36 and 1 - .64 are one key)
         for n in names:
             self.params[n]["keys"] |= set(axes[n]); self.cmd("rig.addBinding", target=ref, parameter=f"@param:{n}", keys=sorted(axes[n]))
         for v in itertools.product(*[sorted(axes[n]) for n in names]):
