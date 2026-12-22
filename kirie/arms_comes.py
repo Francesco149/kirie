@@ -56,7 +56,7 @@ class Comes(Free):
         """a small warp round what the hand holds: longer, flatter, what stands on it later; and the shadow of the fingers goes with it"""
         t = self.things.get(h.holds)
         if not t or not self.grows(h): return
-        ax, fn = self.grown(p, h); at = H["L"]["thing"][1]; V = np.concatenate([put(np.array([[x, y], [x + pic.a.shape[1] * q, y], [x, y + pic.a.shape[0] * q], [x + pic.a.shape[1] * q, y + pic.a.shape[0] * q]], float)) for pic, put in (H["L"][n] for n in ("thing", "straw", "front") if n in H["L"]) for x, y, q in (pic.box,)]); g = 60.0; u = H["axis"]; n = np.array([-u[1], u[0]]); c = H["grip"]
+        ax, fn = self.grown(p, h); H["ids"]["grown"] = curve(self.start(p))[0][-1]; at = H["L"]["thing"][1]; V = np.concatenate([put(np.array([[x, y], [x + pic.a.shape[1] * q, y], [x, y + pic.a.shape[0] * q], [x + pic.a.shape[1] * q, y + pic.a.shape[0] * q]], float)) for pic, put in (H["L"][n] for n in ("thing", "straw", "front") if n in H["L"]) for x, y, q in (pic.box,)]); g = 60.0; u = H["axis"]; n = np.array([-u[1], u[0]]); c = H["grip"]
         if p.both: c = self.root(t, at, c)
         up = None if t.rises is None else float((at(np.array([[t.pic.box[0] + t.pic.a.shape[1] * t.pic.box[2] / 2, t.rises]]))[0] - c) @ u)
         def squash(q, P):

@@ -316,7 +316,7 @@ def switches(m3, info, r, R):
         if v := q.get("via"): joints[v["fore"]] = [v["joints"][x] for x in "EW"]
     def ends(G, k): id = next(x for x in G if x in joints); Q = S.points(k, id); return [np.array(w) @ Q[t] for t, w in joints[id]]
     for s, n, V, C in who:
-        pieces = {info[m]["own"]: [info[m]["own"]] for m in by[s]} | {u: [u, f] for m in by[s] for _, _, _, u, f, _ in stages(info[m])}; ids = {j: S.ids.index(j) for j in pieces}; palms = {o[k]: info[m]["upper"] for m in by[s] for o in info[m]["hands"].values() for k in ("palm", "turn") if k in o} | {info[m]["via"]["palm"]: info[m]["via"]["upper"] for m in by[s] if info[m].get("via")} | {h: info[m]["upper"] for m in by[s] for h in on_the_way(info[m])}; bad, shown = "", {}; fades = {info[m]["via"]["upper"]: info[m]["go"][0] for m in by[s] if (info[m].get("via") or {}).get("fade")}
+        pieces = {info[m]["own"]: [info[m]["own"]] for m in by[s]} | {u: [u, f] for m in by[s] for _, _, _, u, f, _ in stages(info[m])}; ids = {j: S.ids.index(j) for j in pieces}; palms = {o[k]: info[m]["upper"] for m in by[s] for o in info[m]["hands"].values() for k in ("palm", "turn") if k in o} | {info[m]["via"]["palm"]: info[m]["via"]["upper"] for m in by[s] if info[m].get("via")} | {h: info[m]["via"]["upper"] if info[m].get("both") else info[m]["upper"] for m in by[s] for h in on_the_way(info[m])}; bad, shown = "", {}; fades = {info[m]["via"]["upper"]: info[m]["go"][0] for m in by[s] if (info[m].get("via") or {}).get("fade")}
         for j, v in enumerate(V):
             op = {x: float(S.op[i + j, d]) for x, d in ids.items()}; full = [x for x, o in op.items() if o > .999]; some = [x for x, o in op.items() if .001 < o <= .999 and op.get(fades.get(x), 0) <= .999]; h = [x for x in palms if S.op[i + j, S.ids.index(x)] > .001]; need = [x for x in full if x in palms.values()]; shown[v] = full; step = v in C
             if not full or some or (len(full) != 1 and not step): bad = bad or f"{len(full)} whole and {len(some)} half visible arms at {say(P[i + j])}"
@@ -409,7 +409,7 @@ def moving(m3, info, r, R, S0):
             if v > worst[0]: worst = (v, k, max(hid, key=hid.get))
         ok = worst[0] <= LIM["through"]; R.add("through", n, round(worst[0], 3), LIM["through"], ok, note="" if ok else f"{worst[2]} lies over the raised arm at {say(L.P[worst[1]])}, and the arm should lie over the {q['over']}")
         for h, o in q["hands"].items():
-            if "thing" in o: _grip(m3, n, q, h, o, r, R, T + half[1:])
+            if "thing" in o: _grip(m3, n, q, h, o, r, R, T + (half[1:] if "grown" not in o else [{q["param"]: round((1 + o["grown"]) / 2, 3)}]))      # (while a thing grows the hands make room for it)
 
 
 def under(S, own, sheets, r, width=900):
