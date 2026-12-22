@@ -1,7 +1,7 @@
 # Suzu made entirely at home, the first drawing included (docs/LOCAL.md "All of her at home"). cast.toml beside it is the one for a large model
 name = "Suzu"
 mouth = "plain"
-bust = {at = [[0.355, 0.73], [0.645, 0.73]], r = [0.15, 0.12], give = 1.0}
+bust = {side = [[0.193, 0.765], [0.804, 0.755]], under = [[0.345, 0.873], [0.65, 0.873]], give = 1, hang = 1}
 
 [peel]
 who = "the girl"
