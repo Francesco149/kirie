@@ -244,6 +244,55 @@ kirie paint NAME --sheet back     # its cels, painted from the drawing
 
 A drawing of a shape no painter returns gets margins of its backdrop colour first. The `restack` lines of this sheet compare a cel with a drawing that has her in front of it, so they can fail with nothing wrong: look before a `kirie fix` buys a picture for them.
 
+## Arms in other poses, hands, things to hold
+
+A whole figure can have more arms than the ones that hang. A **pose** is an arm drawn anew (upper arm and forearm, two cels), a **hand** a cel of its own that comes out of its cuff, a **thing** lies between palm and fingers. All are switched by parameters.
+
+```toml
+[arms.hold]                      # a pose. The arm as it hangs is always there and needs no entry
+side = "r"                       # HER right, the picture's left; or "l"
+elbow = [0.085, 0.876]           # where they come to lie on the master, for whoever draws it
+wrist = [0.272, 0.690]
+part = "her right arm raised in front of her chest, the forearm up"
+hand = "grip"                    # the hand it comes with
+hands = ["peace"]                # those it can change to. Left out: all of [hands]
+over = "hair"                    # what forearm and hand lie on: "body", "hair" (the locks on her chest, and with them the face), "head" (everything)
+depth = [0.0, 0.3, 0.8]          # how far shoulder, elbow, wrist stand out before her, in half face widths: in a turn what stands out travels further
+reach = [0.25, 0.7, 1.0, 0.4]    # how far the hand can be led: outwards, inwards, up, down, in half face widths. Two numbers: sideways, up and down
+way = "out"                      # only if it comes up on the wrong side: the forearm swings up "in" before her or "out" beside her. Left out: the shorter way
+
+[hands.grip]
+side = "r"                       # which hand is drawn; on the other arm it is mirrored
+part = "her right hand closed round a cup, seen from the side of the fingers"
+holds = "cup"
+
+[things.cup]
+part = "a tall clear cup with a thick straw"
+upright = 1.0                    # 1: it stays upright and the wrist gives way (a drink). 0: it goes with the hand (a wand, a phone)
+```
+
+The rig reads nothing but these files, whoever made them. Each picture is an RGBA cel, cropped as you like, with a json of the same name beside it. `at` is where its corner lies and `px` how large one of its pixels is; all places are master pixels. Hands and things may lie anywhere, they are laid on by their joints.
+
+| File in `runs/NAME/arms/` | Its json, besides `at` and `px` | |
+|---|---|---|
+| `POSE/upper.png` | `S`, `E` | shoulder and elbow. It ends in a half circle about the elbow, as wide as the arm there, **with** its ink line |
+| `POSE/fore.png` | `E`, `W` | elbow and wrist, with the cuff. It ends in the same circle **without** a line, soft towards its edge: so the joint is round at every angle. It may be drawn shorter than the hanging arm, never longer |
+| `hands/HAND/palm.png` | `W`, `dir`, `width`, `side`; `grip`, `axis` if it holds something | wrist; direction of the forearm it is drawn for, `[x, y]`; width of the palm; the place and direction of what it holds. The wrist goes on under the cuff by a quarter of its width, no further |
+| `hands/HAND/fingers.png` | | only what lies over the thing |
+| `things/THING.png` | `grip`, `axis` | complete, also where the hand covers it; the direction is that of its upper end |
+
+`kirie/arms.py` checks them and says what is missing. Its `cut()` makes the two pieces with their joint from an arm drawn in one. `examples/suzu/arms.toml` and `arms.py` are a character with stand-ins made that way, to try all this before anything is drawn.
+
+| Parameter | |
+|---|---|
+| `ParamPoseR_NAME`, `ParamPoseL_NAME` | 0 to 1: the arm goes to its pose. Up to the middle it is the hanging arm that moves, from there the drawn one. Of two on one side the later one in the file wins; going from one to the other needs no stop between |
+| `ParamHandR_NAME`, `ParamHandL_NAME` | 0 to 1: this hand instead of the pose's own, changed in a flick of the wrist |
+| `ParamArmRX`, `ParamArmRY` (`L`) | -1 to 1: leads the hand, to the picture's right and up. Shoulder and elbow follow |
+| `ParamArmRA`, `RB`, `ParamHandR` (`L`) | shoulder, elbow, wrist by hand, as on the hanging arm |
+
+The two meshes of the first hand of a side are always called `HandR_palm` and `HandR_fingers`: in VTube Studio an item of your own can be put between them.
+A thing held in both hands has no rig yet. The hanging hand cannot change: raise the arm first.
+
 ## How to find the parts
 
 Go from back to front. A thing is a part when one of these is true:

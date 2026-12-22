@@ -65,6 +65,7 @@ Everything is cached by what was asked: running a step again costs nothing unles
    `kirie master` then has it drawn again sharp.
 2. **The character file.** Go over the master from back to front and ask of each thing: *does it move on its own, or lie between two
    other things?* Then it is a part. What hangs (a braid, an earring, a tassel) gets `swing`; what is worn on the head (a hat, a mask, horns) gets a `shape`. docs/CAST.md has a worked example.
+   Arms in other poses, other hands, a cup to hold: docs/CAST.md "Arms in other poses".
    For the whole figure say what she wears below the waist and how she is built; then describe her parts in `[body.*]` and `[legs.*]`. An upper body alone needs none of that.
 3. **A request that is refused.** Image services refuse a picture now and then, mostly for bare skin. Ask once more (`--take 1`); say in `wear` or `part` plainly what she wears; or let another painter do that one part (`--painter`).
 4. **What the loop could not settle.** `kirie check` prints every failure with a place. First ask whether the part is defined right:
@@ -87,4 +88,4 @@ Everything is cached by what was asked: running a step again costs nothing unles
 **The user has a graphics card and no wish to pay?** [docs/LOCAL.md](docs/LOCAL.md): two open models through ComfyUI paint every part, a third makes the first drawing (from tags: you write them, the guide says how). If one picture is bought, it is the first drawing. One Suzu was made without any: `examples/suzu/home.toml`.
 
 Another image model, another agent, another reviewer, another rig format: [docs/ADAPT.md](docs/ADAPT.md). The code is small and meant to be changed: `painter.py` calls the models, `cels.py` asks for the parts (`peel.py` and `comfy.py` do that with local models),
-`gates.py` and `gates_model.py` judge, `finish.py` mends hidden edges, `pose.py` says where every point goes, `worn.py` does the same for hats, horns and masks, `rig.py` builds the model, `rigdiff.py` compares two, `kept.py` keeps the slow measurements until a cel, the character file or the code changes. The prompts are in `prompts/`.
+`gates.py`, `gates_model.py` and `gates_arms.py` judge, `finish.py` mends hidden edges, `pose.py` says where every point goes, `worn.py` does the same for hats, horns and masks, `arms.py` for arms in other poses, hands and what they hold, `rig.py` builds the model, `rigdiff.py` compares two, `kept.py` keeps the slow measurements until a cel, the character file or the code changes. The prompts are in `prompts/`.
