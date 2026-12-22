@@ -57,7 +57,7 @@ class Thing:
 
 @dataclass
 class Pose:
-    name: str; side: str; upper: Pic; fore: Pic; S: np.ndarray; E: np.ndarray; W: np.ndarray; hand: str; over: str; depth: tuple; reach: tuple; way: str | None; hands: list = field(default_factory=list); both: bool = False; lay: object = None; cuff: Pic | None = None; free: bool = False; via: object = None; via_name: str | None = None; turn: str | None = None; sleeve: str | None = None; through: list = field(default_factory=list); twins: dict | None = None; lean: float | None = None; move: tuple | None = None; braid: object = None; line: object = None; wide: float = .66      # (wide: over how much of the bone the upper arm gives when it is seen longer or shorter)
+    name: str; side: str; upper: Pic; fore: Pic; S: np.ndarray; E: np.ndarray; W: np.ndarray; hand: str; over: str; depth: tuple; reach: tuple; way: str | None; hands: list = field(default_factory=list); both: bool = False; lay: object = None; cuff: Pic | None = None; free: bool = False; via: object = None; via_name: str | None = None; turn: str | None = None; sleeve: str | None = None; through: list = field(default_factory=list); twins: dict | None = None; lean: float | None = None; move: tuple | None = None; braid: object = None; line: object = None; shade: tuple = (None, None); wide: float = .66      # (wide: over how much of the bone the upper arm gives when it is seen longer or shorter)
     key = property(lambda s: s.name + "_l" if s.both and s.side == "l" else s.name)
 
 
@@ -127,7 +127,7 @@ def load(cast):
         if p.turn and not p.free: raise Bad(f"[arms.{p.name}] turn: only for arms without a round joint")
     from . import arms_braid
     for p in poses:                                                                        # (its braid, where the drawing between has it apart)
-        if p.via and not p.both and p.via.side == mids[p.via_name].side and (B := arms_braid.load(d / p.via_name)): z = replace(p.via, upper=B.upper, fore=B.fore); _inked(z); _behind(z); B.upper, B.fore = z.upper, z.fore; p.via.braid, p.line = B, arms_braid.line(d / p.name / "fore.png")
+        if p.via and not p.both and p.via.side == mids[p.via_name].side and (B := arms_braid.load(d / p.via_name)): z = replace(p.via, upper=B.upper, fore=B.fore); _inked(z); _behind(z); B.upper, B.fore = z.upper, z.fore; p.via.braid, p.line, p.shade = B, arms_braid.line(d / p.name / "fore.png"), arms_braid.pair(d / p.name, "shade")
     for p in [*poses, *(p.via for p in poses if p.via)]: p.free and (_inked(p), _behind(p))
     if any(p.free for p in poses): hands = {n: _tuck(h) for n, h in hands.items()}
     return sorted(poses, key=lambda p: p.both), hands, things                              # (of two poses that are on the later one is seen: one for both arms goes before all others)

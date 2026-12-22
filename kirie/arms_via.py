@@ -311,7 +311,16 @@ class Via(Comes):
             def fn(q, V): l = sum(f(q, i) for _, _, f, _ in does); X = seen(V, i, 1 + l) - (l * (E - S) if i == 0 else 0); return X + rot(sum(f(q, i, V) for *_, f in does), h * bent_(q))
             return few, fn
         mv = [({k: K}, lambda q, V, i=i: up(q, i, V)) for i in (0, 1)]; u_, f_ = warped(f"Arm{n}", u, m.upper, 0), warped(f"Fore{n}", N[2], m.fore, 1); tex = f"Via{C}_{m.hand}"; braid = self.braided(p, does, bent_, seen, {k: K, **{self.param(o): O_ for o in others}, **({x: (0, b1, .5, 1) for _, x, *_ in low})}, on, near, others) if m.braid and p.line is not None else None; cut = m.braid or m; tex = f"{tex}_plain" if m.braid else tex; made = lambda i: arms_braid.skin(self, f"Braid{n}_{'uf'[i]}", braid[0], *braid[1 + i], {0: ((f"Arm{n}_cloth_led", None), (N[1], .5), (N[2], 1)), 1: ((N[0], 0), (N[1], .5), (f"Fore{n}_cloth_led", 1))}[i], 2 * i, *braid[3:], f"Via{C}_{m.hand}_braid", [(f"Arm{n}_upper", f"Fore{n}")[i]])
-        self.skin(f"Arm{n}_upper", cut.upper.a, cut.upper.box, (u_, N[1], N[2]), lambda V: share(V, S, E, W, r, "upper"), f"{tex}_upper", 0, (mv[0], twin(0, -.5), twin(0, -1)), put=m.lay, step=FINE); braid and made(0)
+        self.skin(f"Arm{n}_upper", cut.upper.a, cut.upper.box, (u_, N[1], N[2]), lambda V: share(V, S, E, W, r, "upper"), f"{tex}_upper", 0, (mv[0], twin(0, -.5), twin(0, -1)), put=m.lay, step=FINE)
+        away = {k: K, **{self.param(o): (0, *O_[2:-2:2], .5, 1) for o in others}}; most = lambda q: max([(on(q, o), near(q, o)) for o in others], default=(0.0, 0.0)); more = []
+        def left(q): w, _ = most(q); return 1 - min(1.0, max((q[k] - .5) / .32, 0.0) + 1.6 * w)      # (what goes on the way up is not there from pose to pose either)
+        def come(q): w, h = most(q); return (1 - w) * float(ss(.66, 1, q[k])) + w * max(0.0, 1 - 1.6 * h)      # (and in the middle between two poses there is neither's)
+        def folds(i):
+            """the folds of the drawing between that go, and the pose's own that come: on the upper arm where that one's drawing has them"""
+            masks = [f"Arm{n}_upper", f"Fore{n}"][:1 + i]
+            if g := m.braid.leaves[i]: id = self.skin(f"Leaves{n}_{'uf'[i]}", g.a, g.box, ((u_, N[1], N[2]), (N[0], N[1], f_))[i], lambda V: share(V, S, E, W, r, ("upper", "fore")[i]), f"{tex}_leaves_{'uf'[i]}", 2 * i, ((lambda own: (own, twin(0, -.5), twin(0, -1)) if i == 0 else (twin(1, 1), twin(1, .5), own))((away, lambda q, V: (up(q, i, V), left(q))))), put=m.lay if i == 0 else None, step=FINE); self.m.clip(id, masks[i:]); more.append(id)
+            if g := p.shade[i]: id = f"Shade{n}_{'uf'[i]}"; self.mesh(id, g.a, g.box, f"Arm{n}_cloth_led", put=lambda V: S + rot(V - S, -(G["d"][0] - M[0])), move=(away, lambda q, V: (V, come(q)))); self.m.clip(id, masks); self.m.cmd("mesh.update", target=f"@mesh:{id}", legacyBlend="multiplicative"); more.append(id)
+        if braid: folds(0); made(0)
         # the wrist, and one hand after the other on it
         j = N[2]
         for w, axes, l, _ in does: j = self._turn(f"Wrist{n}_off_{w}", j, W, axes, lambda q, l=l: dict(angle=0.0, at=W + l(q, 1) * (W - E)))
@@ -331,11 +340,11 @@ class Via(Comes):
             """from the cuff's inside to the fingers, back to front"""
             if cuff: self.mesh(cuff, m.cuff.a, m.cuff.box, f_, f"Via{C}_{m.hand}_cuff", move=mv[1] if a1 == a else self.lining(k, a, mv[1]))
             for h in (*Z, *H.values()): self._lay(h, "palm"); self._lay(h, "turn")
-            self.skin(fore, cut.fore.a, cut.fore.box, (N[0], N[1], f_), lambda V: share(V, S, E, W, r, "fore"), f"{tex}_fore", 2, (twin(1, 1), twin(1, .5), mv[1]), step=FINE); braid and made(1)
+            self.skin(fore, cut.fore.a, cut.fore.box, (N[0], N[1], f_), lambda V: share(V, S, E, W, r, "fore"), f"{tex}_fore", 2, (twin(1, 1), twin(1, .5), mv[1]), step=FINE); braid and (folds(1), made(1))
             for h in Z: self._lay(h, "fingers")
             for h in H.values(): self._held(h); self._lay(h, "fingers")
             self.between[p.key]["joints"] = {x: arms_free.hold(*self.rest[i], v) for x, i, v in (("S", f"Arm{n}_upper", S), ("E", fore, E), ("W", fore, W)) if i in self.rest}
-        self.late.append((p.over, 1, draw)); self.__dict__.setdefault("between", {})[p.key] = dict(name=p.via_name, at=[a, b], S=S.tolist(), E=E.tolist(), W=W.tolist(), upper=f"Arm{n}_upper", fore=fore, cuff=cuff, **Z[0]["ids"], **({"fade": [a1, a]} if a1 < a else {}), **({"steps": dict(hands=[z["ids"]["palm"] for z in Z], at=self.chain(p)[3], by={o.name: self.back(p, o) for o in others if not self.same(p, o)})} if self.chained(p) else {})); self._tell(p, A, A.E, self.r0[p.side], long, H, n, free=True, soft=r, **{**self.told(p, n, others), "cuff": cuff, "one": True, **({"braid": dict(upper=f"Braid{n}_u", fore=f"Braid{n}_f", across=arms_braid.COLS + 1, step=braid[0].step, loop=m.braid.pic.j.get("loop", 1.0), half=m.braid.half)} if braid else {})})
+        self.late.append((p.over, 1, draw)); self.__dict__.setdefault("between", {})[p.key] = dict(name=p.via_name, at=[a, b], S=S.tolist(), E=E.tolist(), W=W.tolist(), upper=f"Arm{n}_upper", fore=fore, cuff=cuff, **Z[0]["ids"], **({"fade": [a1, a]} if a1 < a else {}), **({"steps": dict(hands=[z["ids"]["palm"] for z in Z], at=self.chain(p)[3], by={o.name: self.back(p, o) for o in others if not self.same(p, o)})} if self.chained(p) else {})); self._tell(p, A, A.E, self.r0[p.side], long, H, n, free=True, soft=r, **{**self.told(p, n, others), "cuff": cuff, "one": True, **({"braid": dict(upper=f"Braid{n}_u", fore=f"Braid{n}_f", across=arms_braid.COLS + 1, step=braid[0].step, loop=m.braid.pic.j.get("loop", 1.0), half=m.braid.half, folds=more)} if braid else {})})
 
     def shown(self, p, l, give, e):
         """how much of the braid, from the cuff on, is seen on the forearm of a pose"""

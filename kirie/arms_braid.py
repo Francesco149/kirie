@@ -7,6 +7,8 @@ So of the drawing between (arms_via.py) there is a sleeve without a braid, and i
 
     arms/POSE/upper_plain.png, fore_plain.png     the sleeve of the drawing between without its braid, in the frames of upper.png and fore.png
     arms/POSE/braid.png     braid.json: at, px, way (its middle line from the shoulder to the cuff), half (how wide it is beside that)
+    arms/POSE/upper_leaves.png, fore_leaves.png     folds of the drawing between that would only be crushed further up: they go on the way
+    arms/POSE/upper_shade.png, fore_shade.png     of a pose: soft folds of its own on the upper arm, beneath the forearm and over it, where its drawing has them. They come over the last third of the way
     arms/POSE/braid.json    of a pose: line (two places of its braid's middle on the forearm, from the cuff towards the elbow)
 
 python -m kirie.arms_braid RUN     writes them from the easel's files: draw/arms/MID.twins.toml says which strokes are the braid's (`braid`), and [along] which of a pose's forearm are (POSE = pattern; beside.POSE = how many pixels to the side its lower end goes, seen up the arm to the right, where the one sleeve has a fold of its own there)"""
@@ -29,14 +31,20 @@ EARLY = .6                                                                      
 
 @dataclass
 class Braid:
-    pic: object; way: np.ndarray; half: float; upper: object; fore: object
+    pic: object; way: np.ndarray; half: float; upper: object; fore: object; leaves: tuple = (None, None)
 
 
 def load(d):
     """what lies beside the drawing between, in its folder -> Braid or None"""
     from . import arms
     if not (d / "braid.png").exists(): return None
-    b = arms._pic(d / "braid.png", ("way", "half")); u, f = (arms._pic(d / f"{k}_plain.png") for k in ("upper", "fore")); return Braid(b, np.array(b.j["way"], float), float(b.j["half"]), u, f)
+    b = arms._pic(d / "braid.png", ("way", "half")); u, f = (arms._pic(d / f"{k}_plain.png") for k in ("upper", "fore")); return Braid(b, np.array(b.j["way"], float), float(b.j["half"]), u, f, pair(d, "leaves"))
+
+
+def pair(d, n):
+    """a picture for the upper arm and one for the forearm, where there are any"""
+    from . import arms
+    return tuple(arms._pic(d / f"{k}_{n}.png") if (d / f"{k}_{n}.png").exists() else None for k in ("upper", "fore"))
 
 
 def line(f):
@@ -134,7 +142,18 @@ def write(run):
         n = t.name.split(".")[0]; T = tomllib.loads(t.read_text()); B = Traced(run, n); d = B.dir; out = run / "arms" / n; o = np.array([B.ox, 0.0])
         def save(f, shapes, **j):
             L = Layer(f.stem); L.shapes = shapes; a, at = B._raster(L); ys, xs = np.nonzero(a[..., 3] > 2); Image.fromarray(a[ys.min():ys.max() + 1, xs.min():xs.max() + 1], "RGBA").save(f); f.with_suffix(".json").write_text(json.dumps(dict(at=[round(float(at[0] + xs.min() - o[0]), 2), round(float(at[1] + ys.min()), 2)], px=1.0, **j, drawn=True)))
-        for k in ("upper", "fore"): j = json.loads((out / f"{k}.json").read_text()); save(out / f"{k}_plain.png", read(d / f"{n}_{k}.base"), **{x: j[x] for x in "SEW" if x in j})
+        fold = T.get("folds", {}); gone = set(fold.get("leave", [])); free = lambda s: (setattr(s, "on", ()), s)[1]
+        for k in ("upper", "fore"):
+            (out / f"{k}_leaves.png").unlink(missing_ok=True); L = [free(s) for s in read(d / f"{n}_{k}.base") if s.id in gone]
+            if L: save(out / f"{k}_leaves.png", L)
+        S = [s for k in ("upper", "fore") for s in read(d / f"{n}_{k}.base")]; dark, lit = (np.array(next(s.color for s in S if s.kind == w), float) for w in ("shade", "fill")); shade = tuple(int(v) for v in np.round(255 * dark / lit))      # (it only darkens: the sleeve's outline stays the ink it is)
+        for p, w in fold.items():
+            if p == "leave": continue
+            for k, at in (("upper", "under"), ("fore", "over")):
+                (run / f"arms/{p}/{k}_shade.png").unlink(missing_ok=True); L = [free(next(s for s in read(d / f"{p}_{q}.txt") if s.id == i)) for q, i in (x.split(":") for x in w.get(at, []))]
+                for s in L: s.color = shade
+                if L: save(run / f"arms/{p}/{k}_shade.png", L)
+        for k in ("upper", "fore"): j = json.loads((out / f"{k}.json").read_text()); save(out / f"{k}_plain.png", [s for s in read(d / f"{n}_{k}.base") if s.id not in gone], **{x: j[x] for x in "SEW" if x in j})
         S = [s for s in read(d / f"{n}_fore.txt") if re.fullmatch(T["braid"], s.id)]; way = Way(T["here"]); X = np.vstack([s.curve(4.0)[0] for s in S]); half = float(np.abs(way.of(X)[1]).max()) + 14; hang = Way(T["hang"]); cuff = [s for s in read(d / f"{n}_fore.txt") if s.id == "cuff"]
         for s in S: s.on = ()
         L = Layer("braid"); L.shapes = S; a, at = B._raster(L); c = Layer("cuff"); c.shapes = cuff; ca, cat = B._raster(c)

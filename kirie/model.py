@@ -87,6 +87,8 @@ class Model:
         if blend: self.cmd("mesh.update", target=f"@mesh:{id}", legacyBlend=blend)
         if clip: self.cmd("mesh.setClip", target=f"@mesh:{id}", masks=[f"@mesh:{c}" for c in clip])
 
+    def clip(self, id, masks): self.meshes[id]["clip"] = masks; self.cmd("mesh.setClip", target=f"@mesh:{id}", masks=[f"@mesh:{c}" for c in masks])
+
     def write(self, name, extra=(), atlas=4096, version="4"):
         (self.out / "tex" / "order.txt").write_text("\n".join(f"{n}.png" for n, *_ in self.tex))
         head = [dict(name="param.create", args=dict(exportId=k, min=p["lo"], max=p["hi"], default=p["default"], keys=sorted(p["keys"]))) for k, p in self.params.items()]
