@@ -165,7 +165,7 @@ An arm that is drawn part by part is right in its measures and easily lifeless. 
 ```
 kirie draw NAME --arms --ref                      # trace the arms that ref.png shows, as [traces.*] names them: hand, cuff, sleeve
 kirie draw NAME --arms --design POSE --draft      # lay them into the pose: seconds, no model
-kirie draw NAME --arms --design POSE              # a session goes over the draft (--say "WORDS": what to change; --tag X: beside what is there)
+kirie draw NAME --arms --design POSE              # a session goes over the draft, a judge looks, his faults are mended (--say "WORDS": what to change; --tag X: beside what is there)
 python -m kirie.easel_design NAME --sabotage POSE # does each measure notice what it is for
 ```
 

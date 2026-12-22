@@ -161,8 +161,11 @@ class Design(Tall):
         S_, J = hm.hand(P, wide=ink * 1000, ink=self.ink, arm=200, **{a: tuple(float(x) for x in v) for a, v in q.items()}, **k); A = np.diag([(-1 if tag else 1) * size / 1000, size / 1000]); i = next((i for i, s in enumerate(S_) if s.id == "|"), len(S_)); self.put("hand" + tag, moved(S_[:i], A, W)); self.put("fingers" + tag, moved(S_[i + 1:], A, W)); self.joints = {d: p @ A.T + W for d, p in J.items()}
 
     def thing(self, name, g, scale):
-        """what she holds, if it is drawn already (draw/things/NAME.txt, its grip at 0, 0, or drawn by easel_arms.py) -> (width, height)"""
+        """what she holds, if it is drawn already (draw/things/NAME.txt, its grip at 0, 0, or from draw/arms) -> (width, height)"""
         t = self.cast.t["things"][name]; size = np.array(t.get("size", (.7, 1.15)), float) * self.man.R * scale; f = self.cast.run / f"draw/things/{name}.txt"
+        if not f.exists() and (self.cast.run / f"draw/arms/{name}.txt").exists():         # drawn as a part of an older pose: its grip to 0, 0
+            from . import easel_arms as ea
+            h = next(n for n, q in self.cast.t["hands"].items() if q.get("holds") == name); R = ea.Raised(str(self.cast.run), f"{ea.home(self.cast, h)}:{h}"); L = Layer(name); L.shapes = moved(R.layers[name].shapes, np.eye(2), -R.grip); f.parent.mkdir(exist_ok=True); f.write_text(L.text())
         if f.exists(): self.put("thing", moved([parse(l) for l in f.read_text().splitlines() if l.strip()], np.eye(2) * scale, g))
         return size
 
@@ -201,7 +204,7 @@ class Design(Tall):
             m["finger"] = float(np.median(T)) if T else 0.0; m["taper"] = float(np.median(tp)) if tp else None; w = [float(np.max(q.width)) for q in S_ if q.kind in ("ink", "edge") and q.width and "light" not in q.id and (q.kind == "edge" or len(q.P) > 3)]
             w += [float(np.median(q.rimw[q.rimw > 0])) for q in S_ if q.rimw is not None and (q.rimw > 0).any()]; m["ink"] = float(np.percentile(w, 75)) / max(m["finger"] * z, 1) if w else 0.0; out[s] = {a: None if v is None else round(v, 3) for a, v in m.items()}
             for a, v in m.items():
-                lo, hi = MEASURE[a]; lo, hi = (lo, hi) if j["open"] or a not in ("reach", "palm", "wrist") else (lo * .72, hi * 1.12)      # (a hand that comes towards us is seen shorter)
+                lo, hi = MEASURE[a]; lo, hi = (lo, hi) if j["open"] or a not in ("reach", "palm", "wrist") else (lo * .72, hi * (.76 if a == "reach" and j["hand"] != "under" else 1.12))      # (a hand that comes towards us is seen shorter)
                 if v is not None and not lo <= v <= hi: bad.append(f"{'left' if s == 'l' else 'right'} hand: {WORD[a]} is {v:.2f}, and should be {lo:.2f} to {hi:.2f}")
         return out, bad
 
@@ -213,13 +216,14 @@ WORD = dict(length="the hand's length as a share of the head (crown to chin)", r
 
 
 # -- a language model goes over the draft ------------------------------------------------------------------------------------
-def design(run, pose, by, minutes, draft=False, say="", tag=""):
+def design(run, pose, by, minutes, draft=False, say="", tag="", go_on=False):
     """draft: only what the character file says, for nothing. Else a session goes over it. tag: draws beside the design that is there, in draw/design/POSE_TAG"""
     B = Design(run, pose)
     if draft or not (B.dir / "design.json").exists(): B.compose()
     M, bad = B.measure(); print(f"{pose}: " + json.dumps(M) + "".join(f"\n  - {b}" for b in bad), flush=True)
     if draft: export(B); return B
-    if tag:
+    if tag and go_on: B = Design(run, pose, sub=tag)
+    elif tag:
         d = B.dir.parent / f"{pose}_{tag}"; d.mkdir(exist_ok=True); [shutil.copy(f, d / f.name) for f in B.dir.glob("*.*")]; B = Design(run, pose, sub=tag)
     P = np.vstack([q.P for p in B.parts_ if p in B.layers for q in B.layers[p].shapes if len(q.P)]); a, b = P.min(0), P.max(0); s = float((b - a).max()) * 1.15; c = (a + b) / 2; f = (c[0] - s / 2, c[1] - s / 2, s); r = Image.open(B.cast.run / "ref.png").size
     ask = f"""The paper is {B.W} x {B.H} pixels. The whole of her as she is seen: frame 60,330,4700. The arm lies in the frame {B._f(f)}; the wrist at {' and '.join(B._f(j['W']) for j in json.loads((B.dir / 'design.json').read_text()).values())}. Outlines are about {B.outline:.0f} pixels wide, a hand's {.7 * B.outline:.0f}, lines inside a form {B.inner:.0f} and thinner. The artist's own picture of her: look(frame, "reference"), {r[0]} x {r[1]} pixels.
@@ -255,6 +259,12 @@ def ask_eyes(D, words, pictures, by, minutes=9):
     else:
         r = subprocess.run([claude(), "-p", words + " They are files in this folder, read each with Read: " + ", ".join(F), "--model", model, "--effort", effort, "--tools", "Read", "--allowedTools", "Read", "--setting-sources", "", "--disable-slash-commands", "--strict-mcp-config", "--output-format", "json", "--no-session-persistence"], cwd=D, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=minutes * 60, env=env); q = json.loads(r.stdout); cost, text = q.get("total_cost_usd") or 0.0, q["result"]; (D / "says.md").write_text(text)
     m = re.search(r"\{.*\}", text, re.S); return json.loads(m[0]), round(cost, 3)
+
+
+def review(run, pose, by, tag=""):
+    """a fresh pair of eyes on one design, small and enlarged, beside her own picture -> (its marks, the faults as words for a drawer, dollars)"""
+    B = Design(run, pose, sub=tag); J = json.loads((B.dir / "design.json").read_text()); z = 1500 if len(J) < 2 else 2100; c = np.mean([np.array(j["W"]) + .3 * j["size"] * np.array(j["dir"]) - [B.ox, 0] for j in J.values()], 0); D = B.dir / "_eyes"; D.mkdir(exist_ok=True); card(B.window_(BOX, 2600), (B.man.cx - 2000, BOX[1] + 170, 4000), (c[0] - z / 2, c[1] - z / 2, z)).save(D / "A.jpg", quality=92); Image.open(B.cast.run / "ref.png").convert("RGB").save(D / "ref.jpg", quality=92)
+    R, cost = ask_eyes(D / "q", JUDGE.format(n=1, names="A", say=B.t.get("say", pose)), [("reference", D / "ref.jpg"), ("A", D / "A.jpg")], by); a = R["A"]; return {k: v for k, v in a.items() if k != "faults"}, "\n".join(f"- {f}" for f in a["faults"]), cost
 
 
 def card(whole, at, hand_box, n=1000):
@@ -295,13 +305,17 @@ def sabotage(run, pose, old=None):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="kirie.easel_design", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("--ref", nargs="?", const="", metavar="PARTS"); ap.add_argument("--by", help="who draws: claude:opus:medium for --ref, claude:opus:high for --design"); ap.add_argument("--minutes", type=float, default=25); ap.add_argument("--mend", action="store_true"); ap.add_argument("--design", metavar="POSE", help="the picture of a pose of [designs.*]: the draft, and a session that goes over it"); ap.add_argument("--draft", action="store_true", help="the draft alone, for nothing"); ap.add_argument("--say", default=""); ap.add_argument("--tag", default=""); ap.add_argument("--sabotage", metavar="POSE"); ap.add_argument("--rejected", metavar="RUN", help="with --sabotage: a run whose first drawn hand must not pass either"); ap.add_argument("--serve"); ap.add_argument("--dir"); ap.add_argument("--log")
+    ap = argparse.ArgumentParser(prog="kirie.easel_design", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("--ref", nargs="?", const="", metavar="PARTS"); ap.add_argument("--by", help="who draws: claude:opus:medium for --ref, claude:opus:high for --design"); ap.add_argument("--minutes", type=float, default=25); ap.add_argument("--mend", action="store_true"); ap.add_argument("--design", metavar="POSE", help="the picture of a pose of [designs.*]: the draft, and a session that goes over it"); ap.add_argument("--draft", action="store_true", help="the draft alone, for nothing"); ap.add_argument("--say", default=""); ap.add_argument("--reviews", type=int, default=1, help="how often a judge looks at the design and what he finds is mended"); ap.add_argument("--judge", default="claude:opus:high"); ap.add_argument("--tag", default=""); ap.add_argument("--sabotage", metavar="POSE"); ap.add_argument("--rejected", metavar="RUN", help="with --sabotage: a run whose first drawn hand must not pass either"); ap.add_argument("--serve"); ap.add_argument("--dir"); ap.add_argument("--log")
     a = ap.parse_args(argv)
     if a.serve == "ref": return easel.serve(lambda: Ref(a.run, a.dir), a.log)
     if a.serve: return easel.serve(lambda: Design(a.run, a.serve, sub=a.tag), a.log, TOOLS)
     a.by = a.by or f"claude:opus:{'high' if a.design else 'medium'}"
     if a.sabotage: sys.exit(0 if sabotage(a.run, a.sabotage, a.rejected and rejected(a.rejected)) else 1)
-    if a.design: [design(a.run, p, a.by, a.minutes, a.draft, a.say, a.tag) for p in a.design.split(",")]; return
+    if a.design:
+        for p in a.design.split(","):
+            design(a.run, p, a.by, a.minutes, a.draft, a.say, a.tag)
+            for _ in range(0 if a.draft or a.say else a.reviews): m, w, c = review(a.run, p, a.judge, a.tag); print(f"{p}, seen by a judge (${c:.2f}): {json.dumps(m)}\n{w}", flush=True); design(a.run, p, a.by, a.minutes, say=w, tag=a.tag, go_on=True)
+        return
     if a.ref is not None: return trace(a.run, [p for p in a.ref.split(",") if p], a.by, a.minutes, a.mend)
     ap.print_usage()
 
