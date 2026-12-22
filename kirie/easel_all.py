@@ -40,8 +40,10 @@ def main(argv=None):
         with ThreadPoolExecutor(3) as ex: done = list(ex.map(lambda p: session(p, a.by), w))
         for parts, r in zip(w, done):
             if r is None: continue
-            R, d = r; [(D / f"{p}.txt").write_text((d / f"{p}.txt").read_text()) for p in parts if (d / f"{p}.txt").exists()]; bad = [p for p in parts if p in R["parts"] and not ok(R["parts"][p], p)]
-            for p in parts: s = R["parts"].get(p, {}); print(f"{(time.time() - t0) / 60:5.1f} min  {p:12} " + ("  ".join(f"{k} {s[k]:g}" for k in ("found", "false", "colour", "blob", "bare", "shapes") if k in s) or "drawn new") + ("" if p not in bad else "   does not pass"), flush=True)
+            R, d = r; drawn = lambda q, z: [p for p in q if (z / f"{p}.txt").exists() and (z / f"{p}.txt").read_text().strip()]; take = lambda q, z: [(D / f"{p}.txt").write_text((z / f"{p}.txt").read_text()) for p in drawn(q, z)]; take(parts, d)
+            if (none := [p for p in parts if p not in drawn(parts, d)]) and (r := session(none, a.by)): R["parts"].update(r[0]["parts"]); take(none, r[1])      # a session that stopped half way: the rest once more
+            bad = [p for p in parts if p in R["parts"] and not ok(R["parts"][p], p)]
+            for p in parts: s = R["parts"].get(p, {}); print(f"{(time.time() - t0) / 60:5.1f} min  {p:12} " + ("  ".join(f"{k} {s[k]:g}" for k in ("found", "false", "colour", "blob", "bare", "shapes") if k in s) or ("drawn new" if p in judge.new and (D / f"{p}.txt").exists() else "NOT DRAWN")) + ("" if p not in bad else "   does not pass"), flush=True)
             if bad and a.by2 and (r2 := session(bad, a.by2, True)):
                 for p in bad:
                     s, z = r2[0]["parts"].get(p), R["parts"][p]; better = s and (ok(s, p) or s["found"] + s["colour"] - s["false"] - .01 * min(s["blob"], 2000) - .02 * s.get("bare", 0) > z["found"] + z["colour"] - z["false"] - .01 * min(z["blob"], 2000) - .02 * z.get("bare", 0)); print(f"            {p}: the second hand is {'better' if better else 'no better'}: {s}", flush=True)

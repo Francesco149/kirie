@@ -336,10 +336,12 @@ def sabotage(B, part):
     B.layers[part] = keep; print(f"{n} of {m} caught"); return n == m
 
 
-def serve(B, log=None):
-    """MCP over stdin and stdout, by hand: three methods are all it takes"""
+def serve(make, log=None):
+    """MCP over stdin and stdout, by hand: three methods are all it takes. It answers at once and reads the drawing at the first call: a client that has to wait goes on without its tools"""
+    B = None
     def pic(im): b = io.BytesIO(); im.save(b, "PNG", optimize=False); return dict(type="image", data=base64.b64encode(b.getvalue()).decode(), mimeType="image/png")
     def call(n, a):
+        nonlocal B; B = B or make()
         fr = a.get("frame")
         if fr is not None and (len(fr) != 3 or fr[2] < 40): raise ValueError("frame is [x, y, size], size at least 40")
         if n in ("draw", "done") and a["part"] not in B.order: raise ValueError(f"there is no part `{a['part']}`. The parts, front to back: {', '.join(B.order[::-1])}")
@@ -362,12 +364,14 @@ def serve(B, log=None):
 
 def main():
     ap = argparse.ArgumentParser(prog="kirie.easel", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("--raw", action="store_true", help="shapes stay where the model puts them"); ap.add_argument("--order"); ap.add_argument("--log"); ap.add_argument("--dir", default="draw"); ap.add_argument("--check", nargs="?", const="*"); ap.add_argument("--export", action="store_true"); ap.add_argument("--sabotage", metavar="PART")
-    a = ap.parse_args(); B = Board(a.run, a.order.split(",")[::-1] if a.order else None, a.raw, a.dir)
+    a = ap.parse_args(); make = lambda: Board(a.run, a.order.split(",")[::-1] if a.order else None, a.raw, a.dir)
+    if not (a.sabotage or a.export or a.check): return serve(make, a.log)
+    B = make()
     if a.sabotage: sys.exit(0 if sabotage(B, a.sabotage) else 1)
     if a.export: B.export(B.cast.cels)
     elif a.check:
         for p in [p for p in B.order[::-1] if p in B.layers] if a.check == "*" else [a.check]: print(B.done(p, "looked at by hand")[0])
-    else: serve(B, a.log)
+    else: raise SystemExit("nothing to do")
 
 
 if __name__ == "__main__": main()

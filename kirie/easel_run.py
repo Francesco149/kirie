@@ -35,10 +35,12 @@ def main():
         cfg = D / "mcp.json"; cfg.write_text(json.dumps(dict(mcpServers=dict(easel=dict(command=srv[0], args=srv[1:], env=env)))))
         cmd = [claude(), "-p", ask, "--system-prompt", brief, "--model", model, "--effort", effort, "--tools", "", "--mcp-config", str(cfg), "--strict-mcp-config", "--allowedTools", "mcp__easel__look,mcp__easel__draw,mcp__easel__done", "--setting-sources", "", "--disable-slash-commands", "--output-format", "stream-json", "--verbose", "--no-session-persistence"]
     else:
-        q = lambda s: json.dumps(s); cmd = ["codex", "exec", "--json", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "-m", model, "-c", f"model_reasoning_effort={q(effort)}", "-c", f"mcp_servers.easel.command={q(srv[0])}", "-c", f"mcp_servers.easel.args={q(srv[1:])}", "-c", f"mcp_servers.easel.env={{PYTHONPATH={q(str(ROOT))}}}", "-c", "mcp_servers.easel.default_tools_approval_mode=\"approve\"", "-c", f"model_instructions_file={q(str(D / 'brief.md'))}", "-c", "web_search=\"disabled\"", *[x for f in ("shell_tool", "unified_exec", "view_image", "image_generation", "apps", "plugins", "plugin_sharing", "remote_plugin", "shell_snapshot") for x in ("-c", f"features.{f}=false")], "-s", "read-only", ask]
-    with open(D / "stream.jsonl", "w") as out, open(D / "stderr.txt", "w") as err:
+        q = lambda s: json.dumps(s); cmd = ["codex", "exec", "--json", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "-m", model, "-c", f"model_reasoning_effort={q(effort)}", "-c", f"mcp_servers.easel.command={q(srv[0])}", "-c", f"mcp_servers.easel.args={q(srv[1:])}", "-c", f"mcp_servers.easel.env={{PYTHONPATH={q(str(ROOT))}}}", "-c", "mcp_servers.easel.startup_timeout_sec=90", "-c", "mcp_servers.easel.tool_timeout_sec=180", "-c", "mcp_servers.easel.default_tools_approval_mode=\"approve\"", "-c", f"model_instructions_file={q(str(D / 'brief.md'))}", "-c", "web_search=\"disabled\"", *[x for f in ("shell_tool", "unified_exec", "view_image", "image_generation", "apps", "plugins", "plugin_sharing", "remote_plugin", "shell_snapshot") for x in ("-c", f"features.{f}=false")], "-s", "read-only", ask]
+    for _ in range(3):                                                                     # a session that never touched the easel had none: again
+      with open(D / "stream.jsonl", "w") as out, open(D / "stderr.txt", "w") as err:
         try: subprocess.run(cmd, cwd=work, stdout=out, stderr=err, stdin=subprocess.DEVNULL, timeout=a.minutes * 60, env={**{k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC"))}, "MCP_TOOL_TIMEOUT": "120000"}); end = "ended"
         except subprocess.TimeoutExpired: end = "out of time"
+      if (D / "log.jsonl").exists(): break
     ev = [json.loads(l) for l in (D / "stream.jsonl").read_text().splitlines() if l.startswith("{")]; use = dict(fresh=0, cached=0, written=0, out=0); cost = None
     if kind == "claude":
         seen = {}
