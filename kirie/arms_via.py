@@ -16,7 +16,7 @@ from .arms_free import SIZE, bent, cover, onto, rim, share
 from .pose import ss
 
 FIRST, SECOND, BOTH = .34, .64, .27                                                     # where on the switch the drawing between comes, where it goes; where it comes for a thing in both hands
-COMES, HANDS, LAST, HOLDS = (.22, .34), .51, .91, .66                                              # with the hanging arm's twin: from where to where the drawing between fades in over it; where the first of several hands takes over (past the middle: there every way shows the one relaxed hand), where the pose's own does, and one that holds something
+COMES, HANDS, LAST, HOLDS = (.22, .34), .51, .91, .70                                              # with the hanging arm's twin: from where to where the drawing between fades in over it; where the first of several hands takes over (past the middle: there every way shows the one relaxed hand), where the pose's own does, and one that holds something
 BEND = 57.0                                                                             # so far a drawing may be bent from what it was drawn for
 WRIST = 12.0, 40.0                                                                      # degrees the hanging hand turns in its wrist (it is one picture with its cuff), degrees the hand of the drawing between does
 SINK = .42                                                                              # how far below its place, in half face widths, a thing for two hands is taken up

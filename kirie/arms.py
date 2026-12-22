@@ -506,7 +506,7 @@ class Rig:
         if p.side == "l": self.info[p.key]["hands"][p.hand] |= {q: v for q, v in self.info[p.name]["hands"][p.hand].items() if q in ("thing", "straw", "front", "swing")}      # (there is one thing: her right hand has it)
 
     def _lay(self, h, q):
-        if q in h["L"]: pic, put = h["L"][q]; self.mesh(h["ids"][q], pic.a, pic.box, h["own"].get(q, h["parent"]), h["tex"][q], put, *(((h["lean"][0], lambda p, V: tilt(V, *h["stands"], h["lean"][1](p))), 40) if q == "straw" else ()))
+        if q in h["L"]: pic, put = h["L"][q]; self.mesh(h["ids"][q], pic.a, pic.box, h["own"].get(q, h["parent"]), h["tex"][q], put, *(((h["lean"][0], lambda p, V: tilt(V, *h["stands"], h["lean"][1](p))), 40) if q == "straw" else (None, h["fine"]) if q == "thing" and "fine" in h else ()))
 
     def _held(self, h):
         """the thing: whole, its straw in it, what of its lid lies before the straw, what hangs from it"""

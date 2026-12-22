@@ -61,14 +61,10 @@ class Comes(Free):
         up = None if t.rises is None else float((at(np.array([[t.pic.box[0] + t.pic.a.shape[1] * t.pic.box[2] / 2, t.rises]]))[0] - c) @ u)
         def squash(q, P):
             _, s, _, high = fn(q); X = P - c; y = X @ u; y = y if up is None else np.where(y > up, up + (y - up) * high, y); return c + np.outer(y * s, u) + np.outer(X @ n * s ** -.8, n)
-        id = f"Grown{p.side.upper()}_{p.name}_{h.name}"; self.m.warp(id, H["own"]["thing"], (*(V.min(0) - g), *(V.max(0) + g)), 2 if up is None else 18, 2, ax, squash); H["own"].update({q: id for q in ("thing", "straw", "front") if q in H["own"]})
+        id = f"Grown{p.side.upper()}_{p.name}_{h.name}"; self.m.warp(id, H["own"]["thing"], (*(V.min(0) - g), *(V.max(0) + g)), 2 if up is None else 18, 2, ax, squash); H["own"].update({q: id for q in ("thing", "straw", "front") if q in H["own"]}); H["fine"] = 46
         if z := self.__dict__.setdefault("thrown", {}).setdefault(h.name, thrown(h)): put = H["L"]["fingers"][1]; H["L"].update(fingers=(z[0], put), shade=(z[1], put)); H["own"]["shade"] = id; H["ids"]["shade"] = H["ids"]["fingers"].replace("_fingers", "_shade"); H["tex"]["shade"] = f"Hand_{h.name}_shade"
 
     def _held(self, h): super()._held(h); self._lay(h, "shade")
-
-    def _lay(self, h, q):
-        if q == "thing" and "straw" not in h and q in h["L"] and str(h["own"].get(q)).startswith("Grown"): pic, put = h["L"][q]; self.mesh(h["ids"][q], pic.a, pic.box, h["own"][q], h["tex"][q], put, step=46)
-        else: super()._lay(h, q)
 
     # -- both hands round one thing ---------------------------------------------------------------------------------
     def hands_in_steps(self, p): return bool(p.both and p.via and p.through and all(self.hands[h].marks for h in (p.via.hand, *p.through, p.hand)))
