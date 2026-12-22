@@ -72,7 +72,7 @@ def rest(cast, m3, info, r, R):
 
 
 ndi = lambda a: nd.gaussian_filter(np.asarray(a, float), (1.2, 1.2, 0))
-def _braid(q): return [q["braid"][k] for k in ("upper", "fore")] if "braid" in q else []
+def _braid(q): return [*(q["braid"][k] for k in ("upper", "fore")), *q["braid"].get("folds", [])] if "braid" in q else []
 def _pieces(q): return [i for i in (q["upper"], q["fore"], q.get("cuff"), *_braid(q), *(v for h in q["hands"].values() for k, v in h.items() if k in arms.PIECES)) if i]
 
 
