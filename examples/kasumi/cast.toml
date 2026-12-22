@@ -36,7 +36,7 @@ over = "pin"
 part = "the short hanging CHAIN of the hairpin with its three white beads"
 without = "no hairpin, no hair, no head, no ears"
 rides = "hair_front"
-swing = {root = [0.715, 0.272], amount = 14, length = 6}
+swing = {root = [0.715, 0.272], amount = 14}
 
 [parts.lash_up]
 part = "+, together with the red eye make-up that sweeps out from the outer corner"

@@ -63,7 +63,7 @@ part = "BOTH TWIN TAILS AND THE HAIR THAT HANGS BETWEEN THEM: the two long wavy 
 hidden = "Each tail is complete from its root to its tips, also behind the bow, the ear and the front hair. Where the head and the neck were, the dark green curtain is one closed surface from the one tail to the other, from the height of the ears down to behind the shoulders, where it ends in pointed outlined tips."
 without = "no head, no face, no ears, no fringe, no hair on top of the skull, no thin locks in front of the ears, no bows, no body"
 rides = "hair_back"
-swing = {roots = [[0.343, 0.165], [0.658, 0.163]], amount = 6, length = 13}
+swing = {roots = [[0.343, 0.165], [0.658, 0.163]], amount = 6}
 
 [parts.hair_front]
 part = "+, with the dark green streak"
@@ -76,7 +76,7 @@ part = "BOTH BLACK BOWS: the two big black ribbons with their loops, knots and h
 without = "no hair, no head, no face, no ears, no body"
 rides = "hair_front"
 shape = "lies"
-swing = {roots = [[0.343, 0.165], [0.658, 0.163]], amount = 6, length = 9, pin = 0.25}
+swing = {roots = [[0.343, 0.165], [0.658, 0.163]], amount = 6, pin = 0.25}
 
 [parts.ribbons]                      # the hanging ends of the bows: behind the side locks, or they slide over them when she tilts her head
 peel = "own"
@@ -85,7 +85,7 @@ part = "the hanging ENDS of both black bows"
 without = "no hair, no head, no face, no ears, no body"
 rides = "hair_front"
 shape = "lies"
-swing = {roots = [[0.343, 0.165], [0.658, 0.163]], amount = 6, length = 9, pin = 0.25}
+swing = {roots = [[0.343, 0.165], [0.658, 0.163]], amount = 6, pin = 0.25}
 
 [parts.head]
 note = "The pink hatched blush on both cheeks stays."
@@ -99,7 +99,7 @@ over = "body"
 on = "body"
 part = "the golden BELL of the choker, with its ring"
 without = "no choker, no neck, no skin, no body"
-swing = {root = [0.507, 0.450], amount = 9, length = 5, rigid = true}
+swing = {root = [0.507, 0.450], amount = 9, rigid = true}
 
 [whole]
 heads = 5.8
@@ -130,7 +130,7 @@ solid = true
 part = "the short black pleated SKIRT"
 hidden = "It is complete: its waistband goes on upwards underneath the sweater's hem and closes there in a flat outlined edge, and where the hands hung in front of it its pleats go on."
 without = "no sweater, no hands, no sleeves, no legs, no skin, no hair"
-swing = {root = "waist", amount = 5, length = 9}
+swing = {root = "waist", amount = 5}
 
 [legs]
 keep = ", without the skirt: instead she wears plain tight black shorts that end high on the thigh"

@@ -42,7 +42,7 @@ part = "the two big gold HOOP EARRINGS, one under each ear lobe"
 hidden = "Each hoop is a complete closed ring, also where hair or the cheek covers it."
 without = "no ears, no head, no skin, no hair, no body"
 rides = "ear"
-swing = {roots = [[0.393, 0.325], [0.608, 0.325]], amount = 14, rigid = true, length = 5}
+swing = {roots = [[0.393, 0.325], [0.608, 0.325]], amount = 14, rigid = true}
 
 [parts.whistle]
 over = "body"
@@ -50,4 +50,4 @@ on = "body"
 part = "the brass WHISTLE with its ring"
 hidden = ""
 without = "no cord, no body, no skin, no clothes"
-swing = {root = [0.50, 0.526], amount = 6, length = 5, rigid = true}
+swing = {root = [0.50, 0.526], amount = 6, rigid = true}

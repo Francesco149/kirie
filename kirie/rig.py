@@ -1,7 +1,7 @@
 """The rig: cels + landmarks -> a model. No part of it is drawn for one character; what differs per character comes from the
 landmarks (face.json) and the few switches in cast.toml.
 
-    BodyTurn (warp: body angles) > Breath (warp) > [Bust (warp)] > body
+    BodyTurn (warp: body angles) > Breath (warp) > [BustR > BustL (warps)] > body
                                                  > Skull (rotation: roll) > head, and one turn warp per kind of depth > features, hair, extras"""
 import json
 import cv2
@@ -13,7 +13,7 @@ from .cels import rgba
 from .finish import _neck_on, cel, tips
 from .face import load
 from .model import Model, grid, strip
-from .pose import EAR, Arm, Body, Figure, Head, ROLL, ss
+from .pose import EAR, Arm, Body, Chest, Figure, Head, ROLL, ss
 from . import whole
 from .worn import Hat, Solid, reach, seated
 
@@ -77,22 +77,22 @@ def _limb(q, far, B, m, add, P, phys, S, size):
     if q in ("arm_r", "arm_l"):
         A = Arm(a[..., 3], box, -1 if q == "arm_r" else 1, B.cx, {k: np.array(v) * [W_, H_] for k, v in pt.get("joints", {}).items()}); s = q[-1].upper(); far_ = float(pt.get("reach", 1.0)); X = dict(ParamBodyAngleX=(-10, 0, 10), ParamBodyAngleY=(-10, 0, 10), ParamBodyAngleZ=(-10, 0, 10), ParamBreath=(0, 1))
         for k, r in ((f"ParamArm{s}A", 30), (f"ParamArm{s}B", 30), (f"ParamHand{s}", 10)): P(k, -r, r)      # the names of Live2D's standard list; + spreads the arm
-        if "ParamSwingArms" not in m.params: P("ParamSwingArms", -1, 1); P("ParamSwingArmsTip", -1, 1); phys.append(("Arms", [("ParamBodyAngleX", 60, "X"), ("ParamBodyAngleZ", 50, "Angle"), ("ParamAngleX", 20, "X")], [("ParamSwingArms", 1, 1.0), ("ParamSwingArmsTip", 2, 1.0)], [(0, 0, 1, 1, 1, 0), (0, 13, .9, .85, 1.1, 13), (0, 25, .88, .8, 1.05, 12)]))
+        if "ParamSwingArms" not in m.params: P("ParamSwingArms", -1, 1); P("ParamSwingArmsTip", -1, 1); phys.hang("Arms", [("ParamBodyAngleX", 60, "X"), ("ParamBodyAngleZ", 50, "Angle"), ("ParamBodyAngleY", 25, "X")], ("ParamSwingArms", "ParamSwingArmsTip"), .5 * np.hypot(*(A.tip - A.S)))      # (an arm is held, not hung: half as long)
         m.warp(f"Carry{s}", None, _rect(a, box, .25), 12, 6, X, lambda p, g: A.carry(g, B, p["ParamBodyAngleX"], p["ParamBodyAngleY"], p["ParamBodyAngleZ"], p["ParamBreath"]))
-        m.rotation(f"Shoulder{s}", f"Carry{s}", A.S, {f"ParamArm{s}A": (-30, 0, 30), "ParamSwingArms": (-1, 0, 1)}, lambda p: -A.side * (26 if p[f"ParamArm{s}A"] > 0 else 5) * far_ * p[f"ParamArm{s}A"] / 30 - 4 * p["ParamSwingArms"])
+        m.rotation(f"Shoulder{s}", f"Carry{s}", A.S, {f"ParamArm{s}A": (-30, 0, 30), "ParamSwingArms": (-1, 0, 1), **({"ParamSwingArmsTip": (-1, 0, 1)} if A.side > 0 else {})}, lambda p: -A.side * (26 if p[f"ParamArm{s}A"] > 0 else 5) * far_ * p[f"ParamArm{s}A"] / 30 - 4 * (late(p["ParamSwingArms"], p["ParamSwingArmsTip"])[0] if A.side > 0 else p["ParamSwingArms"]))
         def fn(p, V):
-            e, h, t = p[f"ParamArm{s}B"] / 30, p[f"ParamHand{s}"] / 10, p["ParamSwingArmsTip"] * A.side
+            e, h, t = p[f"ParamArm{s}B"] / 30, p[f"ParamHand{s}"] / 10, p["ParamSwingArmsTip"] * A.side * (.75 if A.side > 0 else 1)
             if pt.get("drape"):
                 return A.drape(V, (22 if e > 0 else 8) * e + 3 * t, 12 * h + 2 * t, 6 * t)
             return A.bend(V, (30 if e > 0 else 8) * e + 5 * t, 16 * h + 4 * t)
         add(id, a, box, f"Shoulder{s}", 50, {f"ParamArm{s}B": (-30, 0, 15, 30), f"ParamHand{s}": (-10, 0, 10), "ParamSwingArmsTip": (-1, 0, 1)}, fn); c.rigged = {**getattr(c, "rigged", {}), q: lambda o_: add(id + "Over", *scaled(cel(c, o_), far[o_][1], S), f"Shoulder{s}", 50, {f"ParamArm{s}B": (-30, 0, 15, 30), f"ParamHand{s}": (-10, 0, 10), "ParamSwingArmsTip": (-1, 0, 1)}, fn)}; return A
     if not sp: add(id, a, box, "Breath", 80, {}, lambda p, V: fit(V)); return
-    n1, n2 = f"ParamSwing{id}", f"ParamSwing{id}Tip"; P(n1, -1, 1); P(n2, -1, 1); ln = float(sp.get("length", 9)); x0, y0, x1, y1 = _rect(a, box, 0); amp = np.radians(sp.get("amount", 6)); L = y1 - y0
+    n1, n2 = f"ParamSwing{id}", f"ParamSwing{id}Tip"; P(n1, -1, 1); P(n2, -1, 1); x0, y0, x1, y1 = _rect(a, box, 0); L = long = y1 - y0; amp = np.radians(sp.get("amount", .75 * _amount(L, R)))
     if sp.get("root") == "waist":                                                         # cloth that hangs from a waistband all the way round: it sways, and the side it swings to flares while the other one closes
         def fn(p, V): q_ = np.clip((V[:, 1] - y0) / L, 0, 1); u = (V[:, 0] - (x0 + x1) / 2) / ((x1 - x0) / 2); s, t = p[n1], p[n2]; d = L * amp * (s * q_ ** 1.5 + .8 * t * np.clip((q_ - .3) / .7, 0, 1) ** 1.8); return V + np.c_[d * (1 + .45 * u * np.sign(s + t)), -np.abs(d) * .10 - .05 * L * amp * 10 * (s * u) * q_ ** 2]
         drive = [("ParamBodyAngleX", 70, "X"), ("ParamBodyAngleZ", 45, "Angle"), ("ParamBodyAngleY", 25, "X")]
     elif sp.get("fan"):                                                                   # several tails (wings, ribbons) on one cel: each curls about its own root, no two quite alike, and between them the picture goes over from one to the other
-        o_ = np.array(box[:2]); T = [np.array(t_, float) * [a.shape[1] * box[2], a.shape[0] * box[2]] + o_ for t_ in sp["fan"]]; wide = float(sp.get("wide", .10)) * L; pin = sp.get("pin", .12)
+        o_ = np.array(box[:2]); T = [np.array(t_, float) * [a.shape[1] * box[2], a.shape[0] * box[2]] + o_ for t_ in sp["fan"]]; long = max(np.hypot(*np.diff(t_, axis=0).T).sum() for t_ in T); wide = float(sp.get("wide", .10)) * L; pin = sp.get("pin", .12)
         # A nearest-segment projection jumps between the sides of each
         # hooked tip. Blend arc lengths over a soft neighbourhood instead.
         def field(V, path):
@@ -121,12 +121,12 @@ def _limb(q, far, B, m, add, P, phys, S, size):
                 D.append(dist)
             w = np.exp(-(np.array(D) - np.min(D, 0)) / wide)
             return np.sum(w[..., None] * G, axis=0) / w.sum(0)[:, None]
-        drive = [("ParamBodyAngleX", 60, "X"), ("ParamBodyAngleZ", 45, "Angle"), ("ParamAngleX", 20, "X"), ("ParamBreath", 35, "X")]
+        drive = [("ParamBodyAngleX", 60, "X"), ("ParamBodyAngleZ", 45, "Angle"), ("ParamBodyAngleY", 25, "X"), ("ParamBreath", 35, "X")]
     else:
         al = a[..., 3] > 60; i = np.flatnonzero(al.any(1))[0]; r = np.array([np.flatnonzero(al[i]).mean() * box[2] + box[0], i * box[2] + box[1]]) if sp.get("root", "top") == "top" else np.array(sp["root"], float) * [W_, H_]; pin = sp.get("pin", .05)
         def fn(p, V): d = V - r; q_ = np.clip((np.hypot(*d.T) / L - pin) / (1 - pin), 0, 1.1); an = -amp * (p[n1] * q_ ** .7 + p[n2] * .9 * np.clip((q_ - .35) / .65, 0, 1.2) ** 1.5); return r + np.c_[d[:, 0] * np.cos(an) - d[:, 1] * np.sin(an), d[:, 0] * np.sin(an) + d[:, 1] * np.cos(an)]
-        drive = [("ParamBodyAngleX", 70, "X"), ("ParamBodyAngleZ", 50, "Angle"), ("ParamAngleX", 10, "X")]
-    phys.append((id, drive, [(n1, 1, 1.0), (n2, 2, 1.0)], [(0, 0, 1, 1, 1, 0), (0, ln, .92, .85, 1.2, ln), (0, 2 * ln, .9, .8, 1.1, ln)])); add(id, a, box, "Breath", 50, {n1: (-1, 0, 1), n2: (-1, 0, 1)}, fn)
+        drive = WORN
+    phys.hang(id, drive, (n1, n2), long, sp.get("length")); add(id, a, box, "Breath", 50, {n1: (-1, 0, 1), n2: (-1, 0, 1)}, fn)
 
 
 def polyfit(x, y, n): return np.polynomial.Polynomial.fit(x, y, n)
@@ -242,9 +242,10 @@ class Mouth:
 def build(cast, f, out, atlas=4096):
     H = Head(f); o = cast.t; R, cx = H.R, H.cx; W_, H_ = f["size"]; far = whole.parts(cast)      # far: the parts that come from the sheets of a whole figure
     if far:
-        torso = _neck_on(cel(*_at(far, "body")), far["body"][1], H); w = json.loads((cast.run / "whole.json").read_text()); line, crotch = whole.outline(cast, far); b_ = o.get("bust"); B = Figure(f, torso[..., 3], o, far["body"][1], line, crotch or w["tips"], w["soles"], [(x * W_, y * H_, b_["r"][0] * W_, b_["r"][1] * H_) for x, y in b_["at"]] if b_ else None)
+        torso = _neck_on(cel(*_at(far, "body")), far["body"][1], H); w = json.loads((cast.run / "whole.json").read_text()); line, crotch = whole.outline(cast, far); B = Figure(f, torso[..., 3], o, far["body"][1], line, crotch or w["tips"], w["soles"])
         at = [min([0.0] + [b[0] for _, b in far.values()]) - .05 * W_, 0.0]; m = Model(out, (round(max([W_] + [b[0] + c.sheet_size()[0] * b[2] for c, b in far.values()]) + .05 * W_ - at[0]), round(w["soles"] * 1.012)), at)
     else: m = Model(out, f["size"]); body, _ = load(cast, "body"); B = Body(f, body[..., 3], o)
+    B.chest_ = C_ = Chest(o["bust"], (W_, H_)) if o.get("bust") else None
     P = lambda *a, **k: m.param(*a, **k)
     for k in "XYZ": P(f"ParamAngle{k}", -30, 30)
     for s in "LR": P(f"ParamEye{s}Open", 0, 1, 1); P(f"ParamEye{s}Smile", 0, 1)
@@ -259,18 +260,14 @@ def build(cast, f, out, atlas=4096):
     M = .16 * W_; all_ = (-M, -M, W_ + M, H_ + M) if not far else (m.at[0], -M, m.at[0] + m.W, m.H + .02 * m.H)
     m.warp("BodyTurn", None, all_, 38 if far else 10, 20 if far else 10, dict(ParamBodyAngleX=(-10, 0, 10), ParamBodyAngleY=(-10, 0, 10), ParamBodyAngleZ=(-10, 0, 10)), lambda p, g: B.sway(g, p["ParamBodyAngleX"], p["ParamBodyAngleY"], p["ParamBodyAngleZ"]))
     m.warp("Breath", "BodyTurn", all_, 24 if far else 10, 6, dict(ParamBreath=(0, 1)), lambda p, g: B.breath(g, p["ParamBreath"]))
-    top = "Breath"; phys = []
-    if (bust := o.get("bust")):
-        P("ParamBustX", -1, 1); P("ParamBustY", -1, 1); rx, ry = bust["r"][0] * W_, bust["r"][1] * H_; give = bust.get("give", 1.0)
-        def wob(p, g):
-            d = np.zeros_like(g)
-            for x, y in bust["at"]:
-                u, v = (g[:, 0] - x * W_) / (1.35 * rx), (g[:, 1] - y * H_) / (1.45 * ry); k = (1 - ss(.25, 1, np.hypot(u, v))) * (.45 + .55 * ss(-.9, .25, v)); s = p["ParamBustY"]
-                d[:, 0] += k * (p["ParamBustX"] * .13 * rx * give - (g[:, 0] - x * W_) * s * .05 * give); d[:, 1] += k * (s * .17 * ry * give + (g[:, 1] - y * H_) * s * .07 * give)
-            return g + d
-        m.warp("Bust", "Breath", all_ if not far else _rect(torso, far["body"][1], .1), 34, 28, dict(ParamBustX=(-1, 0, 1), ParamBustY=(-1, 0, 1)), wob); top = "Bust"
-        phys.append(("Bust", [("ParamAngleX", 25, "X"), ("ParamBodyAngleX", 70, "X"), ("ParamBodyAngleZ", 40, "Angle")], [("ParamBustX", 1, 1.0)], [(0, 0, 1, 1, 1, 0), (0, 8, .92, .9, 1.3, 8)]))
-        phys.append(("BustY", [("ParamAngleY", 30, "X"), ("ParamBodyAngleY", 80, "X"), ("ParamBreath", 25, "X")], [("ParamBustY", 1, 1.0)], [(0, 0, 1, 1, 1, 0), (0, 8, .92, .9, 1.3, 8)]))
+    top = "Breath"; phys = Strings(R); m.brows = {}
+    if C_:                                                                     # each side a weight of its own, with a tip that comes after it (pose.Chest)
+        for i, s in enumerate("RL"):                                                      # HER right is on the picture's left
+            n = [f"ParamBust{s}{q}" for q in ("X", "Y", "Tip")]; [P(q, -1, 1) for q in n]
+            m.warp(f"Bust{s}", top, all_ if not far else _rect(torso, far["body"][1], .1), 34, 28, {q: (-1, 0, 1) for q in n}, lambda p, g, i=i, n=n: C_.move(g, i, *(p[q] for q in n))); top = f"Bust{s}"
+            L = 8.6 if i else 7.6                                                          # no two are alike: two of one length swing as one for ever
+            phys.append((f"Bust{s}X", [("ParamBodyAngleX", 60, "X"), ("ParamAngleX", 20, "X"), ("ParamBodyAngleZ", 40, "Angle")], [(n[0], 1, .9)], [(0, 0, 1, 1, 1, 0), (0, L, .92, .9, 1.35, L)]))
+            phys.append((f"Bust{s}Y", [("ParamBodyAngleY", 60, "X"), ("ParamAngleY", 20, "X"), ("ParamBreath", 20, "X"), ("ParamBodyAngleX", 35, "X", i == 0)], [(n[1], 1, 1.0), (n[2], 2, .8)], [(0, 0, 1, 1, 1, 0), (0, L, .92, .9, 1.3, L), (0, 1.6 * L, .9, .8, 1.2, .6 * L)]))      # in a turn one side comes forward and up while the other goes back
     m.rotation("Skull", "Breath", H.pivot, dict(ParamAngleZ=(-30, 0, 30)), lambda p: ROLL * p["ParamAngleZ"] / 30)
 
     XY = dict(ParamAngleX=X5, ParamAngleY=Y5); turns = {}
@@ -307,17 +304,17 @@ def build(cast, f, out, atlas=4096):
 
     def swing(a, box, spec, names):
         """how a part hangs: -> fn(points, root sway, tip sway). Nothing moves at the root, and the curve leaves it with no kink. `roots`: a pair (earrings), each side from its own."""
-        roots = np.array(spec.get("roots") or [spec.get("root") or spec["along"][0]], float) * [W_, H_]; ys, xs = np.nonzero(a[::4, ::4, 3] > 60); pts = np.c_[xs * 4 * box[2] + box[0], ys * 4 * box[2] + box[1]]; amp = np.radians(spec.get("amount", 9)); pin = spec.get("pin", .06); near = lambda P: np.argmin([np.hypot(*(P - r).T) for r in roots], 0)
-        w = near(pts); Ls = np.array([max(float(np.percentile(np.hypot(*(pts[w == i] - r).T), 98)) if (w == i).any() else 1.0, 1.0) for i, r in enumerate(roots)])
+        roots = np.array(spec.get("roots") or [spec.get("root") or spec["along"][0]], float) * [W_, H_]; ys, xs = np.nonzero(a[::4, ::4, 3] > 60); pts = np.c_[xs * 4 * box[2] + box[0], ys * 4 * box[2] + box[1]]; pin = spec.get("pin", .06); near = lambda P: np.argmin([np.hypot(*(P - r).T) for r in roots], 0)
+        w = near(pts); Ls = np.array([max(float(np.percentile(np.hypot(*(pts[w == i] - r).T), 98)) if (w == i).any() else 1.0, 1.0) for i, r in enumerate(roots)]); amp = np.radians(spec.get("amount", _amount(max(Ls), R)))
         if spec.get("along"):                                                             # only a loose end of something stiff: what lies along the line from its first to its second point
             p0, p1 = np.array(spec["along"], float) * [W_, H_]; L = np.hypot(*(p1 - p0)); e_ = (p1 - p0) / L; wide = spec.get("wide", .16); far_ = reach(a, box, p1, L)
             def go(V, s, t): d = V - p0; u = d @ e_ / L; v = np.abs(d @ [-e_[1], e_[0]]) / L; q = np.clip(u, 0, 1.1) * (1 - ss(wide, 1.7 * wide, v)) * (1 - ss(1.1, 1.35, far_(V))); an = -(s * amp * q ** 1.4 + t * amp * .9 * np.clip((q - .35) / .65, 0, 1.2) ** 1.6); c, n = np.cos(an), np.sin(an); return p0 + np.stack([d[:, 0] * c - d[:, 1] * n, d[:, 0] * n + d[:, 1] * c], 1)
             return go
         if len(roots) == 2 and not spec.get("rigid"):                                      # two halves of one thing (long hair): each swings from its own root, and behind the head the one passes into the other
             one = [swing(a, box, {**{k_: v_ for k_, v_ in spec.items() if k_ != "roots"}, "root": list(r / [W_, H_])}, names) for r in roots]; mid = roots[:, 0].mean(); o_ = 1 if roots[1, 0] > roots[0, 0] else -1
-            return lambda V, s, t: (lambda h: one[0](V, s, t) * (1 - h) + one[1](V, s, t * .8) * h)(ss(-.4 * R, .4 * R, o_ * (V[:, 0] - mid))[:, None])
+            return lambda V, s, t: (lambda h: one[0](V, s, t) * (1 - h) + one[1](V, *late(s, t)) * h)(ss(-.4 * R, .4 * R, o_ * (V[:, 0] - mid))[:, None])
         def go(V, s, t):
-            i = near(V); root, L = roots[i], Ls[i]; d = V - root; q = np.clip((np.hypot(d[:, 0], d[:, 1]) / L - pin) / (1 - pin), 0, 1.15); an = -(s * amp * (q ** .8 if not spec.get("rigid") else np.ones(len(V))) + t * amp * .9 * np.clip((q - .35) / .65, 0, 1.2) ** 1.6 * (0 if spec.get("rigid") else 1)); c, n = np.cos(an), np.sin(an); return root + np.stack([d[:, 0] * c - d[:, 1] * n, d[:, 0] * n + d[:, 1] * c], 1)
+            i = near(V); root, L = roots[i], Ls[i]; d = V - root; s, t = (np.where(i > 0, b_, a_) for a_, b_ in zip((s, t), late(s, t))); q = np.clip((np.hypot(d[:, 0], d[:, 1]) / L - pin) / (1 - pin), 0, 1.15); an = -(s * amp * (q ** .8 if not spec.get("rigid") else np.ones(len(V))) + t * amp * .9 * np.clip((q - .35) / .65, 0, 1.2) ** 1.6 * (0 if spec.get("rigid") else 1)); c, n = np.cos(an), np.sin(an); return root + np.stack([d[:, 0] * c - d[:, 1] * n, d[:, 0] * n + d[:, 1] * c], 1)
         return go
 
     def fall(V, spec):
@@ -370,7 +367,7 @@ def build(cast, f, out, atlas=4096):
         hanging = tuck is not None or cast.parts["hair_front"].get("free_sides", False)
         move = _hang(H, a, box, hanging)
         parent = turn("tucked" if hanging else "hair", _rect(a, box, .12), (32, 28), "TurnHair", move.sag)
-        axes = dict(ParamHairFront=(-1, 0, 1), ParamHairSide=(-1, 0, 1), ParamHairSideTip=(-1, 0, 1))
+        axes = dict(ParamHairFront=(-1, 0, 1), ParamHairSide=(-1, 0, 1), ParamHairSideTip=(-1, 0, 1)); front_hair.long = move.long
         def fn(p, V): return move(V, p["ParamHairFront"], p["ParamHairSide"], p["ParamHairSideTip"])
         made["hair_front"] = ("HairFront", parent, 44, axes, fn)
         if tuck is None and not outer:
@@ -442,9 +439,9 @@ def build(cast, f, out, atlas=4096):
             for q in far or ["body"]:
                 if q == "body_over": add("BodyOver", *scaled(cel(far[q][0], q), far[q][1], S), top, 56, {}, lambda p, V: V); continue
                 if q != "body": _limb(q, far, B, m, add, P, phys, S, (W_, H_)); continue
-                a, box = tex(k, S); x0, y0 = m.texture("Body", a); V, Q, T = grid(a, 56 / box[2], box)
+                a, box = tex(k, S); x0, y0 = m.texture("Body", a); st = 40 if B.chest_ else 56; V, Q, T = grid(a, st / box[2], box)      # round things want points
                 up = V[T][:, :, 1].min(1) < B.nape                                         # two meshes over one picture: only the neck needs the head's angles, and where they meet nothing moves
-                made[k] = ("Body", top, 56, dict(ParamAngleX=(-30, 0, 30), ParamAngleY=(-30, 0, 30), ParamAngleZ=(-30, 0, 30)), lambda p, V: B.neck_follow(V, H, p["ParamAngleX"], p["ParamAngleY"], p["ParamAngleZ"]))
+                made[k] = ("Body", top, st, dict(ParamAngleX=(-30, 0, 30), ParamAngleY=(-30, 0, 30), ParamAngleZ=(-30, 0, 30)), lambda p, V: B.neck_follow(V, H, p["ParamAngleX"], p["ParamAngleY"], p["ParamAngleZ"]))
                 for id, tri, ax in (("Body", T[~up], {}), ("Neck", T[up], dict(ParamAngleX=(-30, 0, 30), ParamAngleY=(-30, 0, 30), ParamAngleZ=(-30, 0, 30)))):
                     u, inv = np.unique(tri, return_inverse=True); m.mesh(id, top, "Body", V[u], Q[u] - [x0, y0], inv.reshape(-1, 3), ax, lambda p, V=V[u]: B.neck_follow(V, H, p.get("ParamAngleX", 0), p.get("ParamAngleY", 0), p.get("ParamAngleZ", 0)))
         elif k == "hair_back":
@@ -455,9 +452,9 @@ def build(cast, f, out, atlas=4096):
             else:
                 def fn(p, V, y0=y0, L=L):
                     if "hair_long" in cast.parts: return V                                # hidden behind long hair it is only there so that nothing shows through: it does not swing out from behind it
-                    q = np.clip((V[:, 1] - y0) / L, 0, 1.1); d = p["ParamHairBack"] * .15 * L * q ** 1.7 + p["ParamHairBackTip"] * .10 * L * np.clip((q - .4) / .6, 0, 1.2) ** 1.6; return V + np.c_[d, -d * d / (2.2 * L)]
+                    q = np.clip((V[:, 1] - y0) / L, 0, 1.1); s, t = _sides(H, V[:, 0], p["ParamHairBack"], p["ParamHairBackTip"]); d = s * .15 * L * q ** 1.7 + t * .10 * L * np.clip((q - .4) / .6, 0, 1.2) ** 1.6; return V + np.c_[d, -d * d / (2.2 * L)]
             made[k] = ("HairBack", T_, 56, dict(ParamHairBack=(-1, 0, 1), ParamHairBackTip=(-1, 0, 1)), fn); add("HairBack", a, box, *made[k][1:])
-            phys += [("HairBack", HAIR, [("ParamHairBack", 1, 1.0), ("ParamHairBackTip", 2, 1.0)], [(0, 0, 1, 1, 1, 0), (0, 14, .9, .8, 1.0, 14), (0, 26, .88, .75, 1.0, 12)])]
+            phys.hang("HairBack", HAIR, ("ParamHairBack", "ParamHairBackTip"), L, (sp or {}).get("length"))
         elif k == "head":
             a, box = tex(k, S)
             def fn(p, V):
@@ -482,7 +479,7 @@ def build(cast, f, out, atlas=4096):
         elif k == "hair_front":
             if tuck is None and not outer: front_hair()
             else: draw_fringe()
-            phys += [("HairFront", HAIR, [("ParamHairFront", 1, 1.0)], [(0, 0, 1, 1, 1, 0), (0, 8, .92, .9, 1.3, 8)]), ("HairSide", HAIR, [("ParamHairSide", 1, 1.0), ("ParamHairSideTip", 2, 1.0)], [(0, 0, 1, 1, 1, 0), (0, 11, .9, .85, 1.1, 11), (0, 21, .88, .8, 1.05, 10)])]
+            fringe, side = front_hair.long; phys.hang("HairFront", HAIR, ("ParamHairFront",), fringe); phys.hang("HairSide", HAIR, ("ParamHairSide", "ParamHairSideTip"), side)
         else:
             t = pt.get("tile"); a, box = tex(k, 1.0 if t else S); id = "".join(w.title() for w in k.split("_")); depth = {"hair_front": "hair", "hair_back": "back", "head": "face", "ear": EAR}.get(pt.get("rides"), pt.get("depth", "glasses" if k == "glasses" else "hair"))
             if pt.get("shape") or (depth == "hair" and not pt.get("rides") and pt.get("stiff", True)): depth = _solid(cast, H, k, a, box, tex, (W_, H_), hats)      # stiff, worn on the head or grown out of it: a solid of its own, pinned to the hair it touches
@@ -513,55 +510,116 @@ def build(cast, f, out, atlas=4096):
             elif (w_ := pt.get("swing")) and not w_.get("rigid") and not w_.get("along") and not t:
                 rt = np.array(w_.get("roots") or [w_["root"]], float) * [W_, H_]; Ls = _lengths(a, box, rt); share = w_.get("plumb", .9 if max(Ls) < .9 * R else .65); T_ = turn(depth, _rect(a, box, .3), _cells(a, box, R) if isinstance(depth, Solid) else (14, 14), f"Turn{id}", lambda g, az, rt=rt, Ls=Ls, share=share, pin=w_.get("pin", .06): H.plumb(g, az, rt, Ls, share, pin))
             else: T_ = turn(depth, _rect(a, box, .15), _cells(a, box, R) if isinstance(depth, Solid) else (12, 12), f"Turn{id}")
-            sp = pt.get("swing") or (dict(roots=[[(cx - .6 * R) / W_, H.eye / H_], [(cx + .6 * R) / W_, H.eye / H_]], amount=3, length=14, pin=.2) if k == "hair_long" else None)
+            sp = pt.get("swing") or (dict(roots=[[(cx - .6 * R) / W_, H.eye / H_], [(cx + .6 * R) / W_, H.eye / H_]], lies=True, pin=.2) if k == "hair_long" else None)
             if sp:
-                n1, n2 = f"ParamSwing{id}", f"ParamSwing{id}Tip"; P(n1, -1, 1); P(n2, -1, 1); go = swing(a, box, sp, None); ln = float(sp.get("length", 10))
-                fn = lambda p, V, go=go, n1=n1, n2=n2: go(V, p[n1], p[n2]); ax = {n1: (-1, 0, 1), n2: (-1, 0, 1)}; drive = HAIR
+                n1, n2 = f"ParamSwing{id}", f"ParamSwing{id}Tip"; P(n1, -1, 1); P(n2, -1, 1)
+                long = max(_lengths(a, box, np.array(sp.get("roots") or [sp["root"]], float) * [W_, H_])) if "along" not in sp else np.hypot(*(np.diff(sp["along"], axis=0)[0] * [W_, H_]))
+                if sp.get("lies"): sp["amount"] = .45 * _amount(long, R)                    # on her back, not free
+                go = swing(a, box, sp, None)
+                fn = lambda p, V, go=go, n1=n1, n2=n2: go(V, p[n1], p[n2]); ax = {n1: (-1, 0, 1), n2: (-1, 0, 1)}; drive = WORN if pt.get("on") == "body" and "drape" not in pt else HAIR      # (a lock draped over the shoulder still hangs from the head)
                 if k == "hair_long" and "fall" in pt:
                     # Swing by height along the curtain. A radial swing about
                     # each temple strains neighbouring curls of unequal length.
                     y0 = np.mean(np.atleast_2d(sp.get("roots", sp.get("root", [.5, .3]))), axis=0)[1] * H_
-                    length = sum(pt["fall"][1:]) * H_ - y0
+                    length = long = sum(pt["fall"][1:]) * H_ - y0
                     def fn(p, V, n1=n1, n2=n2, spec=pt, start=y0, L=length, sp=sp):
                         x, y = fall(V, spec).T
                         pin = sp.get("pin", .1)
                         u = np.maximum(0, ((y - start) / L - pin) / (1 - pin))
                         side = ss(cx - R, cx + R, x)
-                        sway = p[n1] * u ** 1.5 * (1 - .12 * side)
-                        tip = p[n2] * np.maximum(0, (u - .25) / .75) ** 2 * (.64 + .22 * side)
-                        d = L * np.radians(sp.get("amount", 6)) * (sway + tip)
+                        s, t = _sides(H, x, p[n1], p[n2])
+                        sway = s * u ** 1.5 * (1 - .12 * side)
+                        tip = t * np.maximum(0, (u - .25) / .75) ** 2 * (.64 + .22 * side)
+                        d = L * np.radians(sp.get("amount", _amount(L, R))) * (sway + tip)
                         return np.c_[x + d, y - d * d / (2 * L)]
                 if sp.get("rigid") and depth == EAR:                                       # an earring hangs down, whatever the head does: gravity is in the mesh, physics only adds the swing
-                    rr = np.array(sp.get("roots") or [sp["root"]], float) * [W_, H_]; drive = [("ParamAngleX", 60, "X"), ("ParamAngleZ", 45, "X"), ("ParamBodyAngleX", 40, "X")]; ax["ParamAngleZ"] = (-30, 0, 30); f0 = fn
+                    rr = np.array(sp.get("roots") or [sp["root"]], float) * [W_, H_]; drive = LOBE; ax["ParamAngleZ"] = (-30, 0, 30); f0 = fn
                     def fn(p, V, f0=f0, rr=rr): q = f0(p, V); c = rr[np.argmin([np.hypot(*(V - r).T) for r in rr], 0)]; w = -np.radians(.85 * ROLL * p["ParamAngleZ"] / 30); d = q - c; return c + np.c_[d[:, 0] * np.cos(w) - d[:, 1] * np.sin(w), d[:, 0] * np.sin(w) + d[:, 1] * np.cos(w)]
-                phys.append((id, drive, [(n1, 1, 1.0), (n2, 2, 1.0)], [(0, 0, 1, 1, 1, 0), (0, ln, .92, .85, 1.2, ln), (0, 2 * ln, .9, .8, 1.1, ln)]))
+                phys.hang(id, drive, (n1, n2), long, sp.get("length"))
             else: fn, ax = (lambda p, V: V), {}
             args = (id, a, box, T_, 18 if t else 40, ax, fn)
             if k in behind: pendants.append(args)
             else: add(*args)
         if k == mouth_after and f.get("mouth"): _mouth(f, H, m, Mouth(f, o.get("mouth", "plain"), o.get("smirk", 0)), turn("face", face_rect, (18, 18), "TurnFace"), cast.run)
-    extra = [_physics(*x) for x in phys] + [dict(name="meta.setStandardGroups", args=dict(eyeBlink=["@param:ParamEyeLOpen", "@param:ParamEyeROpen"], lipSync=["@param:ParamMouthOpenY"]))] + EXPRESSIONS
+    drawn = _resting(m, o.get("rest", {}))
+    extra = [dict(name="physics.setFps", args=dict(fps=FPS))] + [_physics(*x) for x in phys] + [dict(name="meta.setStandardGroups", args=dict(eyeBlink=["@param:ParamEyeLOpen", "@param:ParamEyeROpen"], lipSync=["@param:ParamMouthOpenY"]))] + expressions(m.brows, {p: m.params[p]["default"] - v for p, v in drawn.items()})
     owner = {"HairBack": "hair_back", "Body": "body", "Neck": "body", "Head": "head", "EarR": "head", "EarL": "head", "FarCheekR": "head", "FarCheekL": "head", "HairFront": "hair_front", "HairTucked": "hair_front", **{"".join(w.title() for w in k.split("_")): k for k in cast.order}}; owner |= {n + c: k for k, n in NAMES.items() for c in "LR"}
     if far: owner = {i: q for i, q in owner.items() if i not in ("Body", "Neck")}
     mine = {"Body": "body", "Neck": "body", **{"".join(w.title() for w in q.split("_")): q for q in far if q != "body"}} if far else {}
-    (m.out / "parts.json").write_text(json.dumps(dict(cels={i: owner[i] for i in m.meshes if i in owner}, sheets={i: [far[q][0].sheet, q] for i, q in mine.items() if i in m.meshes}, at=m.at.tolist(), size=[m.W, m.H], meshes=m.meshes))); log = m.write(cast.t.get("name", cast.name), extra, atlas=o.get("atlas", atlas)); return m, log
+    (m.out / "parts.json").write_text(json.dumps(dict(cels={i: owner[i] for i in m.meshes if i in owner}, sheets={i: [far[q][0].sheet, q] for i, q in mine.items() if i in m.meshes}, at=m.at.tolist(), size=[m.W, m.H], drawn=drawn, meshes=m.meshes))); log = m.write(cast.t.get("name", cast.name), extra, atlas=o.get("atlas", atlas)); return m, log
 
 
-HAIR = [("ParamAngleX", 60, "X"), ("ParamAngleZ", 60, "Angle"), ("ParamBodyAngleX", 40, "X"), ("ParamBodyAngleZ", 40, "Angle")]
+FPS = 60                                                                                # the physics steps at this rate whatever the program draws at: without it a swing takes twice as long to settle at 30 frames a second as at 120
+# What throws a swing. The heaviest first: The exporter reads four inputs and drops the rest without a word. A nod counts as a push to the side, the only way a string can answer it
+HAIR = [("ParamAngleX", 60, "X"), ("ParamAngleZ", 60, "Angle"), ("ParamAngleY", 40, "X"), ("ParamBodyAngleX", 40, "X"), ("ParamBodyAngleZ", 40, "Angle")]
+LOBE = [("ParamAngleX", 60, "X"), ("ParamAngleZ", 45, "X"), ("ParamAngleY", 40, "X"), ("ParamBodyAngleX", 40, "X")]      # an earring: gravity is in its mesh
+WORN = [("ParamBodyAngleX", 70, "X"), ("ParamBodyAngleZ", 50, "Angle"), ("ParamBodyAngleY", 30, "X")]                    # on the body: a turn of the head alone does not reach it
+
+
+def _amount(long, R):
+    """how far something of this drawn length swings, in degrees: the longer, the less"""
+    return float(np.clip(7 * (7.5 * long / R / 35) ** -.22, 4, 13))
+
+
+class Strings(list):
+    """What swings, each on a string of its own. How long the string is follows from how long the thing is drawn (half a face is 7.5 cm): 5 for an earring, 14 for a tail, 22 for a mane to the knees, which is half a second, one and nearly one and a quarter a swing. No two are of one length, or they swing as one for ever"""
+    def __init__(self, R): self.R = R
+    def hang(self, name, drive, outs, long, length=None):
+        r = float(length or np.clip(14 * (7.5 * long / self.R / 35) ** .42, 4, 24)); used = [s[3][1][5] for s in self]
+        while not length and any(abs(np.log(r / u)) < .07 for u in used): r *= 1.03
+        k = max(r / 9, 1) ** .7; back = len(self) % 2 == 1                                        # a longer string answers a push with a smaller angle; how far a thing swings is its `amount`'s business. (Not so its lean under a tilt)
+        self.append((name, [(p, round(w / k, 1) if t == "Angle" else w, t, back and p == "ParamAngleY") for p, w, t in drive], [(o, i + 1, round(k, 3)) for i, o in enumerate(outs)], [(0, 0, 1, 1, 1, 0), (0, r, .92, .9, 1.2, r), (0, 2.15 * r, .9, .85, 1.1, 1.15 * r)][:len(outs) + 1]))      # every second one answers a nod to the other side
+
+
+def late(s, t):
+    """the other side of a pair: the same string's root and tip, mixed so that it swings as far and comes up to a tenth of a second after the first. (More of the tip, and it first flicks the wrong way)"""
+    return .75 * s + .35 * t, .65 * t
+
+
+def _sides(H, x, s, t):
+    """root and tip sway of one mass of hair at x: its right side comes after its left"""
+    h = ss(-.25 * H.R, .25 * H.R, np.asarray(x) - H.cx); a, b = late(s, t); return s * (1 - h) + a * h, t * (1 - h) + b * h
 
 
 def _physics(name, inputs, outputs, particles):
-    return dict(name="physics.addSetting", args=dict(name=name, inputs=[dict(parameter=f"@param:{p}", weight=w, type=t) for p, w, t in inputs], outputs=[dict(parameter=f"@param:{p}", weight=100, type="Angle", particle=i, scale=s) for p, i, s in outputs],
+    return dict(name="physics.addSetting", args=dict(name=name, inputs=[dict(parameter=f"@param:{p}", weight=w, type=t, **({"reflect": True} if back and back[0] else {})) for p, w, t, *back in inputs], outputs=[dict(parameter=f"@param:{p}", weight=100, type="Angle", particle=i, scale=s) for p, i, s in outputs],
                 particles=[dict(x=x, y=y, mobility=a, delay=b, acceleration=c, radius=r) for x, y, a, b, c, r in particles], normalization=dict(position=dict(min=-10, default=0, max=10), angle=dict(min=-10, default=0, max=10))))
 
 
-def _expr(name, **v):
-    e = [dict(parameter=f"@param:{k}", value=x, blend="Add") for k, x in v.items()]; return dict(name="expression.create", args=dict(name=name, fadeIn=.25, fadeOut=.25, entries=e))
+def _expr(name, off, **v):
+    """off: how far the face she rests with is from the drawing. An expression is added to that, and is to end where it does on a face without one"""
+    v = {k: round(x - off.get(k, 0), 3) for k, x in v.items()}; e = [dict(parameter=f"@param:{k}", value=x, blend="Add") for k, x in v.items() if x]; return dict(name="expression.create", args=dict(name=name, fadeIn=.25, fadeOut=.25, entries=e))
 
 
 both = lambda k, v: {k.replace("#", s): v for s in "LR"}
-EXPRESSIONS = [_expr("happy", **both("ParamEye#Smile", 1), **both("ParamEye#Open", -1), ParamMouthForm=1, **both("ParamBrow#Y", .5)), _expr("smile", **both("ParamEye#Smile", .7), ParamMouthForm=1), _expr("angry", **both("ParamBrow#Angle", -1), **both("ParamBrow#Y", -.8), **both("ParamEye#Open", -.15), ParamMouthForm=-.55, ParamMouthOpenY=.18),
-               _expr("sad", **both("ParamBrow#Angle", 1), **both("ParamBrow#Y", .5), **both("ParamBrow#Form", -.6), ParamMouthForm=-1, **both("ParamEye#Open", -.25), ParamEyeBallY=-.45), _expr("smug", **both("ParamEye#Open", -.35), **both("ParamBrow#Angle", -.4), ParamMouthForm=1), _expr("blush", ParamCheek=1), _expr("wink", ParamEyeLOpen=-1, ParamEyeLSmile=1, ParamMouthForm=1)]
+
+
+def _resting(m, rest):
+    """[rest] of the character file: the face she rests with becomes the model's defaults -> {parameter: where the drawing has it}"""
+    for p, v in rest.items():
+        if p not in m.params or not m.params[p]["lo"] <= v <= m.params[p]["hi"]: raise ValueError(f"[rest] {p} = {v}: no such parameter, or outside its range")
+    drawn = {p: m.params[p]["default"] for p in rest}
+    for p, v in rest.items(): m.params[p]["default"] = float(v); m.params[p]["keys"].add(float(v))
+    return drawn
+
+
+class Brow:
+    """one brow's slant, measured on its cel, in degrees: + is worried (the inner end up), - is cross. ParamBrowAngle goes from a clear scowl to a clear worry whatever she is drawn with, so a face is asked for as a slant and not as a step: 15 degrees up from a brow drawn at -36 is still a frown"""
+    CROSS, SAD = -22.0, 14.0
+    def __init__(self, b, box, inn):
+        ys, xs = np.nonzero(b[..., 3] > 76); self.drawn = -float(np.degrees(np.arctan(np.polyfit(xs, ys, 1, w=b[ys, xs, 3] / 255.)[0]))) * inn
+        self.up, self.down = float(np.clip(self.SAD - self.drawn, 15, 55)), float(np.clip(self.drawn - self.CROSS, 9, 32))
+    def turn(self, v): return v * (self.up if v > 0 else self.down)
+    def aim(self, slant): d = slant - self.drawn; return float(np.clip(d / (self.up if d > 0 else self.down), -1, 1))
+
+
+def expressions(brows, off):
+    """the seven faces, from her own brows: brows = {side: Brow}"""
+    slant = lambda fn: {f"ParamBrow{c}Angle": round(b.aim(fn(b.drawn)), 3) for c, b in brows.items()}
+    return [_expr("happy", off, **both("ParamEye#Smile", 1), **both("ParamEye#Open", -1), ParamMouthForm=1, **both("ParamBrow#Y", .5), **both("ParamBrow#Form", .6), **slant(lambda d: max(d, 0))), _expr("smile", off, **both("ParamEye#Smile", .7), ParamMouthForm=1, **slant(lambda d: max(d, .5 * d))),
+            _expr("angry", off, **slant(lambda d: min(d - 7, -20)), **both("ParamBrow#Y", -.8), **both("ParamEye#Open", -.15), ParamMouthForm=-.55, ParamMouthOpenY=.18),
+            _expr("sad", off, **slant(lambda d: max(d + 6, 13)), **both("ParamBrow#Y", .5), **both("ParamBrow#Form", -.6), ParamMouthForm=-1, **both("ParamEye#Open", -.25), ParamEyeBallY=-.45),
+            _expr("smug", off, **both("ParamEye#Open", -.35), **slant(lambda d: min(d, max(d - 10, -8))), ParamMouthForm=1), _expr("blush", off, ParamCheek=1), _expr("wink", off, ParamEyeLOpen=-1, ParamEyeLSmile=1, ParamMouthForm=1)]
 
 
 def _solid(cast, H, k, a, box, tex, size, hats):
@@ -598,11 +656,11 @@ def _hang(H, a, box, tucked=False):
         return np.maximum(ss(.5 * R, .95 * R, np.abs(x - cx)), free)
     def go(V, f, s, t):
         x, y = V[:, 0], V[:, 1]; side = lock(x, y); q = np.clip((y - base) / max(tip - base, .2 * R), 0, 1.3); dx = f * .070 * R * q ** 1.8 * (1 - side)
-        h = ss(-.25 * R, .25 * R, x - cx); L = tips[0] * (1 - h) + tips[1] * h - y0; L = np.maximum(L, .5 * R); q = np.clip((y - y0) / L, 0, 1.1); k = 1 - .12 * h; d = side * k * (.85 + .35 * ss(.7 * R, 1.8 * R, L)) * (s * .13 * L * q ** 1.76 + t * .11 * L * np.clip((q - .4) / .6, 0, 1.2) ** 1.6); dx = dx + d + f * .02 * R * side * q; return V + np.c_[dx, -(d * d) / (2.2 * L)]
+        h = ss(-.25 * R, .25 * R, x - cx); L = tips[0] * (1 - h) + tips[1] * h - y0; L = np.maximum(L, .5 * R); q = np.clip((y - y0) / L, 0, 1.1); k = 1 - .12 * h; s, t = _sides(H, x, s, t); d = side * k * (.85 + .35 * ss(.7 * R, 1.8 * R, L)) * (s * .13 * L * q ** 1.76 + t * .11 * L * np.clip((q - .4) / .6, 0, 1.2) ** 1.6); dx = dx + d + f * .02 * R * side * q; return V + np.c_[dx, -(d * d) / (2.2 * L)]
     def sag(V, az):
         """the side locks hang down whatever the head does, the long ones nearly all the way; the fringe is too short to"""
         x, y = V[:, 0], V[:, 1]; h = ss(-.25 * R, .25 * R, x - cx); L = np.maximum(tips[0] * (1 - h) + tips[1] * h - y0, .5 * R); q = np.clip((y - y0) / L, 0, 1.1); side = lock(x, y); a = np.radians(ROLL * az / 30) * .75 * ss(.5 * R, 1.6 * R, L); d = side * np.sin(a * (.74 if tucked else 1)) * L * q ** 1.45; return V + np.c_[d, -(d * d) / (2 * L)]
-    go.sag = sag; return go
+    go.sag = sag; go.long = (max(tip - base, .2 * R), max(max(tips) - y0, .5 * R)); return go
 
 
 def _shadow(cast, f, H, m, add, turn, strength):
@@ -736,11 +794,11 @@ def _feature(cast, f, H, m, k, parent, over=None):
                 gx, gy = p["ParamEyeBallX"], p["ParamEyeBallY"]; d = V - cc; go = gx * tx * (.72 if gx * nose > 0 else 1.0); slope = .9 * (mid(cc[0] + go) - mid(cc[0])); return cc + d * [1 - .07 * abs(gx), 1 - .05 * abs(gy)] + [go, slope - gy * (up_ if gy > 0 else dn_)]
             m.mesh(nm, parent, nm, V, uv(V), strip(n, n), dict(ParamEyeBallX=(-1, 0, 1), ParamEyeBallY=(-1, 0, 1)), fn, clip=[f"EyeWhite{c}"])
         elif k == "brow":
-            nc = 16; V = np.stack(np.meshgrid(np.linspace(bx[0], bx[2], nc + 1), np.linspace(bx[1], bx[3], 4)), -1).reshape(-1, 2); cc = np.array([(bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2]); inn = 1 if s == "L" else -1; hw = (bx[2] - bx[0]) / 2
-            def fn(p, V=V, inn=inn, cc=cc, hw=hw):
-                t = (V[:, 0] - cc[0]) / hw * inn; an = np.radians(15 if p[f"ParamBrow{c}Angle"] > 0 else 9) * p[f"ParamBrow{c}Angle"] * -inn; d = V - cc; W = cc + np.c_[d[:, 0] * np.cos(an) - d[:, 1] * np.sin(an), d[:, 0] * np.sin(an) + d[:, 1] * np.cos(an)]
+            nc = 16; V = np.stack(np.meshgrid(np.linspace(bx[0], bx[2], nc + 1), np.linspace(bx[1], bx[3], 4)), -1).reshape(-1, 2); cc = np.array([(bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2]); inn = 1 if s == "L" else -1; hw = (bx[2] - bx[0]) / 2; own = m.brows[c] = Brow(b, box, inn)
+            def fn(p, V=V, inn=inn, cc=cc, hw=hw, own=own):
+                t = (V[:, 0] - cc[0]) / hw * inn; an = np.radians(own.turn(p[f"ParamBrow{c}Angle"])) * -inn; d = V - cc; W = cc + np.c_[d[:, 0] * np.cos(an) - d[:, 1] * np.sin(an), d[:, 0] * np.sin(an) + d[:, 1] * np.cos(an)]
                 return W + np.c_[0 * t, -p[f"ParamBrow{c}Y"] * .10 * R - p[f"ParamBrow{c}Form"] * .05 * R * (1 - t * t)]
-            m.mesh(nm, parent, nm, V, uv(V), strip(nc, 3), {f"ParamBrow{c}Y": (-1, 0, 1), f"ParamBrow{c}Angle": (-1, 0, 1), f"ParamBrow{c}Form": (-1, 0, 1)}, fn)
+            m.mesh(nm, parent, nm, V, uv(V), strip(nc, 3), {f"ParamBrow{c}Y": (-1, 0, 1), f"ParamBrow{c}Angle": (-1, 0, .5, 1), f"ParamBrow{c}Form": (-1, 0, 1)}, fn)
         else:
             step = max(4.0, (bx[2] - bx[0]) / 60); nc, nr = int((bx[2] - bx[0]) / step), max(3, int((bx[3] - bx[1]) / step)); V = np.stack(np.meshgrid(np.linspace(bx[0], bx[2], nc + 1), np.linspace(bx[1], bx[3], nr + 1)), -1).reshape(-1, 2); x, y = V[:, 0], V[:, 1]
             if k == "lash_up":

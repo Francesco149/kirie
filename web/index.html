@@ -32,6 +32,6 @@ $("#mic").onclick = async (e) => { if (e.target.classList.toggle("on")) { try { 
 // the camera moves her (track.js)
 let stop = null; $("#cam").onclick = async (e) => {
   if (stop) { stop(); stop = null; return e.target.classList.remove("on"); }
-  e.target.classList.add("on"); try { const { follow } = await import("/track.js"); stop = await follow(model, { held, note, mouth: () => !$("#mic").classList.contains("on") }); } catch (x) { e.target.classList.remove("on"); note("No camera: " + x.message); }
+  e.target.classList.add("on"); try { const { follow } = await import("/track.js"); stop = await follow(model, { held, note, own: Object.fromEntries(info.params.filter((p) => p.def && !/Open$/.test(p.id)).map((p) => [p.id, p.def])), mouth: () => !$("#mic").classList.contains("on") }); } catch (x) { e.target.classList.remove("on"); note("No camera: " + x.message); }
 };
 </script></html>

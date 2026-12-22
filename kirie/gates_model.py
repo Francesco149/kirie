@@ -21,14 +21,15 @@ class Window:
     def layers(self, k, box=None, width=700, **o): return self.S.layers(k, (self.at_[0], self.at_[1], self.at_[0] + self.W * self.px, self.at_[1] + self.H * self.px), width, **o)
 
 
-def body_poses(params):
+def body_poses(params, drawn={}):
     """what breaks a body: leans, turns, arms, cloth"""
     arm = lambda a, b, h: {f"ParamArm{c}A": a for c in "LR"} | {f"ParamArm{c}B": b for c in "LR"} | {f"ParamHand{c}": h for c in "LR"}; sw = [p for p in params if p.startswith(("ParamSwing", "ParamBust"))]
-    P = [{}, {B + "X": 10}, {B + "X": -10}, {B + "Z": 10}, {B + "Z": -10}, {B + "Y": 10, "ParamBreath": 1}, {B + "Y": -10}, arm(30, 0, 0), arm(-30, -30, 0), arm(15, 30, 10), arm(0, 30, -10), {p: 1 for p in sw}, {p: -1 for p in sw}, {**{p: 1 for p in sw}, **arm(20, 10, 0), B + "X": 10, B + "Z": -10}]; return [{k: v for k, v in p.items() if k in params} for p in P]
+    P = [drawn, {B + "X": 10}, {B + "X": -10}, {B + "Z": 10}, {B + "Z": -10}, {B + "Y": 10, "ParamBreath": 1}, {B + "Y": -10}, arm(30, 0, 0), arm(-30, -30, 0), arm(15, 30, 10), arm(0, 30, -10), {p: 1 for p in sw}, {p: -1 for p in sw}, {**{p: 1 for p in sw}, **arm(20, 10, 0), B + "X": 10, B + "Z": -10}]; return [{k: v for k, v in p.items() if k in params} for p in P]
 
 
-def poses(params):
-    P = [{}]
+def poses(params, drawn={}):
+    """the first is the drawing itself, which everything is measured from: where she rests with another face (`[rest]`), her parameters are put back for it. In all others she wears her own"""
+    P = [dict(drawn)]
     P += [{A + "X": x, A + "Y": y} for x, y in itertools.product((-30, 0, 30), repeat=2) if x or y] + [{A + "Z": z, A + "X": x} for z, x in ((-30, 0), (30, 0), (30, 30), (-30, -30), (30, -30), (-30, 30))]
     P += [{B + "X": 10, A + "X": 30}, {B + "X": -10, A + "X": -30}, {B + "Z": 10, A + "Z": 30}, {B + "Z": -10, A + "Z": -30, A + "Y": 30}, {B + "Y": 10, "ParamBreath": 1, A + "Y": 30}, {B + "Y": -10, A + "Y": -30}]
     sw = [p for p in params if p.startswith(("ParamHair", "ParamSwing", "ParamBust"))]; P += [{p: 1 for p in sw}, {p: -1 for p in sw}, {**{p: 1 for p in sw}, A + "X": 30, A + "Z": -30}, {**{p: -1 for p in sw}, A + "X": -30, A + "Z": 30}]; return P
@@ -60,10 +61,10 @@ def track(S, k, part, pts):
 
 
 def check_model(cast, f, R, C=None, width=640):
-    m3 = next((cast.run / "model/export").glob("*.model3.json")); info = json.loads((cast.run / "model/parts.json").read_text()); parts = info["cels"]; S = Shot(m3, [{}]); params = [p["id"] for p in S.j["params"]]; PS = poses(params); S = Shot(m3, PS); C = C or Cels(cast); W, H = S.W, S.H; inner = next((i for i in S.ids if parts.get(i) == "hair_back"), None) if "hair_long" in cast.parts else None
+    m3 = next((cast.run / "model/export").glob("*.model3.json")); info = json.loads((cast.run / "model/parts.json").read_text()); parts = info["cels"]; S = Shot(m3, [{}]); params = [p["id"] for p in S.j["params"]]; drawn = info.get("drawn", {}); PS = poses(params, drawn); S = Shot(m3, PS); C = C or Cels(cast); W, H = S.W, S.H; inner = next((i for i in S.ids if parts.get(i) == "hair_back"), None) if "hair_long" in cast.parts else None
     _motion(cast, S, PS, C, parts, R, width, inner)
     if info.get("sheets"):                                                                 # the rest of a whole figure, sheet by sheet, in poses of its own
-        Q = body_poses(params); F = Shot(m3, Q)
+        Q = body_poses(params, drawn); F = Shot(m3, Q)
         for c in cast.sheets(): s = json.loads((c.run / "sheet.json").read_text()); _motion(c, Window(F, s["at"], s["px"], s["size"], info["sheets"]), Q, Cels(c), {i: q for i, (sh, q) in info["sheets"].items() if sh == c.sheet}, R, width, only=True)
         _stand(F, Q, f, R, info["sheets"])
     _rest(cast, S, f, R); _turn(S, PS, f, R, W and width / W); _travel(cast, S, PS, f, R, parts); _gap(cast, S, PS, f, R, parts); _bend(S, PS, f, R, C); _seat(cast, S, PS, f, R, C, parts); _eyes(m3, f, R); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6

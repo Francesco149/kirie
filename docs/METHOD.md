@@ -99,6 +99,8 @@ Where a point goes when she turns, tilts, breathes, blinks or speaks is one func
 model is that function sampled at the model's keys. A turn is the turn of a solid: every point has a depth, is rotated, and is
 looked at from the front again; the outline of the jaw has its own depth so that the far cheek comes round and the chin leads.
 
+**A nod is the nod of a solid too.** Turning the points about the middle of the head left the crown exactly where it was: the eyes went down, the forehead grew, and the fringe slid over the eyes. A head nods on its neck, so all of it goes down and up a little, and the crown goes a third of the nose's way (`pose.NOD`). Hats, the hair behind the head and the top of the neck take the same step.
+
 **What is behind the axis travels less than the face.** Long back hair once had the depth of the front hair it grows out of, and slid with the nose: every viewer saw it at once, no gate and no reviewer named it. Now the hair on
 her back turns with the back of the skull, and below the shoulders it lies on the body and hardly follows the head. The gate `travel` watches that.
 
@@ -114,6 +116,12 @@ a mask lies on the hair at the hair's own angle, so it opens towards you on the 
 What is under a hat goes with the hat, or the top of the head looks out over the brim.
 
 **What hangs keeps hanging.** When the head tilts, locks, tails, ribbons and chains turn back against the tilt, the more the further down. Without it they stick to the head like a helmet, and no physics makes up for that.
+
+**A swing is as long as the thing is drawn.** Every hanging part has a string of its own, and its length follows from the drawing (half a face is 7.5 cm): an earring takes half a second for a swing, a tail one, a mane to the knees nearly one and a quarter. One recipe for all, as we had it, moved hair, bows and coat as one block.
+No two strings are of one length. The two sides of a pair share a string, but the second is a mix of its root and its tip, and so comes a little later (up to a tenth of a second). The tip has a weight of its own and always comes after the root. A nod counts as a push to the side, and every second string answers it to the other side.
+What is worn on the body hears only the body: a bell on a collar does not ring when the head turns. The physics steps at 60 a second whatever the program draws at.
+
+**An expression is a goal, not a step.** Fifteen degrees up from brows that are drawn cross is still a frown. So the slant of each brow is measured, `ParamBrowAngle` reaches from a clear scowl to a clear worry on everybody, and "sad" asks for a slant.
 
 **The shadow under the chin is a layer of its own.** Drawn on the neck it stays behind when the chin moves; glued to the chin it slides over the neck like a beard. So the neck is painted clean, and the rig lays a shade on it that only darkens
 (multiply: it works on skin, choker and collar alike). Its upper edge is the jaw, its lower edge follows half the way, so it gets shorter when she looks down and longer when she looks up. `chin_shadow = 0` turns it off.

@@ -10,7 +10,7 @@ hidden = "Its top goes on upwards behind where the jaw and the front hair were, 
 without = "no head, no face, no ears, no fringe, no front locks, no other hair, no body, no clothes"
 from = "nobody"
 on = "body"
-swing = {root = [0.60, 0.36], amount = 4, length = 13, pin = 0.12}
+swing = {root = [0.60, 0.36], amount = 4, pin = 0.12}
 [parts.head]
 without = "+, no drop earrings"
 [parts.earrings]
@@ -19,4 +19,4 @@ part = "the two gold DROP EARRINGS, one under each ear lobe"
 hidden = "Each earring is complete, also where hair covers it."
 without = "no ears, no head, no skin, no hair, no body"
 rides = "ear"
-swing = {roots = [[0.4, 0.3], [0.6, 0.3]], amount = 16, rigid = true, length = 5}
+swing = {roots = [[0.4, 0.3], [0.6, 0.3]], amount = 16, rigid = true}

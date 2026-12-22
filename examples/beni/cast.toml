@@ -32,7 +32,7 @@ part = "the hanging red TASSEL of the hairpin with its two small beads"
 hidden = "It is complete, also where a curl crosses it."
 without = "no stick, no big bead, no hair, no head, no ears"
 rides = "hair_front"
-swing = {root = [0.748, 0.195], amount = 13, length = 7}
+swing = {root = [0.748, 0.195], amount = 13}
 
 [parts.earring]
 under = "head"
@@ -40,7 +40,7 @@ part = "the big flat golden disc EARRING on the RIGHT side of the picture, with 
 hidden = "It is complete, also where a lock of hair covers it."
 without = "no ear, no head, no skin, no hair, no body"
 rides = "ear"
-swing = {root = [0.643, 0.378], amount = 13, rigid = true, length = 6}
+swing = {root = [0.643, 0.378], amount = 13, rigid = true}
 
 [parts.body]
 part = "the BODY: neck, shoulders, chest, torso, the black ribbed off-shoulder dress, and the leopard fur coat on both arms"
@@ -81,7 +81,7 @@ under = "legs"
 part = "the BACK OF THE LEOPARD FUR COAT that hangs down behind her hips and legs, with its black inside"
 hidden = "It is one complete closed piece, as wide as it is in the picture: behind her body the black lining goes on from the left side to the right side, from the hanging collar below her shoulder blades down to the fur hem at the knees. At its top it ends in the wide soft curve of the fur collar. The fur borders at both sides and the hem are complete."
 without = "no sleeves, no hands, no dress, no legs, no shoes, no skin"
-swing = {root = "waist", amount = 3, length = 14}
+swing = {root = "waist", amount = 3}
 
 [legs.legs]
 part = "BOTH LEGS with the hips: plain tight black shorts, the legs in sheer black stockings, and the glossy dark red high-heeled pumps"

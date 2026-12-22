@@ -7,4 +7,4 @@ on = "body"
 part = "the two thick cream DRAWSTRINGS of the hood, from their metal eyelets down to their tasselled ends"
 hidden = ""
 without = "no hoodie, no eyelets, no body, no head, no hair"
-swing = {roots = [[0.437, 0.522], [0.563, 0.522]], amount = 6, length = 9}
+swing = {roots = [[0.437, 0.522], [0.563, 0.522]], amount = 6}

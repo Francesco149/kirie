@@ -20,7 +20,7 @@ part = "the PONYTAIL: the big messy side ponytail, ash blonde outside and burnt 
 hidden = "It is complete from its root to its tips, also behind the cord and the front hair."
 without = "no head, no fringe, no front locks, no cord, no body"
 rides = "hair_back"                                # turns with the head at the depth of the back hair
-swing = {root = [0.60, 0.16], amount = 7}          # hangs from here (fractions of the picture), swings 7 degrees
+swing = {root = [0.60, 0.16], amount = 7}          # hangs from here (fractions of the picture), swings 7 degrees; how fast follows from its length
 ```
 
 All places are fractions of the master (0..1, from the top left). `kirie grid NAME` lays a grid over it to read them off.
@@ -44,7 +44,7 @@ All places are fractions of the master (0..1, from the top left). `kirie grid NA
 | `behind_cheek = true` | On a pair of ear pendants with `rides = "ear"` and `swing.roots`: let the far one pass behind the jaw. |
 | `tuck = 0.235` | On `hair_front` after `head`: put the locks below this y fraction behind the cheek (starts at next mesh row). Use where hair parts to show the ear. |
 | `drape = 0.53` | For `on = "body"` with one `swing.root` and `rides`: the root follows the head at that depth, easing into the body by this y fraction. Set the root behind the ear, not down at the tie. |
-| `swing` | `root` (or `roots`, one a side), `amount` in degrees, `plumb` (how far it keeps hanging straight down when the head tilts: 1 is a plumb line), `length` (longer is slower), `pin` (how much of it stays still at the root), `rigid = true` (an earring turns as a whole), `along` (only a loose end of something stiff swings: the fold and the tip of a hat's point, `[[x, y], [x, y]]`) |
+| `swing` | `root` (or `roots`, one a side), `amount` in degrees (left out: from the drawn length, 12 for an earring, 7 for a tail; half as much for hair on the back), `plumb` (how far it keeps hanging straight down when the head tilts: 1 is a plumb line), `length` (longer is slower; left out it follows from the drawing, 5 for an earring, 14 for a tail as long as a forearm, 22 for a mane to the knees: write it only to overrule that, for something stiff say), `pin` (how much of it stays still at the root), `rigid = true` (an earring turns as a whole), `along` (only a loose end of something stiff swings: the fold and the tip of a hat's point, `[[x, y], [x, y]]`) |
 | `window` | where it is, `[x0, y0, x1, y1]`: for painting with local models, which get small things from an enlarged window (docs/LOCAL.md) |
 | `between = "tails"` | on `hair_back`: the inside of the hair hangs as one closed curtain between these two tails, in their dark shade |
 | `outer = 0.7` | on `hair_back`: the inside of the hair has another colour than the outside. Beyond this share of its half width it takes the front hair's shade: that is what shows beside it in a turn |
@@ -53,6 +53,19 @@ All places are fractions of the master (0..1, from the top left). `kirie grid NA
 `[peel]` (`who = "the girl"`, `her = "her"`, and steps of its own) is read only when local models paint: docs/LOCAL.md.
 
 Top level: `order` (optional array of part names from back to front, as on a body sheet; fixes an ambiguous overlap, e.g. a braid that must always stay behind the face), `hair_shadow` (0 to 1, the fringe's shadow on the skin; .5), `chin_shadow` (0 to 1, the head's shadow on a clean neck; 1 for a whole figure), `texture_scale` (.75), `atlas` (4096), `face_box`.
+
+## The face she rests with
+
+A character may look calmer in the flat drawing than she is. `[rest]` says how she looks when nobody asks anything of her: a smirk, one low brow. One line for each parameter that is not where the drawing has it.
+
+```toml
+[rest]
+ParamMouthForm = 0.85
+ParamBrowRY = -0.71
+ParamBrowLY = -0.50
+```
+
+These become the defaults of the exported model, so sheets, gates and the browser show them. Expressions still end where they would without it. Only the gate `rest` looks at the drawing's own face. The exporter reads the same section.
 
 ## What is worn on the head
 
@@ -145,7 +158,7 @@ picture that has to be right.
 - **Hair under a hat, a headscarf, a hood.** The front hair ends under the band. Ask for "a closed dome" only when nothing is worn on the head: otherwise
   there are two crowns when she looks up.
 - **A hat in one cel.** The underside of the brim lies behind the head, the rest before it: two parts, `hat` and `brim`. Measure the `band` on the master; a band that is off by a tenth of the hat's width makes the crown lean in a turn.
-The `fang` mouth style keeps the drawn line at closure with extra stroke weight. Positive form lifts the canine side and reveals a single upper tooth as the smile opens; round vowels cover it. Set `ParamMouthOpenY = 0.0` in the game’s `[rest]` for a closed smile.
+The `fang` mouth style keeps the drawn line at closure with extra stroke weight. Positive form lifts the canine side and reveals a single upper tooth as the smile opens; round vowels cover it. Set `ParamMouthOpenY = 0.0` in `[rest]` for a closed smile.
 
 `smirk = 0.25` at top level (only for `mouth = "fang"`; default 0, range 0–0.35) lifts the canine corner of a closed smile by this much of the drawn half-width at full positive form. The other corner lifts a quarter as much. Eases away on opening; at `ParamMouthOpenY` 0.5 or greater, or non-positive form, there is no extra curl. This does not open the mouth or reveal the fang. With `smirk` enabled, the lower lip strip uses mirrored diagonals to avoid folding its margin on a deep nod with the jaw open.
 
@@ -153,7 +166,7 @@ On an arm with explicit joints, `drape = true` lets a wide panel below the cuff 
 
 On `[parts.brow]`, `over = "hair_front"` draws the whole moving brow above the bangs even if its ink is too pale to trigger automatic overlap detection.
 
-`hood = 0.4` on `[parts.lash_up]` (optional, 0–0.5) gives a slanted, half-lidded look under low brows. It draws the lid edges closer together, most towards the nose. Follows the lower of `ParamBrowRY` and `ParamBrowLY` with a small independent contribution per side. Full effect at −1, back to the drawing with both brows at 0 or above. Set both heights in the game's `[rest]` for a habitual look. A smile already raises the lower lid so applies less; a closed eye is unchanged.
+`hood = 0.4` on `[parts.lash_up]` (optional, 0–0.5) gives a slanted, half-lidded look under low brows. It draws the lid edges closer together, most towards the nose. Follows the lower of `ParamBrowRY` and `ParamBrowLY` with a small independent contribution per side. Full effect at −1, back to the drawing with both brows at 0 or above. Set both heights in `[rest]` for a habitual look. A smile already raises the lower lid so applies less; a closed eye is unchanged.
 
 On `[parts.iris]`, `travel` is the maximum horizontal excursion as a fraction of each eye opening’s width (default 0.20). Reduce for narrow, strongly angled eyes.
 
