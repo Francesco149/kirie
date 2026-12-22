@@ -345,7 +345,7 @@ class Via(Free):
         """the braid of the one sleeve (arms_braid.py): the band; its rows and shares for the upper arm and for the forearm; the axes it needs, and where it is"""
         m = p.via; S, E, W = m.S, m.E, m.W; r = self.r1(m); B = self.go[p.key]["band"]; k = self.param(p); mine, far = self.go[p.key]["braid"]
         def cloth(q, V, i): e = turned(q); l = [sum(f(q, j) for _, _, f, _ in does) for j in (0, 1)]; E1 = E + l[0] * (E - S); return bent(seen(V, i, 1 + l[i]) + i * (E1 - E), E1, share(V, S, E, W, r, ("upper", "fore")[i]), e) + rot(sum(f(q, i, V) for *_, f in does), i * e), E1, e
-        B.cloth = cloth
+        B.cloth = cloth; axes = {x: B.keys(K) if x == k else tuple(sorted({0, *sorted(K)[2:-2:2], .5, 1})) if len(K) > 5 else tuple(v for v in K if v in (0, .5, 1)) for x, K in axes.items()}
         def where(q):
             up = float(ss(0, 1, (q[k] - .5) / .5)); w = max([0.0, *[on(q, o) for o in others]]); L, D = mine, far
             for o in others:
