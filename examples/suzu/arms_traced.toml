@@ -9,7 +9,7 @@ wrist = [0.1891, 0.6587]
 part = "her right arm raised in front of her, a cup of bubble tea in the hand"
 hand = "tea"
 hands = []
-through = ["grip_1"]
+through = ["relax", "grip_1", "grip_2"]
 over = "hair"
 depth = [0.0, 0.3, 0.7]
 reach = [0.25, 0.4, 0.5, 0.3]
@@ -24,7 +24,7 @@ part = "her right arm raised, the cup at her mouth, the straw between her lips"
 hand = "tea"                    # the very hand that held it before: on the way to her lips nothing changes but its place, its turn and the straw
 move = [0.102, -0.025]          # where the cup has to be for it: to the right and up of where the hand that was drawn here had it, in half face widths
 lean = 23                       # the straw leans over to her lips, degrees
-through = ["grip_1"]
+through = ["relax", "grip_1", "grip_2"]
 hands = []
 over = "hair"
 depth = [0.0, 0.3, 0.8]
@@ -166,11 +166,19 @@ part = "her right hand opening for a wave: the palm to us, the fingers upright a
 
 [hands.grip_1]
 side = "r"
-wide = 305                      # its wrist, as wide as the others'
+wide = 297                      # its wrist, as wide as that of the hand it leads to
 view = "back"
-elbow = [0.1436, 0.8832]      # in its own design, where the arm is on its way
-wrist = [0.4090, 0.7576]
-part = "her right hand on its way to a grip: its back to us, the four fingers bent round nothing yet, a little apart, the thumb hidden behind them"
+elbow = [0.1138, 0.8658]      # in its own design: where the pose itself has them
+wrist = [0.1891, 0.6587]
+part = "her right hand opening for a cup that is not there yet, its back to us: the index finger high and alone, the middle, ring and little finger close together below it, pointing to the right, four black nails. One fill `hand` whose points begin at the wrist on the left side and run up the back of the hand, over the index, middle, ring and little finger, back to the wrist on the right side. The lines between the fingers are `line_index` (under the index), `line_middle`, `line_ring`; the shades `shade_wrist`, `shade_index`, `shade_middle`, `shade_ring`, `shade_little`; the nails `nail_index`, `nail_middle`, `nail_ring`, `nail_little` with `gleam_index` and so on. There is no thumb to be seen; what shows between the fingers is hair, cloth or the neck, not the hand"
+
+[hands.grip_2]
+side = "r"
+wide = 297                      # its wrist, as wide as that of the hand it leads to
+view = "back"
+elbow = [0.1138, 0.8658]      # in its own design: where the pose itself has them
+wrist = [0.1891, 0.6587]
+part = "her right hand just before it closes round a cup, its back to us: the index finger high and alone, the middle, ring and little finger close together below it, pointing to the right, four black nails. One fill `hand` whose points begin at the wrist on the left side and run up the back of the hand, over the index, middle, ring and little finger, back to the wrist on the right side. The lines between the fingers are `line_index` (under the index), `line_middle`, `line_ring`; the shades `shade_wrist`, `shade_index`, `shade_middle`, `shade_ring`, `shade_little`; the nails `nail_index`, `nail_middle`, `nail_ring`, `nail_little` with `gleam_index` and so on. There is no thumb to be seen; what shows between the fingers is hair, cloth or the neck, not the hand"
 
 [hands.mid]
 side = "r"
@@ -195,11 +203,9 @@ part = "her left hand half turned over, seen from the side of the thumb: the pal
 
 [hands.mug_r_1]
 side = "r"
-wide = 305                      # its wrist, as wide as the others'
+wide = 410                      # its wrist, as wide as that of the hand it leads to
 view = "grip"
-elbow = [0.0350, 1.0021]      # in its own design, where the arm is on its way
-wrist = [0.2991, 0.8750]
-part = "her right hand half closed as if about to take the side of a mug, its back to us: four fingers bent, a little apart, with black nails, the thumb hidden behind them"
+part = "her right hand (on the left of the picture) just before it takes the side of a mug, its back to us: the four fingers softly bent, a little apart, the index highest, four black nails. One fill `hand` whose points begin at the wrist on the left side and run up the back of the hand, over the index, middle, ring and little finger, back to the wrist on the right side. The lines between the fingers are `line_index` (under the index), `line_middle`, `line_ring`; the shades `shade_wrist`, `shade_index`, `shade_middle`, `shade_ring`, `shade_little`; the nails `nail_index`, `nail_middle`, `nail_ring`, `nail_little` with `gleam_index` and so on. There is no thumb to be seen; what shows between the fingers is hair, cloth or the neck, not the hand"
 
 [hands.mug]
 side = "r"
