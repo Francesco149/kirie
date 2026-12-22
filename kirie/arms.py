@@ -163,13 +163,14 @@ def _tuck(h):
     return replace(h, palm=Pic(a, h.palm.box, h.palm.j))
 
 
-def horns(m, W, v, r, steep=45.0):
-    """where a cuff goes round from its near rim to the far one. m: the mask of a forearm with the near rim, W: the wrist, v: the forearm's direction, r: half the cuff's width, all in the mask's own pixels. The near rim runs from one end of the opening to the other; an end is where it has turned to run along the arm. What of the cloth lies past it is a horn
+def horns(m, W, v, steep=45.0):
+    """where a cuff goes round from its near rim to the far one. m: the mask of a forearm with the near rim, W: the wrist, v: the forearm's direction, all in the mask's own pixels. The near rim runs from one end of the opening to the other; an end is where it has turned to run along the arm. What of the cloth lies past it is a horn
     -> polygons, at most one on either side: each begins with the two ends of the cut, the rim's end and the place nearest to it on the outside, no further along the arm than the rim's end"""
     L = cv2.findContours(m.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]
     if not L: return []
-    C = max(L, key=cv2.contourArea)[:, 0].astype(float); X = C - W; t, n = X @ v, X @ np.array([-v[1], v[0]]); near = np.abs(n) < .15 * r
-    if len(C) < 60 or not near.any(): return []
+    C = max(L, key=cv2.contourArea)[:, 0].astype(float); side = np.array([-v[1], v[0]]); X = C - W; t, n = X @ v, X @ side; z = np.abs(n) < 4
+    if len(C) < 60 or not z.any(): return []
+    u = np.arange(-1500, 1500); g = np.round(W + (t[z].max() - .12 * np.ptp(n)) * v + u[:, None] * side).astype(int); ok = (g >= 0).all(1) & (g[:, 0] < m.shape[1]) & (g[:, 1] < m.shape[0]); on = np.zeros(len(u), bool); on[ok] = m[g[ok, 1], g[ok, 0]]; lab, _ = nd.label(on); r = max(8.0, (lab == lab[1500]).sum() / 2 if lab[1500] else 0.0); near = np.abs(n) < .15 * r      # (half the cuff's width, a little below its rim)
     i0 = int(np.flatnonzero(near)[t[near].argmax()]); far = int(3.2 * r); G = np.stack([nd.gaussian_filter1d(c, max(1.0, .035 * r), mode="wrap") for c in C.T], 1); o = []
     for d in (1, -1):
         I = (i0 + d * np.arange(min(far, len(C) // 2))) % len(C); g = G[I]; D = np.gradient(g, axis=0); out = np.sign(np.median((D @ np.array([-v[1], v[0]]))[:max(5, int(.3 * r))])) or 1.0; a = np.degrees(np.arctan2(np.abs(D @ v) * np.sign(D @ v), out * (D @ np.array([-v[1], v[0]])))); side = out * n[I]; up = np.flatnonzero((a > steep) & (side > .35 * r))
@@ -184,7 +185,7 @@ def horns(m, W, v, r, steep=45.0):
 
 def _behind(p, R=6):
     """the cuff's side corners belong behind the hand: they go from the forearm's picture to that of the cuff's inside, which gets a little of what lies this side of the cut as well, so that no gap shows"""
-    f = p.fore; x, y, q = f.box; v = _unit(p.W - p.E); s = sides(f, p.E, p.W - .12 * (p.W - p.E)); r = float(s[-6:].mean()); H = horns(f.a[..., 3] > 128, (p.W - [x, y]) / q, v, r / q)
+    f = p.fore; x, y, q = f.box; H = horns(f.a[..., 3] > 128, (p.W - [x, y]) / q, _unit(p.W - p.E))
     if not H: return
     m = np.zeros(f.a.shape[:2], np.uint8); [cv2.fillPoly(m, [h.round().astype(np.int32)], 1) for h in H]; m = m > 0; al = f.a[..., 3] > 0; near = nd.distance_transform_edt(~m); m |= al & (near < 3) & ~(f.a[..., 3] > 128); lap = al & (near < max(2, round(R * 3 / q))); a = f.a.copy(); a[m] = 0; b = f.a.copy(); b[~(m | lap)] = 0; c = p.cuff      # (the soft edge of the outline goes along)
     if c: x0, y0, x1, y1 = min(x, c.box[0]), min(y, c.box[1]), max(x + q * al.shape[1], c.box[0] + c.box[2] * c.a.shape[1]), max(y + q * al.shape[0], c.box[1] + c.box[2] * c.a.shape[0])
