@@ -26,7 +26,7 @@ from .easel import Board, _far
 from .ground import ground
 from .mannequin import Mannequin, runs
 
-LIM = dict(join=88.0, seam=4.0, sole=.022, level=.012, crotch=.07, tips=.28, pair=.12, wide=(.78, 1.40), foot=(.70, 1.75), under=.12, line=(.70, 1.45), inner=(.45, 1.35), swell=1.75, plain=1.7, dense=1.7, colour=15.0, foreign=1.0, hand=(.80, 1.25), slim=2.0)
+LIM = dict(join=88.0, seam=4.0, sole=.022, level=.012, crotch=.07, tips=.28, pair=.12, wide=(.78, 1.40), foot=(.70, 1.75), under=.12, line=(.70, 1.45), inner=(.45, 1.35), swell=1.75, plain=1.7, dense=1.7, colour=15.0, foreign=1.0, hand=(.80, 1.25), slim=2.0, knee=(.45, .74), calf=1.03, ankle=.74, swell_in=.0020, light=14.0, broad=.24, marks=3, taper=.92, knuckles=2)
 DIGITS = ("thumb", "index", "middle", "ring", "pinky")
 
 
@@ -90,7 +90,7 @@ class Tall(Board):
         """the master, and below its edge what is drawn by now, else the design, else the empty paper with the mannequin"""
         at, k = self.window(frame); k = k * 1000 / n; o = self._ref(frame, n).astype(np.float32); y = np.arange(n) * k + at[1]; x = np.arange(n) * k + at[0]; low = (y >= self.H0 - k)[:, None] | ((x < self.ox) | (x >= self.ox + self.W0))[None]
         if low.any():
-            c, a = self.design.render(at, k, (n, n), 2) if self.design.shapes else (0, np.zeros((n, n), np.float32)); q = o * (1 - a[..., None]) + c; d, A = self.mine(frame, parts, n, q, 2); o = np.where(low[..., None], d, o)
+            c, a = self.design.render(at, k, (n, n), 2) if self.design.shapes and any(p not in self.layers for p in self.mine_) else (0, np.zeros((n, n), np.float32)); q = o * (1 - a[..., None]) + c; d, A = self.mine(frame, parts, n, q, 2); o = np.where(low[..., None], d, o)
             if guide: g = Layer("g"); g.shapes = [Shape(s.id, s.kind, s.P, s.corner, (40, 120, 255), s.on, s.width and [max(1.6 * k, .5 * v) for v in s.width], alpha=0.0 if s.closed else 1.0, span=s.span) for s in self.guide.shapes]; c, a = g.render(at, k, (n, n), 1); a = a * np.where(low, 1.0, 0.0) * (1 - .55 * (A > .5)); o = o * (1 - a[..., None]) + np.array((40, 120, 255)) * a[..., None]
         return o.clip(0, 255).astype(np.uint8)
 
@@ -226,10 +226,11 @@ class Tall(Board):
                 gap = np.flatnonzero((~a[:, cx - 3:cx + 3]).any(1) & a.any(1)); gap = gap[gap * k > m.hip_y - .1 * m.inseam]; c = gap[0] * k if len(gap) else m.floor; self.said["crotch"] = round((c - m.crotch) / m.inseam, 3)
                 if abs(c - m.crotch) > LIM["crotch"] * m.inseam: say(m.cx + ox, m.crotch, 1400., f"the legs part {abs(c - m.crotch) / 1.4:.0f} units {'below' if c > m.crotch else 'above'} the mannequin's crotch")
                 for t, n, lim in ((.2, "thigh", LIM["wide"]), (.42, "knee", LIM["wide"]), (.6, "calf", LIM["wide"]), (.955, "shoe", LIM["foot"])):
-                    y = m.crotch + t * m.inseam; r = a[int(y / k)]; w = [np.ptp(np.flatnonzero(h)) * k if h.any() else 0 for h in (r[:cx], r[cx:])]; g = float(np.interp(t, m.leg[:, 0], m.leg[:, 1])) if t < .9 else .062 * m.tall * m.girth ** .3; self.said[n] = round(np.mean(w) / g, 2)
+                    y = m.crotch + t * m.inseam; r = a[int(y / k)]; w = [np.ptp(np.flatnonzero(h)) * k if h.any() else 0 for h in (r[:cx], r[cx:])]; g = float(np.interp(t, m.leg[:, 0], m.leg[:, 1])) if t < .9 else 2 * m.foot; self.said[n] = round(np.mean(w) / g, 2)
                     for i, q in enumerate("rl"):
                         if not lim[0] <= w[i] / g <= lim[1]: say(m.marks[f"knee_{q}"][0] + ox, y, 1000., f"the {n} on the {'left' if q == 'r' else 'right'} of the picture is {w[i] / 1:.0f} wide at y 500, the mannequin's {g:.0f}")
                     if abs(w[0] - w[1]) > LIM["pair"] * g * (1 if t < .9 else 1.6): say(m.cx + ox, y, 2400., f"the two {'calves' if n == 'calf' else n + 's'} are not of one width: {w[0] / 2.4:.0f} on the left, {w[1] / 2.4:.0f} on the right, at y 500")
+                out += self.shape(a, k)
         if part in ("arm_r", "arm_l"):
             q = part[-1]; tip, w = ys[-1] * k, m.marks[f"fingertips_{q}"]; d = (tip - m.tips) / m.hand; self.said["tips"] = round(d, 2); top = ys[0] * k; cover = [self.small(p) for p in self.above(part)]
             if abs(d) > LIM["tips"] and not pt.get("drape"): say(w[0] + ox, w[1], 1200., f"this arm ends {abs(tip - m.tips) / 1.2:.0f} units {'below' if d > 0 else 'above'} the mannequin's fingertips")
@@ -244,6 +245,33 @@ class Tall(Board):
                 side = np.where(c.any(1)[:, None], a & ~nd.binary_dilation(c, iterations=2), False); rows = np.flatnonzero(c[:, mid].any(1)); xs = np.flatnonzero(c.any(0)); edge = max(min(last[xs[0]:xs[0] + 8].max(), last[xs[-1] - 7:xs[-1] + 1].max()) - 6, rows[0]); side[int(edge):] = False; side = nd.binary_opening(side, iterations=1); self.said["corner"] = int(side.sum())
                 if side.sum() > 12: y_, x_ = np.argwhere(side).mean(0) * k; say(x_, y_, 700., "a corner of it stands out beside the hem of what covers it, above that hem's lower edge. Only the arm hides it, and it comes out when the arm lifts: up there it is narrower than the hem")
                 if d < LIM["under"]: say(m.cx + ox, float(np.median(first[ok])) * k, 1200., "it begins too low: its top goes on under what covers it, by a good hand's width more, closed with a line, or a gap opens at the waist when she leans")
+        return out
+
+    def shape(self, a, k):
+        """is it a leg or a pipe: knee, calf and ankle as shares of the thigh, and an inner contour that swells at the calf"""
+        m = self.man; cx = m.cx + self.ox; out = []; end = min(.82, (m.collar - m.crotch) / m.inseam - .02); T = np.arange(.12, end, .01); N = dict(knee=[], calf=[], ankle=[], inner=[])
+        for i, q in enumerate("rl"):
+            s = (-1, 1)[i]; w, n = [], []
+            for t in T: x = (np.flatnonzero(a[int((m.crotch + t * m.inseam) / k)]) * k - cx) * s; x = x[x > 0]; w.append(np.ptp(x) if len(x) else 0.0); n.append(x.min() if len(x) else 0.0)
+            w, n = nd.gaussian_filter1d(np.array(w, float), 1.5), nd.gaussian_filter1d(np.array(n, float), 1.5); at = lambda u, v: (T >= u) & (T <= v); knee, calf = w[at(.38, .50)].min(), w[at(.50, .68)].max(); thigh = max(w[at(.12, .22)].max(), 1.0); u, v = np.flatnonzero(at(.40, .50)), len(T) - 1; j = u[n[u].argmax()]; line = n[j] + (n[v] - n[j]) * (T - T[j]) / max(T[v] - T[j], 1e-6); swell = float((line - n)[j:].max()) / m.tall; high = end > .78; f = self._at(cx + s * .045 * m.tall, m.crotch + .55 * m.inseam, 2200.0); N["knee"].append(knee / thigh); N["calf"].append(calf / knee); N["ankle"].append(w[-1] / calf); N["inner"].append(swell); side = "left" if q == "r" else "right"; add = lambda x: out.append((100, f, f"proportion: the leg on the {side} of the picture: {x}"))
+            if not LIM["knee"][0] <= knee / thigh <= LIM["knee"][1]: add(f"its knee is {knee / thigh:.2f} of the thigh's width, about .57 is right: a full thigh narrows clearly to the knee, or it is a pipe")
+            if calf / knee < LIM["calf"]: add(f"its calf is {calf / knee:.2f} of the knee's width, 1.1 to 1.2 is right: it swells below the knee, outside a little higher than inside")
+            if w[-1] / calf > LIM["ankle"] + (0 if high else .16): add(f"it is still {w[-1] / calf:.2f} of the calf's width where the shoe begins: it narrows to a slim ankle")
+            if swell < LIM["swell_in"]: add("its inner contour is a straight line from the knee down: the calf swells inwards too, lower than outside, and draws back to the ankle")
+        self.said.update({f"{n}/": round(float(np.mean(v)), 4 if n == "inner" else 2) for n, v in N.items()}); return out
+
+    def sheen(self, part):
+        """light on dark cloth round a limb: broad and quiet, or it is vinyl; and a knee is two short lines, not a scribble"""
+        if part != "legs" or self.cast.parts[part].get("loose") or self.cast.parts[part].get("floor_length"): return []
+        L, m = self.layers[part], self.man; f = (m.cx + self.ox - .55 * m.inseam, m.crotch, 1.1 * m.inseam); lum = lambda c: lab(np.float32([[c]]))[0, 0]; out = []; big = {s.id: s for s in L.shapes if s.kind == "fill" and np.ptp(s.P[:, 1]) > .25 * m.inseam and s.color is not None and lum(s.color)[0] < 40}; worst, thin, n = 0.0, 0, {}
+        for s in L.shapes:
+            if s.kind != "shade" or s.color is None or not any(i in big for i in s.on): continue
+            b = big[next(i for i in s.on if i in big)]; d = lum(s.color) - lum(b.color)
+            if d[0] < 2 or np.ptp(s.P[:, 1]) < .04 * m.inseam: continue
+            n[b.id] = n.get(b.id, 0) + 1; worst = max(worst, float(np.linalg.norm(d)) * s.alpha); z = np.zeros((400, 400), np.uint8); q = np.ptp(s.P, 0).max() / 380; cv2.fillPoly(z, [np.round((s.curve()[0] - s.P.min(0)) / q + 8).astype(np.int32)], 1); wide = 2 * cv2.distanceTransform(z, cv2.DIST_L2, 5).max() * q; y = float(s.P[:, 1].mean()); leg = float(np.interp((y - m.crotch) / m.inseam, m.leg[:, 0], m.leg[:, 1])); thin += not s.blur and wide < LIM["broad"] * leg
+        self.said["light"] = round(worst, 1); knee = [s for s in L.shapes if s.kind == "ink" and abs(float(s.P[:, 1].mean()) - m.knee) < .08 * m.inseam and np.ptp(s.P, 0).max() < 1.2 * m.leg[4, 1]]; left = sum(float(s.P[:, 0].mean()) < m.cx + self.ox for s in knee); marks = max(left, len(knee) - left)
+        if worst > LIM["light"] or thin or any(v > 2 for v in n.values()): out.append((90, f, f"ink: the light on the dark cloth of her legs looks like vinyl: {f'{thin} thin streaks with hard edges' if thin else 'too bright' if worst > LIM['light'] else 'too many pieces'}. One broad, quiet plane a leg, a third of its width, hardly lighter than the cloth (or with `blur`), as on her other clothes"))
+        if marks > LIM["marks"]: out.append((90, f, f"ink: {marks} lines on one knee: two short ones are enough"))
         return out
 
     def ink_(self, part):
@@ -299,12 +327,20 @@ class Tall(Board):
         for d in DIGITS:
             z = mask[d]; r = float(nd.distance_transform_edt(np.pad(z, 1)).max()); c = np.argwhere(z); long = float(np.ptp((c - c.mean(0)) @ np.linalg.svd((c - c.mean(0))[::max(1, len(c) // 500)], full_matrices=False)[2][0])) if len(c) > 50 else 0.0; thin = long / max(2 * r, 1); twin = max((float((z & mask[e]).sum() / max(min(z.sum(), mask[e].sum()), 1)) for e in DIGITS if e != d), default=0); good = thin >= LIM["slim"] and twin < .7 and show.get(d, 0) > (900 if d != "pinky" else 250); n += good
             if not good: out.append((100, f, f"hand: `{d}` " + ("lies on another finger, the same shape twice" if twin >= .7 else f"is a stump: {long:.0f} long and {2 * r:.0f} thick" if thin < LIM["slim"] else "is nearly all covered: nobody sees that it is there")))
-        self.said["digits"] = n; return out
+            ax = np.linalg.svd((c - c.mean(0))[::max(1, len(c) // 500)], full_matrices=False)[2][0]; u = (c - c.mean(0)) @ ax; u = u if ax[0] > 0 else -u; o = (u - u.min()) / max(np.ptp(u), 1); w = lambda a, b: ((o > a) & (o < b)).sum(); r = w(.78, .90) / max(w(.40, .52), 1)
+            if d != "pinky" and r > LIM["taper"]: out.append((100, f, f"hand: `{d}` does not taper: near its tip it is {r:.2f} times as wide as in its middle; .75 is right"))
+        self.said["digits"] = n; box = np.vstack([G[d].P for d in DIGITS]); lo, hi = box.min(0), box.max(0); small = [s for s in L.shapes if s.kind == "ink" and np.ptp(s.P, 0).max() < .16 * m.hand and (s.P >= lo - .1 * m.hand).all() and (s.P <= hi).all()]
+        if len(small) > LIM["knuckles"]: out.append((100, f, f"hand: {len(small)} small lines on it ({', '.join(s.id for s in small[:6])}): knuckles are not drawn on a hand of this size, take them away"))
+        t = G["palm"].curve()[0]; t = t[t[:, 1] < t[:, 1].min() + .03 * m.hand]; over = [s for s in L.shapes[L.shapes.index(G["palm"]) + 1:] if s.kind == "fill" and s not in G.values()]; hid = np.zeros(len(t), bool)
+        for s in over: P = np.float32(s.curve()[0]); hid |= np.array([cv2.pointPolygonTest(P, (float(x), float(y)), False) >= 0 for x, y in t])
+        self.said["wrist"] = round(float(hid.mean()), 2)
+        if hid.mean() < .9: out.append((100, f, "hand: the wrist ends in the open: it goes up into the sleeve or the cuff, which lies over it, and its two sides run on into it without a step"))
+        return out
 
     def extra(self, part, frame=None):
         """all of them on one part. In a frame: only what lies in it"""
         self.said = {}; X = []
-        for g in (self.join, self.proportion, self.ink_, self.palette, self.hand): X += g(part)
+        for g in (self.join, self.proportion, self.ink_, self.sheen, self.palette, self.hand): X += g(part)
         if frame is None: return X
         x, y, s = frame; return [q for q in X if x < q[1][0] + q[1][2] / 2 < x + s and y < q[1][1] + q[1][2] / 2 < y + s] if s < 3000 else X
 
@@ -411,7 +447,7 @@ The mannequin, in pixels of the paper:
 
 REVIEW = """You are an art director with a hard eye for drawing. Before you is a finished character drawing for an animation studio, in flat colours with ink lines. Judge only the figure below the shoulders: arms, hands, clothes, legs, shoes, and how they fit the face and the hair in hand, line and finish. You see it for the first time. Look at the whole, then at windows close enough to judge lines: hands, cuffs, hems, the waist, knees, shoes, the outlines on both sides. A window is a square [x, y, size] shown as 1000 x 1000.
 
-Write down each fault that a viewer would notice with the tool `fault`: the part it belongs to, a window that holds it, and in one or two sentences what is wrong and what it should be instead, with places in units of that window. weight 3: ruins the figure (broken anatomy, a gap, a shape that nobody can read, a part in another style), 2: a viewer sees it at once, 1: only a draughtsman sees it. The worst first, no more than ten, no praise, nothing about taste, pose or the design of the clothes. If the figure is good, write few. Then call `end`."""
+Write down each fault that a viewer would notice with the tool `fault`: the part it belongs to, a window that holds it, and in one or two sentences what is wrong and what it should be instead, with places in units of that window. weight 3: ruins the figure (broken anatomy, a gap, a shape that nobody can read, a part in another style), 2: a viewer sees it at once, 1: only a draughtsman sees it. The worst first, no more than ten, no praise, nothing about taste, pose or the design of the clothes. Hands that hang are seen from the thumb's side: the index finger lies in front, the others behind it and in shade, and that is right. If the figure is good, write few. Then call `end`."""
 
 
 def review(run, dir, by, minutes=12):
