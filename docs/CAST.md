@@ -189,6 +189,9 @@ heads = 5.6                      # how tall she is, in heads with the hair. 5 is
 hands = 0.54                     # only if a coat or a wide skirt hangs lower than the hands: where the fingertips are in whole.png
 ref = true                       # show the painter the original picture as well
 # canvas = [3060, 5440]          # the size of the tall picture asked of the painter (9:16)
+# only for `kirie draw NAME --whole` (docs/DRAW.md); all are worked out if left out:
+# legs = 0.46                    # how high the crotch is, as a share of her height; girth = 1.2: how full hips and legs are (1 = slim to normal); hand = 0.47: a hand as a share of the head's height
+# colours = ["#2A5C8A"]          # colours below the picture's edge that the picture itself does not have
 build = "a 26 year old adult woman, short, soft and chubby: full round hips, thick soft thighs"
 wear = "Below the sweater: a short black pleated skirt. Black thigh-high stockings ... The sleeves end in wide cuffs at the wrists."
 

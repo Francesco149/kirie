@@ -110,14 +110,19 @@ What the master shows is judged as above. What nobody has drawn before has nothi
 | | Limit | Catches |
 |---|---|---|
 | join | 88 % | a line or a colour that ends at the picture's lower edge, or goes on there in another place, direction or width; a straight cut in the colour |
-| proportion | soles 2.2 % of the leg, both on one line; limbs .78 to 1.4 of the mannequin's width, left and right within 12 % | legs too short or too long, one longer than the other, a thigh like a pipe; an arm whose cap shows; a skirt that begins too low or stands out beside the hem over it |
-| ink | outline .7 to 1.45 of the master's, lines inside .45 to 1.35 (skirt, legs: 2) | a heavier hand below the edge than above it; a large place with nothing in it; a scribble |
+| proportion | soles 2.2 % of the leg, both on one line; fingertips 17 % of a hand; limbs .78 to 1.4 of the mannequin's width, left and right within 12 % | legs too short or too long, one longer than the other; an arm whose cap shows; a skirt that begins too low or stands out beside the hem over it |
+| the leg's shape | knee .45 to .74 of the thigh, calf 1.03 of the knee or more, ankle .74 of the calf or less, an inner contour that swells | a leg like a pipe |
+| ink | outline .7 to 1.45 of the master's, lines inside .45 to 1.35 (skirt, legs: 2) | a heavier hand below the edge than above it; a large place with nothing in it; a scribble (1.25 times as much line in one place as the drawing has anywhere) |
+| light on dark legs | at least a quarter of the leg wide, close to the cloth's own tone, two a leg | thin bright streaks: vinyl |
 | palette | 1 % of the paint | a colour the drawing does not have and the character file does not name (`[whole] colours = ["#..."]`) |
-| hand | palm and five digits, each a slim shape of its own; .8 to 1.25 of the mannequin's length | a missing finger, one finger twice, a stump, a paw |
+| hand | palm and five digits, each a slim shape of its own that tapers; .8 to 1.25 of the mannequin's length; the wrist under the cuff; two small lines at most | a missing finger, one finger twice, a stump, a paw, drawn knuckles, a wrist that ends in the open |
 
 `[body.arm_r] hand = "hidden"` for a hand that nobody sees; `loose = true` or `floor_length = true` on the legs for a robe, whose width says nothing about a leg.
 
 The cels go to `body/cels` and `legs/cels` with the numbers the rig asks for (`sheet.json`, `whole.json`: elbows and wrists too). The two sheets' pictures are made from the parts themselves, so `restack` cannot fail there: it proves nothing for a drawn figure. The gates above do.
+
+**What it takes.** Suzu (black skirt, stockings, laced shoes) on her drawn upper body: 38 minutes and $12.40 with Opus medium and high, both reviews included; two asked changes afterwards 25 cents each. Without the reviews all her parts were there after 30 minutes. Kasumi (a kimono with camellias) under a **painted**
+upper body, traced instead of taken: 46 minutes, $10, no review. The hand and the legs are as good as the mannequin's: a better hand in `prompts/hand.txt` helps every character after it.
 
 ## Who draws, and what it costs
 
