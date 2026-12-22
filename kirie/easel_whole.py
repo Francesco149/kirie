@@ -133,7 +133,7 @@ class Tall(Board):
             for s in S: s = copy.deepcopy(s); s.P = (s.P - c) @ R + c + d; s.rimw = None if s.rimw is None else s.rimw * z; s.to = s.to and (s.to[0], *[tuple((np.array(q) - c) @ R + c + d) for q in s.to[1:]]); out.append(s)
             return out
         if t[0] != "take": return None
-        src = dict(upper=self.upper, guide=self.guide, design=self.design).get(t[1] if len(t) > 1 else "") or (L if len(t) > 1 and t[1] == part else self.layers.get(t[1] if len(t) > 1 else ""))
+        src = self.sources().get(t[1] if len(t) > 1 else "") or (L if len(t) > 1 and t[1] == part else self.layers.get(t[1] if len(t) > 1 else ""))
         if src is None or len(t) < 3: raise ValueError("`take FROM IDS [#RRGGBB] [mirror X]`: FROM is `upper`, `guide` or a part that is drawn")
         S = self._named(src, t[2]); ids = {s.id for s in S}
         if not S: raise ValueError(f"`{t[1]}` has nothing called {t[2]}: {', '.join(s.id for s in src.shapes[:60])}")
@@ -145,6 +145,8 @@ class Tall(Board):
             if X is not None: s.P = s.P * [-1, 1] + [2 * X, 0] if len(s.P) else s.P; s.to = s.to and (s.to[0], *[(2 * X - q[0], q[1]) for q in s.to[1:]])
             out.append(s)
         return out
+
+    def sources(self): return dict(upper=self.upper, guide=self.guide, design=self.design)
 
     def _under(self, s, hid):
         P = s.curve()[0]
@@ -284,13 +286,11 @@ class Tall(Board):
         if len(W) > 60:
             v = float(np.median(W)) / self.inner; self.said["inner"] = round(v, 2)
             if not LIM["inner"][0] <= v <= LIM["inner"][1] * (1 if part in ("body", "arm_r", "arm_l") else 1.5): out.append((95, f, f"ink: below the edge the lines inside your forms are {v:.1f} times as heavy as the drawing's. Its folds, ribs and braids are drawn {self.inner:.0f} pixels wide, {self.inner / f[2] * 1000:.1f} units in this frame, only the outline round the whole is {self.outline:.0f}"))
+        self.measure()
         if self.drawn:
-            if not hasattr(self, "most"): self.most = max(self._strokes(q, 0)[0] for q in (self.upper, *[q for p, q in self.layers.items() if p not in self.mine_ and not self.tile(p)]))
             v, (x, y) = self._strokes(L, self.H0); self.said["strokes"] = round(v / self.most, 2)
             if v > LIM["strokes"] * self.most: out.append((90, self._at(x, y, 700.), f"ink: a scribble: {v / self.most:.1f} times as much line in one place here as anywhere in the drawing. Fewer and clearer shapes"))
         k = 5; w, h = self.W // k, self.H // k
-        if not hasattr(self, "still"):                                                     # the master's own: how large its largest plain place is, how dense its densest lines
-            g = cv2.resize(self.M[:self.H0, self.ox:self.ox + self.W0], (self.W0 // k, self.H0 // k), interpolation=cv2.INTER_AREA); her = np.abs(g.astype(int) - self.bg).max(-1) > 10; E = self._forms(g); self.still = float(np.percentile(_far(E | ~her)[nd.binary_erosion(her, iterations=3)], 99.95)) * k; d = cv2.blur(E.astype(np.float32), (101, 101)) / np.maximum(cv2.blur(her.astype(np.float32), (101, 101)), .3); self.busy = float(np.percentile(d[her], 99))
         C, A = np.empty((h, w, 3), np.float32), np.zeros((h, w), np.float32); C[:] = self.bg; c, a = L.render((0, 0), k, (w, h), 2); C = C * (1 - a[..., None]) + c; z = a > .5; z[:self.H0 // k] = False
         for p in self.above(part):
             if p in self.mine_: z &= self.layers[p].render((0, 0), k, (w, h), 1)[1] < .5
@@ -300,6 +300,12 @@ class Tall(Board):
         b = cv2.blur((E & z).astype(np.float32), (101, 101)) / np.maximum(cv2.blur(z.astype(np.float32), (101, 101)), .3); b = np.where(z, b, 0); j = np.unravel_index(int(b.argmax()), b.shape); v = float(np.percentile(b[z], 99)) / self.busy; self.said["dense"] = round(v, 2)
         if v > LIM["dense"]: out.append((90, self._at(j[1] * k, j[0] * k, 700.), "ink: too many lines in one place here, a scribble: fewer and clearer shapes"))
         return out
+
+    def measure(self, k=5):
+        """the master's own: how much line there is in its busiest place, how large its largest plain place is, how dense its densest lines"""
+        if self.drawn and not hasattr(self, "most"): self.most = max(self._strokes(q, 0)[0] for q in (self.upper, *[q for p, q in self.layers.items() if p not in self.mine_ and not self.tile(p)]))
+        if not hasattr(self, "still"):
+            g = cv2.resize(self.M[:self.H0, self.ox:self.ox + self.W0], (self.W0 // k, self.H0 // k), interpolation=cv2.INTER_AREA); her = np.abs(g.astype(int) - self.bg).max(-1) > 10; E = self._forms(g); self.still = float(np.percentile(_far(E | ~her)[nd.binary_erosion(her, iterations=3)], 99.95)) * k; d = cv2.blur(E.astype(np.float32), (101, 101)) / np.maximum(cv2.blur(her.astype(np.float32), (101, 101)), .3); self.busy = float(np.percentile(d[her], 99))
 
     def _strokes(self, L, y0):
         """how much line there is in the busiest square of 500 pixels, in pixels, and where"""
@@ -463,11 +469,16 @@ Write down each fault that a viewer would notice with the tool `fault`: the part
 
 def review(run, dir, by, minutes=12):
     """-> the faults, heaviest first"""
+    B = Tall(run, dir=dir); D = B.dir / "_review"; D.mkdir(exist_ok=True); return ask_review(D, REVIEW, f"The picture is {B.W} x {B.H} pixels. Its parts, back to front: {', '.join(p for p in B.mine_ if p in B.layers)}. Her: {B.cast.opt('whole', {}).get('build', 'an adult')}. She wears: {B.cast.opt('whole', {}).get('wear', '')} What lies above y {B.H0} is approved and stays as it is, folds and shadows too: look at it to know the hand, and write down only what is wrong below that height, or where a line does not go on well across it.", [str(B.cast.run), "--dir", dir], by, minutes)
+
+
+def ask_review(D, rules, ask, args, by, minutes=12):
+    """a session that sees the finished picture and nothing else -> (its faults, dollars)"""
+    import os
     from .easel_run import claude
-    B = Tall(run, dir=dir); D = B.dir / "_review"; D.mkdir(exist_ok=True); out = D / "faults.json"; out.write_text("[]"); kind, model, effort = by.split(":"); srv = [sys.executable, "-m", "kirie.easel_whole", str(B.cast.run), "--dir", dir, "--serve-review", str(out)]
-    ask = f"The picture is {B.W} x {B.H} pixels. Its parts, back to front: {', '.join(p for p in B.mine_ if p in B.layers)}. Her: {B.cast.opt('whole', {}).get('build', 'an adult')}. She wears: {B.cast.opt('whole', {}).get('wear', '')} What lies above y {B.H0} is approved and stays as it is, folds and shadows too: look at it to know the hand, and write down only what is wrong below that height, or where a line does not go on well across it."; cfg = D / "mcp.json"; cfg.write_text(json.dumps(dict(mcpServers=dict(easel=dict(command=srv[0], args=srv[1:], env=dict(PYTHONPATH=str(ROOT))))))); import os
+    out = D / "faults.json"; out.write_text("[]"); kind, model, effort = by.split(":"); srv = [sys.executable, "-m", "kirie.easel_whole", *args, "--serve-review", str(out)]; cfg = D / "mcp.json"; cfg.write_text(json.dumps(dict(mcpServers=dict(easel=dict(command=srv[0], args=srv[1:], env=dict(PYTHONPATH=str(ROOT)))))))
     if kind != "claude": print("  (the review needs a claude drawer: left out)"); return [], 0.0
-    r = subprocess.run([claude(), "-p", ask, "--system-prompt", REVIEW, "--model", model, "--effort", effort, "--tools", "", "--mcp-config", str(cfg), "--strict-mcp-config", "--allowedTools", "mcp__easel__look,mcp__easel__fault,mcp__easel__end", "--setting-sources", "", "--disable-slash-commands", "--output-format", "json", "--no-session-persistence"], cwd=D, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=minutes * 60, env={**{k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC"))}, "MCP_TOOL_TIMEOUT": "120000"})
+    r = subprocess.run([claude(), "-p", ask, "--system-prompt", rules, "--model", model, "--effort", effort, "--tools", "", "--mcp-config", str(cfg), "--strict-mcp-config", "--allowedTools", "mcp__easel__look,mcp__easel__fault,mcp__easel__end", "--setting-sources", "", "--disable-slash-commands", "--output-format", "json", "--no-session-persistence"], cwd=D, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=minutes * 60, env={**{k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "ANTHROPIC"))}, "MCP_TOOL_TIMEOUT": "120000"})
     try: cost = json.loads(r.stdout).get("total_cost_usd") or 0.0
     except ValueError: cost = 0.0; print(f"  review: {r.stderr[-300:]}")
     return sorted(json.loads(out.read_text()), key=lambda f: -(f.get("weight") or 1)), cost
@@ -580,7 +591,7 @@ def main(a):
 
 if __name__ == "__main__":
     if "--serve-review" in sys.argv:
-        ap = argparse.ArgumentParser(); ap.add_argument("run"); ap.add_argument("--dir"); ap.add_argument("--serve-review"); a = ap.parse_args(); import pathlib
-        fr = easel.FRAME; easel.serve(lambda: Review(Tall(a.run, dir=a.dir), pathlib.Path(a.serve_review)), f"{a.serve_review}.log", [dict(name="look", description="See a square window of the picture as 1000 x 1000 pixels. Several at once are fine.", inputSchema=dict(type="object", properties=dict(frame=fr), required=["frame"])),
+        ap = argparse.ArgumentParser(); ap.add_argument("run"); ap.add_argument("--dir"); ap.add_argument("--serve-review"); ap.add_argument("--arms"); a = ap.parse_args(); import pathlib; from . import easel_arms
+        fr = easel.FRAME; easel.serve(lambda: Review(easel_arms.Raised(a.run, a.arms, dir=a.dir) if a.arms else Tall(a.run, dir=a.dir), pathlib.Path(a.serve_review)), f"{a.serve_review}.log", [dict(name="look", description="See a square window of the picture as 1000 x 1000 pixels. Several at once are fine.", inputSchema=dict(type="object", properties=dict(frame=fr), required=["frame"])),
             dict(name="fault", description="Write one fault down.", inputSchema=dict(type="object", properties=dict(part=dict(type="string", description="its name alone, as in the list of parts"), frame=fr, words=dict(type="string"), weight=dict(type="integer", minimum=1, maximum=3)), required=["part", "frame", "words", "weight"])), dict(name="end", description="You are finished.", inputSchema=dict(type="object", properties={}))])
     else: from .easel_all import main as all_; all_([*sys.argv[1:], "--whole"])

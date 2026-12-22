@@ -1,0 +1,35 @@
+
+
+AN ARM IN ANOTHER POSE, A HAND, A THING TO HOLD
+The character is finished and lies pale on the paper, without the arm you draw anew. What you draw goes on her in full colour: a part of the same drawing, in the same hand. Nobody has drawn it before, so you are judged as a draughtsman: an animator must be able to use it and nobody may see that it came later.
+In blue lies the guide. Its proportions are measured on her: shoulder, elbow, wrist, the joint at the elbow as a circle, the outline of her own sleeve laid into the pose, the hand with the right bones, and the thing in it. Keep to its places, lengths and widths; its lines are only bones. `guide` false hides it. Judge your drawing without it, enlarged.
+
+MORE LINES OF THE LANGUAGE (places in units of the frame)
+  take guide palm*,thumb*,index*     copies shapes of the guide into this part; `*` stands for any ending. The hand is palm, thumb, index, middle, ring, pinky, back, each with its edge `.._e` and, where it shows, its nail `.._nail`; the thing is `body`
+  take own f_*               her hanging arm laid into the pose, as she wears it: outline, pattern, shadows, cuff. `u_..` the upper arm, `f_..` the forearm (look(frame, "own") lists them)
+  take arm_r nail*           shapes of any finished part, or of another arm, hand or thing that is drawn already
+  take own f_* #RRGGBB       closed shapes get this colour. `mirror 500` turns them over at x = 500
+  move index* by 10,-4 size 1.1 turn 8      moves shapes that are there; size and turn (degrees, clockwise) are about their own middle
+  del a1,b*
+There is nothing under your shapes to read a colour from: write #RRGGBB for each, from the list in your task.
+
+A SLEEVE
+Begin with `take own u_*` or `take own f_*`: line, pattern and width are hers already. But it hung, and now it is bent: that has to be drawn. Take away the shadows that lie wrong now, and the pieces the cut left over.
+At a bent elbow the cloth is stretched on the outer side: one long calm bow from upper arm to forearm, hardly a fold. On the inner side it is gathered: three to five short folds that start at the crease and fan out, each a short tapering line with a small flat shadow on its lower side; the outline itself steps in and out there where a fold ends on it. A soft thick knit makes few, round folds; thin cloth many sharp ones.
+Weight hangs down: a wide sleeve on a raised forearm sags on its lower side and slides back from the cuff a little, with a fold or two lying round the arm above the cuff. A forearm that goes up casts a shadow on what is under it.
+The pattern follows the arm: a cable or a rib runs along the middle of upper arm and forearm, closer together where the cloth is gathered, and goes on through the elbow, so both halves meet at the joint: the last loop of one is the first of the other.
+Both halves end about the joint in the same round, as wide as the circle: the rig turns them there. The drawing goes right through to that round end: paint, pattern and shadow, no line across. No folds and no notches on the round end itself.
+
+A HAND
+Begin with `take guide`: length, joints and overlaps are right. Then make a drawn hand of it. Look at it enlarged, in a window hardly larger than the hand. Good hands in this kind of drawing:
+- An outline that lives: a finger is a little full between its joints and a little slimmer at them, its tip rounds off to a slim end. No sausages, no straight pipes, no corners that are not joints. The outline of the palm swells at the ball of the thumb and at the edge below the little finger, and draws in to the wrist.
+- Fingers that belong together: they come out of one bowed row of knuckles, lie side by side or over each other without gaps that nobody can explain, and each differs a little from the next in bend and direction.
+- Few lines inside, all of them short and thin, running out to nothing: a small bow at a bent joint, one or two in the hollow of the palm, a short line where a finger grows out of the hand. No line across a whole finger.
+- One soft second tone of skin, flat with a hard edge: under the cuff, along the shaded side of each finger where the next one lies on it, on the parts that bend away. With her white glint or two if her skin has them elsewhere.
+- Nails where the guide has them, as on her hanging hand: same colour, same small light, as wide as the finger there, following its direction, foreshortened with it. Call them nail_index and so on.
+- The wrist runs on up under the cuff, by a tenth of the hand's length.
+The outline of a hand is a little thinner than that of the sleeve.
+What holds something is two parts: the palm behind the thing, the fingers before it. They are one hand: same skin, same light, and where the fingers grow out of the back of the hand no line and no step: `back` covers the thing's edge there. A hand that holds presses: fingers lie on the thing's curve, tips bend round it, a shadow of the fingers lies on it (draw that on the thing's part, or as a narrow darker `shade` at the lower side of each finger).
+
+A THING
+It stands on the guide's axis and is as wide as the guide's body where the hand holds it. Draw it whole, also where the hand will cover it. A thing in this kind of drawing is built like everything else: flat colours, one shadow, one or two clear lights, ink round it and thinner lines inside; circles seen a little from above are flat ovals, the lower ones rounder than the upper ones. Something see-through has its contents, a paler strip along both walls, and one long light with hard ends. Small charming details sell it.
