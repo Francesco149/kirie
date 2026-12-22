@@ -129,7 +129,12 @@ def _side(m, p):
 
 def _inked(p):
     """the upper arm goes on under the forearm, where the drawing had no edge to show: when the arm opens that edge is seen, and wants its ink like every other"""
-    a = p.upper.a.copy(); al = a[..., 3] > 128; w = .8 * ink_width(p.fore.a) * p.fore.box[2] / p.upper.box[2]; d = nd.distance_transform_edt(np.pad(al, 1))[1:-1, 1:-1]; rgb = a[..., :3].astype(float); lum = rgb @ [.3, .59, .11]; ink = np.percentile(rgb[al], 1, 0); dark = nd.binary_dilation(al & (lum < 45) & (d < 1.6 * w), iterations=2); edge = al & ~dark; k = np.clip(w - d + .5, 0, 1)[..., None] * edge[..., None]; a[..., :3] = (rgb * (1 - k) + ink * k).round(); p.upper = Pic(a, p.upper.box, p.upper.j)
+    p.upper = Pic(_edge_ink(p.upper.a.copy(), .8 * ink_width(p.fore.a) * p.fore.box[2] / p.upper.box[2]), p.upper.box, p.upper.j)
+
+
+def _edge_ink(a, w, where=None):
+    """a line of this width along every edge of a cel that has none (where: only there)"""
+    al = a[..., 3] > 128; d = nd.distance_transform_edt(np.pad(al, 1))[1:-1, 1:-1]; rgb = a[..., :3].astype(float); lum = rgb @ [.3, .59, .11]; ink = np.percentile(rgb[al], 1, 0); dark = nd.binary_dilation(al & (lum < 45) & (d < 1.6 * w), iterations=2); edge = al & ~dark if where is None else al & ~dark & where; k = np.clip(w - d + .5, 0, 1)[..., None] * edge[..., None]; a[..., :3] = (rgb * (1 - k) + ink * k).round(); return a
 
 
 def _tuck(h):
@@ -137,6 +142,7 @@ def _tuck(h):
     a = h.palm.a.copy(); x, y, q = h.palm.box; yy, xx = np.nonzero(a[..., 3] > 0); X = np.c_[xx, yy] * q + [x, y] - h.W; t, s = X @ h.dir, X @ np.array([-h.dir[1], h.dir[0]]); near = np.abs(t) < 12
     if near.sum() < 20: return h
     lo, hi = s[near].min(), s[near].max(); r = (hi - lo) / 2; out = (t < 0) & (np.hypot(t, s - (lo + hi) / 2) > r); a[yy[out], xx[out]] = 0
+    k = np.hypot(t, s - (lo + hi) / 2) < 1.12 * r; near = np.zeros(a.shape[:2], bool); near[yy[k & (t < .35 * r)], xx[k & (t < .35 * r)]] = True; a = _edge_ink(a, ink_width(h.palm.a), near)      # (and has a line there: it may be seen against her own skin)
     from dataclasses import replace
     return replace(h, palm=Pic(a, h.palm.box, h.palm.j))
 
