@@ -3,6 +3,8 @@
 An arm that is drawn piece by piece, sleeve, hand, cup, comes out right in every measure and stiff as a whole. So the pose is one drawing first: the finished figure at rest and the user's own picture (for how her hands and sleeves look) go to an image model with what
 [arms.POSE] in the character file says, and everything but the arm has to stay as it is. The picture is laid on the figure by what did not change, enlarged, and kept as arms/design/POSE.png with its window in master pixels beside it. `kirie draw NAME --arms` traces it.
 
+Hands come out too slim at first. When one is right, keep it cut out as arms/design/hand.png: it goes along as the model for all others, and they belong to one person.
+
 Any picture in the framing of arms/design/base.png does as well (`--file`): an artist's, one from a chat window."""
 import argparse, json, shutil, sys
 from pathlib import Path
@@ -15,7 +17,8 @@ SAY = """Picture 1 is a finished character drawing on a flat backdrop. Picture 2
 
 Redraw picture 1 exactly: the same framing, size and place of everything, the same face looking at us with the same expression, the same hair, clothes and jewellery, the same line weight, flat colours and flat backdrop. Change ONLY this: {what}
 
-Correct anatomy: exactly five fingers on each hand, exactly two arms; the gesture natural and relaxed, no two fingers bent alike, the wrist as broad as in picture 2. Nothing else in the picture changes, nothing is added, no text."""
+Correct anatomy: exactly five fingers on each hand, exactly two arms; the gesture natural and relaxed, no two fingers bent alike. The hands are as full as in picture 2: not thin and bony, not swollen either; the fullness sits in the palm, the wrist and the roots of the fingers, the fingers taper gently and bend at their joints. Nothing else in the picture changes, nothing is added, no text."""
+LIKE = """ Picture 3 is one of her hands as it came out best: every hand is of this kind, in size, fullness, finger, nail and line."""
 WHO = dict(r="her right arm (on the LEFT side of the picture)", l="her left arm (on the RIGHT side of the picture)", both="both of her arms")
 
 
@@ -69,4 +72,4 @@ def make(cast, pose, words="", take=0, painter=None, file=None):
     from .painter import Painter
     at, box = base(cast); what = asked(cast, pose, words)
     if file: return keep(cast, pose, file, box, at)
-    refs = [at, cast.run / "ref.png"]; f = Painter(painter, cast.run, role="master").paint(SAY.format(what=what), refs, size="2k", aspect="3:4", take=take, label=f"design_{pose}"); return keep(cast, pose, f, box, at)
+    refs = [at, cast.run / "ref.png"]; h = cast.run / "arms/design/hand.png"; say = SAY.format(what=what) + (LIKE if h.exists() else ""); refs += [h] if h.exists() else []; f = Painter(painter, cast.run, role="master").paint(say, refs, size="2k", aspect="3:4", take=take, label=f"design_{pose}"); return keep(cast, pose, f, box, at)
