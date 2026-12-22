@@ -122,8 +122,8 @@ def _kind(c):
     from .arms_free import Free; return Free if arms.load(c)[0][0].free else arms.Rig
 def _all(name, fn):
     """a function of arms.py, spoiled wherever it was imported to"""
-    from . import arms_free
-    for m in (arms, arms_free): hasattr(m, name) and setattr(m, name, fn)
+    from . import arms_free, arms_via
+    for m in (arms, arms_free, arms_via): hasattr(m, name) and setattr(m, name, fn)
 def ape(c): p = _first(c); f = c.run / "arms" / p.name / "fore.png"; k = 1.4; im = Image.open(f); im.resize((im.width, int(im.height * k))).save(f); _json(c, f"{p.name}/fore.json", W=lambda j: [j["W"][0], j["at"][1] + k * (j["W"][1] - j["at"][1])], E=lambda j: [j["E"][0], j["at"][1] + k * (j["E"][1] - j["at"][1])]); _json(c, f"{p.name}/upper.json", E=lambda j: json.loads((c.run / "arms" / p.name / "fore.json").read_text())["E"])      # the forearm drawn half as long again
 def giant(c): h = _first(c).hand; _json(c, f"hands/{h}/palm.json", px=lambda j: 1.7 * j["px"], width=lambda j: 1.7 * j["width"], W=lambda j: [a + 1.7 * (w - a) for a, w in zip(j["at"], j["W"])])      # a hand from another drawing
 def pale(c): f = c.run / "arms/hands" / _first(c).hand / "palm.png"; a = rgba(f).copy(); z = a[..., :3].min(-1) > 100; a[z, :3] = (232, 236, 240); Image.fromarray(a, "RGBA").save(f)
@@ -137,10 +137,15 @@ def jumping(c):
     if _kind(c) is not arms.Rig:
         K = _kind(c); u = K._pose
         def there(s, p, *a): g = s.go[p.key]; d, g["d"] = g["d"], (0.0, 0.0); u(s, p, *a); g["d"] = d
-        K._pose = there; return
+        K._pose = there; from .arms_via import Via; v = Via._pose
+        def drawn(s, p, *a):                                                               # (and the one sleeve is there as it was drawn, wherever the hanging arm has come)
+            g = s.go[p.key]
+            if s.one(p): c = g["curve"]; g["curve"] = [lambda x, f=f: f(max(x, .5)) for f in c]; v(s, p, *a); g["curve"] = c
+            else: v(s, p, *a)
+        Via._pose = drawn; return
     t = arms.Rig._pose; arms.Rig._pose = lambda s, p, A, mid, sh, el, hub, *a: t(s, p, A, mid, sh, el, (0.0, 0.0), *a)      # the drawn arm is there at once, at its place
 def unled(c): _all("lead", lambda *a: (0.0, 0.0, 1.0, 1.0))                    # the hand neither goes where it is led nor travels in a turn
-def taffy(c): t = arms.pull; _all("pull", lambda V, A, B, k, *a: t(V, A, B, k ** 3, *a))
+def taffy(c): t = arms.pull; _all("pull", lambda V, A, B, k, *a, **w: t(V, A, B, k ** 3, *a, **w))
 def buried(c): t = arms.Rig.lowers; arms.Rig.lowers = lambda s, over: [t(s, o) for o in arms.OVER] if over == "body" else None      # every raised arm goes behind her hair
 def sliding_cup(c): t = arms.Rig.mesh; arms.Rig.mesh = lambda s, id, a, box, parent, tex=None, put=None, move=None, step=None: t(s, id, a, box, parent, tex, put, ({"ParamBodyAngleX": (-10, 0, 10)}, lambda q, V: V + [6 * q["ParamBodyAngleX"], 0]) if "_thing" in id else move)
 def spilling(c): t = arms.Rig._turn; arms.Rig._turn = lambda s, id, parent, at, ax, fn: t(s, id, parent, at, ax, (lambda q: 0.0) if id.startswith("Level") else fn)      # the wrist does not give way: the cup tips with the arm
@@ -149,15 +154,16 @@ def popping(c): _all("FADE", .02); _all("SHOW", .01); _all("POP", ((0, .1), (.3,
 def unpaired(c): K = _kind(c); t = K._both; n = arms.lead; K._both = lambda s, *a: (_all("lead", lambda *b: (0.0, 0.0, 1.0, 1.0)), t(s, *a), _all("lead", n))[1]      # the arms do not reach for what both hands hold. (Restored as soon as the rotations are made)
 def pinned(c):
     """upper arm and forearm each turn stiffly about the elbow, as if it were a pin: what met there comes apart"""
-    from . import arms_free; arms_free.share = lambda V, S, E, W, r, part=None, soft=None: np.full(len(V), 0.0 if part == "upper" else 1.0) if part else ((V - E) @ (arms._unit(W - E) - arms._unit(S - E)) > 0).astype(float)
+    _all("share", lambda V, S, E, W, r, part=None, soft=None: np.full(len(V), 0.0 if part == "upper" else 1.0) if part else ((V - E) @ (arms._unit(W - E) - arms._unit(S - E)) > 0).astype(float))
 def kinked(c):
     """the bend is so short that the cloth inside it lies over itself"""
-    from . import arms_free; t = arms_free.share; arms_free.share = lambda V, S, E, W, r, part=None, soft=None: t(V, S, E, W, .12 * r, part)
+    from . import arms_free; t = arms_free.share; _all("share", lambda V, S, E, W, r, part=None, soft=None: t(V, S, E, W, .12 * r, part))
 def cut_off(c):
     """the upper arms end where their forearms begin: nothing was drawn underneath"""
-    for p in arms.load(c)[0]:
+    L = arms.load(c)[0]
+    for n, p in [(p.name, p) for p in L] + [(p.via_name, p.via) for p in L if p.via and p.side == c.t["arms"][p.via_name].get("side", "r")][:1]:
         u, o = p.upper, p.fore; q = "_l" if p.both and p.side == "l" else ""; a = u.a.copy(); M = np.float32([[o.box[2] / u.box[2], 0, (o.box[0] - u.box[0]) / u.box[2]], [0, o.box[2] / u.box[2], (o.box[1] - u.box[1]) / u.box[2]]]); m = cv2.warpAffine((o.a[..., 3] > 128).astype(np.uint8), M, a.shape[1::-1], flags=cv2.INTER_NEAREST) > 0; a[nd.binary_erosion(m, iterations=6)] = 0
-        if (a[..., 3] > 128).any(): Image.fromarray(a, "RGBA").save(c.run / "arms" / p.name / f"upper{q}.png")
+        if (a[..., 3] > 128).any(): Image.fromarray(a, "RGBA").save(c.run / "arms" / n / f"upper{q}.png")
 def overbent(c):
     """the hanging arm goes nearly all of the way before the drawn one takes over: bent double, its cloth lies on its face"""
     from .arms_free import Free; t = Free.match; Free.match = lambda s, *a: (t(s, *a), (.98, .98))[1]
@@ -179,7 +185,7 @@ def spiky(c):
     arms._tuck = lambda h: h
     for p in arms.load(c)[0]:
         h = p.hand; f = c.run / f"arms/hands/{h}/palm.png"; a = rgba(f).copy(); j = json.loads(f.with_suffix(".json").read_text()); d, n = np.array(j["dir"]), np.array([-j["dir"][1], j["dir"][0]]); m = 260; b = np.zeros((a.shape[0] + 2 * m, a.shape[1] + 2 * m, 4), np.uint8); b[m:-m, m:-m] = a; w = j.get("wrist", 300) * .72; W = (np.array(j["W"]) - j["at"]) / j["px"] + m; q = np.array([W + s * n * w + t * d for s, t in ((-1, 20), (1, 20), (1, -190), (-1, -190))]); e = b.copy(); cv2.fillConvexPoly(e, np.round(q).astype(np.int32), (253, 201, 188, 255)); e[b[..., 3] > 128] = b[b[..., 3] > 128]; Image.fromarray(e, "RGBA").save(f); _json(c, f"hands/{h}/palm.json", at=lambda j: [v - m * j["px"] for v in j["at"]])
-def misplaced(c): p = _first(c); _json(c, f"{p.name}/fore.json", at=lambda j: [j["at"][0] + 60, j["at"][1]])      # the forearm does not lie where the picture has it
+def misplaced(c): p = _first(c); _json(c, f"{p.via_name if p.via and not p.both and p.sleeve != 'own' else p.name}/fore.json", at=lambda j: [j["at"][0] + 60, j["at"][1]])      # the forearm does not lie where the picture has it
 def stalk(c):
     """a small hand on a thin wrist in the same sleeve"""
     h = next(p.hand for p in arms.load(c)[0] if json.loads((c.run / f"arms/hands/{p.hand}/palm.json").read_text()).get("view") in ("palm", "back"))      # (of a hand round a cup nobody can say how long it is)
@@ -202,7 +208,7 @@ def flipped(c):
 def ghostly(c): _kind(c).pops = lambda s, h: False                             # what should pop out of her hand fades in: half transparent for some frames
 def limp(c):
     """no hand turns in its wrist to meet the other one: where the drawing changes it points elsewhere from one frame to the next"""
-    from .arms_free import Free; t = Free._turn; Free._turn = lambda s, id, parent, at, ax, fn: t(s, id, parent, at, ax, (lambda q: 0.0) if id.startswith("Wrist") and ("_comes" in id or "_to_" in id or "_meets" in id or id.startswith("Wrist_go") and not id.endswith(("_at", "_hand"))) else fn)
+    from .arms_free import Free; t = Free._turn; Free._turn = lambda s, id, parent, at, ax, fn: t(s, id, parent, at, ax, (lambda q: {"angle": 0.0, **({"opacity": v["opacity"]} if isinstance(v := fn(q), dict) and "opacity" in v else {})}) if id.startswith("Wrist") and ("_comes" in id or "_to_" in id or "_meets" in id or id.startswith("Wrist_go") and not id.endswith(("_at", "_hand"))) else fn)
 def swapped(c):
     """every pose keeps the sleeve it was drawn with, as it was before: one braid follows another on the way up"""
     for p in arms.load(c)[0]:
@@ -224,7 +230,7 @@ ARMS = [(ape, ("joint",)), (giant, ("hand", "joint", "size")), (pale, ("hand",))
 # what a fault needs to be one: a whole figure, something worn on the head, long hair, tails, an inside of the hair drawn in code
 _holds = lambda c: any(arms.load(c)[1][p.hand].holds for p in arms.load(c)[0])
 _free = lambda c: bool(c.t.get("arms")) and arms.load(c)[0][0].free
-NEED = {**{f: (lambda c: bool(c.t.get("arms"))) for f, _ in ARMS}, **dict.fromkeys((sliding_cup, spilling, loose_cup, popping), _holds), **dict.fromkeys((pinned, kinked, cut_off, overbent, misplaced, stalk, limp), _free), spiky: lambda c: _free(c), horned: lambda c: any(p.cuff for p in arms.load(c)[0]), **dict.fromkeys((straight_on, elastic, swapped), lambda c: any(p.via for p in arms.load(c)[0])), ghostly: lambda c: any(t.comes == "pop" for t in arms.load(c)[2].values()), stumps: lambda c: bool(c.t.get("arms")) and not _free(c), blinking: lambda c: _free(c) and any(t.get("same") or t.get("is") for t in c.t.get("things", {}).values()), stuck_straw: lambda c: any(t.lean for t in arms.load(c)[2].values()), flipped: lambda c: any(p.turn for p in arms.load(c)[0]), unpaired: lambda c: any(p.both for p in arms.load(c)[0]), arm_shaped: _lies_on, third_arm: lambda c: bool(arms.hanging(c, arms.load(c)[1])), **dict.fromkeys((collar, neckline, stone), lambda c: bool(c.opt("bust"))), wet_box: lambda c: not c.sheets(), stops_short: lambda c: "hair_back" in c.parts and "hair_long" not in c.parts and any(p.get("rides") == "hair_back" for p in c.parts.values()), sliding: lambda c: bool(c.sheets()), rubber: lambda c: bool(c.sheets()), hook: lambda c: any(r["gate"] == "cloth" for r in json.loads((c.run / "report.json").read_text())), sticker: lambda c: any(_worn(p, k) for k, p in c.parts.items()), wide_inside: lambda c: {"hair_long", "hair_back"} <= c.parts.keys(), long_nape: lambda c: c.parts.get("hair_back", {}).get("code") and "hair_long" not in c.parts, shifted: lambda c: "hair_front" in c.parts}
+NEED = {**{f: (lambda c: bool(c.t.get("arms"))) for f, _ in ARMS}, **dict.fromkeys((sliding_cup, spilling, loose_cup, popping), _holds), **dict.fromkeys((pinned, kinked, cut_off, overbent, misplaced, stalk, limp), _free), spiky: lambda c: _free(c), horned: lambda c: any(p.cuff for p in arms.load(c)[0]), **dict.fromkeys((straight_on, elastic, swapped), lambda c: any(p.via for p in arms.load(c)[0])), ghostly: lambda c: any(t.comes == "pop" for t in arms.load(c)[2].values()), stumps: lambda c: bool(c.t.get("arms")) and not _free(c), blinking: lambda c: _free(c) and any(t.get("same") or t.get("is") for t in c.t.get("things", {}).values()), stuck_straw: lambda c: any(t.lean for t in arms.load(c)[2].values()) or any(p.lean for p in arms.load(c)[0]), flipped: lambda c: any(p.turn for p in arms.load(c)[0]), unpaired: lambda c: any(p.both for p in arms.load(c)[0]), arm_shaped: _lies_on, third_arm: lambda c: bool(arms.hanging(c, arms.load(c)[1])), **dict.fromkeys((collar, neckline, stone), lambda c: bool(c.opt("bust"))), wet_box: lambda c: not c.sheets(), stops_short: lambda c: "hair_back" in c.parts and "hair_long" not in c.parts and any(p.get("rides") == "hair_back" for p in c.parts.values()), sliding: lambda c: bool(c.sheets()), rubber: lambda c: bool(c.sheets()), hook: lambda c: any(r["gate"] == "cloth" for r in json.loads((c.run / "report.json").read_text())), sticker: lambda c: any(_worn(p, k) for k, p in c.parts.items()), wide_inside: lambda c: {"hair_long", "hair_back"} <= c.parts.keys(), long_nape: lambda c: c.parts.get("hair_back", {}).get("code") and "hair_long" not in c.parts, shifted: lambda c: "hair_front" in c.parts}
 
 
 def _copy(run, d):
