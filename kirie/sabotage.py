@@ -67,7 +67,7 @@ def hook(): pose.Arm.hang = lambda s, P, e, w, sw, sh=0: s.bend(P, e, w)        
 def sliding():
     t = pose.Figure.sway; pose.Figure.sway = lambda s, P, x, y, z: t(s, P, x, y, z) + [.08 * s.R * x / 10, 0]                          # she skates instead of turning
 def rubber():
-    t = pose.Arm.bend; pose.Arm.bend = lambda s, P, e, w: s.S + (t(s, P, e, w) - s.S) * [1, 1 + .16 * min(abs(e) / 5, 1)]                # the arm grows when it swings
+    for way in ("bend", "hang", "drape"): setattr(pose.Arm, way, (lambda t: lambda s, P, e, *a: s.S + (t(s, P, e, *a) - s.S) * [1, 1 + .16 * min(abs(e) / 5, 1)])(getattr(pose.Arm, way)))      # the arm grows when it swings
 def short_neck(): finish._neck_on = rig._neck_on = _short
 def _short(a, box, H): a = a.copy(); a[:int((H.chin - .02 * H.R - box[1]) / box[2])] = 0; return a
 def floating_lid(): t = rig.Eye.lid; rig.Eye.lid = lambda s, x: t(s, x) + .22 * s.h                  # the lash alone sits too high; lid and white together would open no gap
@@ -136,6 +136,10 @@ def loose_cup(c): t = arms.Rig._lay; arms.Rig._lay = lambda s, h, q: None if q =
 def popping(c): arms.FADE = .02                                                              # what she holds is gone from one frame to the next
 def unpaired(c): t = arms.Rig._both; n = arms.lead; arms.Rig._both = lambda s, *a: (setattr(arms, "lead", lambda *b: (0.0, 0.0, 1.0, 1.0)), t(s, *a), setattr(arms, "lead", n))[1]      # the arms do not reach for what both hands hold. (Restored as soon as the rotations are made)
 def third_arm(c): t = arms.Rig._turn; arms.Rig._turn = lambda s, id, parent, at, ax, fn: t(s, id, parent, at, ax, (lambda q: 0.0) if id.startswith("Hangs") and id.endswith("_hands") else fn)      # the hanging arm stays when another hand takes over
+def _lies_on(c):
+    """does her arm hang on a skirt or a torso for more than a corner? Only then a cut along it can be seen"""
+    if not c.t.get("arms"): return False
+    q = next(s for s in c.sheets() if s.sheet == "body"); k = next(x for x in q.order if x in ("skirt", "body")); z = (rgba(q.cels / f"{k}.png")[..., 3] > 128) & (rgba(q.cels / f"arm_{_first(c).side}.png")[..., 3] > 128); px = json.loads((c.run / "body/sheet.json").read_text())["px"]; return bool(z.any()) and np.ptp(np.flatnonzero(z.any(1))) * px > .8 * json.loads((c.run / "face.json").read_text())["head"]["R"]
 def arm_shaped(c):
     """what the arm hung over was never drawn under it: seen as soon as the arm goes up"""
     q = next(s for s in c.sheets() if s.sheet == "body"); k = next(x for x in q.order if x in ("skirt", "body")); a = rgba(q.cels / f"{k}.png").copy(); a[nd.binary_erosion(rgba(q.cels / f"arm_{_first(c).side}.png")[..., 3] > 128, iterations=6)] = 0; Image.fromarray(a, "RGBA").save(q.cels / f"{k}.png"); shutil.rmtree(q.cels / ".final", ignore_errors=True); finish._under = lambda cast, k, a, R: a      # (our code would draw something over such a cut; here the gate is on trial, not the code)
@@ -146,7 +150,7 @@ RIGS = [(flat, ("turn",)), (wild, ("turn", "stretch", "fold")), (loose_back, ("t
 ARMS = [(ape, ("joint",)), (giant, ("hand", "joint")), (pale, ("hand",)), (stumps, ("elbow",)), (two_arms, ("switch",)), (fading, ("switch",)), (jumping, ("switch",)), (unled, ("lead",)), (taffy, ("stretch",)), (buried, ("through",)), (sliding_cup, ("grip",)), (spilling, ("grip",)), (loose_cup, ("grip",)), (popping, ("switch",)), (unpaired, ("lead",)), (third_arm, ("switch",)), (arm_shaped, ("through",))]
 # what a fault needs to be one: a whole figure, something worn on the head, long hair, tails, an inside of the hair drawn in code
 _holds = lambda c: any(arms.load(c)[1][p.hand].holds for p in arms.load(c)[0])
-NEED = {**{f: (lambda c: bool(c.t.get("arms"))) for f, _ in ARMS}, **dict.fromkeys((sliding_cup, spilling, loose_cup, popping), _holds), unpaired: lambda c: any(p.both for p in arms.load(c)[0]), third_arm: lambda c: bool(arms.hanging(c, arms.load(c)[1])), **dict.fromkeys((collar, neckline, stone), lambda c: bool(c.opt("bust"))), wet_box: lambda c: not c.sheets(), stops_short: lambda c: "hair_back" in c.parts and "hair_long" not in c.parts and any(p.get("rides") == "hair_back" for p in c.parts.values()), sliding: lambda c: bool(c.sheets()), rubber: lambda c: bool(c.sheets()), hook: lambda c: any(r["gate"] == "cloth" for r in json.loads((c.run / "report.json").read_text())), sticker: lambda c: any(_worn(p, k) for k, p in c.parts.items()), wide_inside: lambda c: {"hair_long", "hair_back"} <= c.parts.keys(), long_nape: lambda c: c.parts.get("hair_back", {}).get("code") and "hair_long" not in c.parts, shifted: lambda c: "hair_front" in c.parts}
+NEED = {**{f: (lambda c: bool(c.t.get("arms"))) for f, _ in ARMS}, **dict.fromkeys((sliding_cup, spilling, loose_cup, popping), _holds), unpaired: lambda c: any(p.both for p in arms.load(c)[0]), arm_shaped: _lies_on, third_arm: lambda c: bool(arms.hanging(c, arms.load(c)[1])), **dict.fromkeys((collar, neckline, stone), lambda c: bool(c.opt("bust"))), wet_box: lambda c: not c.sheets(), stops_short: lambda c: "hair_back" in c.parts and "hair_long" not in c.parts and any(p.get("rides") == "hair_back" for p in c.parts.values()), sliding: lambda c: bool(c.sheets()), rubber: lambda c: bool(c.sheets()), hook: lambda c: any(r["gate"] == "cloth" for r in json.loads((c.run / "report.json").read_text())), sticker: lambda c: any(_worn(p, k) for k, p in c.parts.items()), wide_inside: lambda c: {"hair_long", "hair_back"} <= c.parts.keys(), long_nape: lambda c: c.parts.get("hair_back", {}).get("code") and "hair_long" not in c.parts, shifted: lambda c: "hair_front" in c.parts}
 
 
 def _copy(run, d):
