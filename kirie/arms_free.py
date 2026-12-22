@@ -237,15 +237,19 @@ class Free(arms.Rig):
         def rim_(V, B): u = B - p.E; t = np.clip((V - p.E) @ u / (u @ u), 0, 1); return ss(.1, .85, np.hypot(*(V - p.E - np.outer(t, u)).T) / self.r1(p))[:, None]      # (the edge of the sleeve gives, the bone in it stays: or the arm would be longer in one frame than in the next)
         return lambda V: f(V) * rim_(V, p.S), lambda V: g(V) * rim_(V, p.W)
 
-    def _pose(self, p, A, shoulder, elbow, later, others, long):
-        C = p.side.upper(); n = f"{C}_{p.name}"; k = self.param(p); R = self.R; S, E, W = p.S, p.E, p.W; G = self.go[p.key]; r = self.r1(p); XY = {f"ParamArm{C}X": (-1, -.5, 0, .5, 1), f"ParamArm{C}Y": (-1, -.5, 0, .5, 1), "ParamBodyAngleX": (-10, 0, 10)}
-        if p.both: return self._both(p, A, later, long)
-        b0 = self.start(p); key = {k: self.keys(p)}; back = lambda q, j: G["d"][j] * (G["f"][j](max(q[k], b0)) - 1); far = p.reach if p.side == "r" else (p.reach[1], p.reach[0], *p.reach[2:]); memo = {}
+    def leading(self, p, long):
+        """the hand is led -> the parameters that do it, fn(params) -> degrees at shoulder and elbow, how long either half is seen then, all of it against the pose as it is drawn"""
+        C = p.side.upper(); R = self.R; S, E, W = p.S, p.E, p.W; XY = {f"ParamArm{C}X": (-1, -.5, 0, .5, 1), f"ParamArm{C}Y": (-1, -.5, 0, .5, 1), "ParamBodyAngleX": (-10, 0, 10)}; far = p.reach if p.side == "r" else (p.reach[1], p.reach[0], *p.reach[2:]); memo = {}
         def led(q):
             """the hand is led, and in a turn it travels by its depth: what stands out before her goes further than her shoulder does"""
             v = tuple(q[x] for x in XY)
             if v not in memo: a = np.radians(21) * v[2] / 10; memo[v] = lead(S, E, W, W + R * np.array([v[0] * far[v[0] > 0], -v[1] * p.reach[2 if v[1] > 0 else 3]]) + [(p.depth[2] - p.depth[0]) * R * np.sin(a) - (W - S)[0] * (1 - np.cos(a)), 0], long) if any(v) else (0.0, 0.0, 1.0, 1.0)
             return memo[v]
+        return XY, led
+
+    def _pose(self, p, A, shoulder, elbow, later, others, long):
+        if p.both: return self._both(p, A, later, long)
+        C = p.side.upper(); n = f"{C}_{p.name}"; k = self.param(p); S, E, W = p.S, p.E, p.W; G = self.go[p.key]; r = self.r1(p); XY, led = self.leading(p, long); b0 = self.start(p); key = {k: self.keys(p)}; back = lambda q, j: G["d"][j] * (G["f"][j](max(q[k], b0)) - 1)
         # straight to another pose: not by way of the hanging arm, but through the middle of the two
         K, O_ = self.grid(p); both_ = lambda o: {k: K, self.param(o): O_}; way = lambda q: float(np.clip((1 - q[k]) / .5, 0, 1)); near = lambda q, o: min(way(q), min(1.0, 2 * q[self.param(o)]))
         by = {o.name: [lambda q, o=o, j=j: near(q, o) * self.mid(p, o)[j] - near(q, o) / max(way(q), 1e-9) * back(q, j) if way(q) > 0 else 0.0 for j in (0, 1)] for o in others}; ratio = {o.name: [l * (np.hypot(*u) / np.hypot(*v)) ** (1 if o.both else .5) for l, u, v in zip(self.far(o), (o.E - o.S, o.W - o.E), (E - S, W - E))] for o in others}; long_ = lambda q, o, j: ratio[o.name][j] ** near(q, o)
@@ -265,10 +269,19 @@ class Free(arms.Rig):
         j = N[2]
         for o, axes, w, l, *_ in legs: j = self._turn(f"Wrist{n}_off_{o}", j, W, axes, lambda q, w=w, l=l[1]: dict(angle=0.0, at=E + l ** w(q) * (W - E)))
         j = self._turn(f"Wrist{n}_at", j, W, XY, lambda q: dict(angle=0.0, at=E + led(q)[3] * (W - E))); j = self._turn(f"Wrist{n}", j, W, {f"ParamHand{C}": (-10, 0, 10)}, lambda q: 16.0 * (1 if p.side == "r" else -1) * q[f"ParamHand{C}"] / 10)
-        twin = [o for o in others if self.same(p, o)]; first = p is self.poses[next(i for i, q in enumerate(self.poses) if q.side == p.side)]; swing = lambda q: back(q, 1) + back(q, 0) + sum(by[o.name][0](q) + by[o.name][1](q) for o in twin)
-        H = {h: self._hand(p, self.hands[h], j, dict(lead=(XY, lambda q: sum(led(q)[:2])), A=shoulder, B=elbow, bz=({"ParamBodyAngleZ": (-10, 0, 10)}, lambda q: 7.0 * .45 * q["ParamBodyAngleZ"] / 10), go=({**(key if not twin else {k: K}), **{self.param(o): O_ for o in twin}}, swing)), first, twin, near, self.wrists(p, h, back, by, near, both_, others, twin)) for h in p.hands}
+        H = self._ends(p, j, key, K, O_, dict(lead=(XY, lambda q: sum(led(q)[:2]))), shoulder, elbow, back, by, near, both_, others)
+        self.late.append((p.over, 1, lambda: self.low(p, n, H, N, f_, r, (XY, lambda q, V: pull(V, E, W, led(q)[3]))))); self._tell(p, A, A.E, self.r0[p.side], long, H, n, free=True, soft=r, **self.told(p, n, others))
+
+    def told(self, p, n, others):
+        """what the gates want to know of a pose of one arm"""
+        G = self.go[p.key]; return dict(hub=[round(float(v), 1) for v in G["hub"]], turn=[round(float(v), 1) for v in G["d"]], match=self.info_match[p.key], cuff=f"Cuff{n}" if p.cuff else None, straight=[o.name for o in others], **({"turns": TURNS} if p.turn else {}), **self.said(p))
+
+    def _ends(self, p, j, key, K, O_, leads, shoulder, elbow, back, by, near, both_, others):
+        """all hands of a pose, on the wrist j that has the pose's own places. leads: (axes, degrees) of what leads the forearm"""
+        k = self.param(p); twin = [o for o in others if self.same(p, o)]; first = p is self.poses[next(i for i, q in enumerate(self.poses) if q.side == p.side)]; swing = lambda q: back(q, 1) + back(q, 0) + sum(by[o.name][0](q) + by[o.name][1](q) for o in twin)
+        H = {h: self._hand(p, self.hands[h], j, dict(**leads, A=shoulder, B=elbow, bz=({"ParamBodyAngleZ": (-10, 0, 10)}, lambda q: 7.0 * .45 * q["ParamBodyAngleZ"] / 10), go=({**(key if not twin else {k: K}), **{self.param(o): O_ for o in twin}}, swing)), first, twin, near, self.wrists(p, h, back, by, near, both_, others, twin)) for h in p.hands}
         if p.turn: self.over(p, H[p.hand], [self.param(o) for o in others])
-        self.late.append((p.over, 1, lambda: self.low(p, n, H, N, f_, r, (XY, lambda q, V: pull(V, E, W, led(q)[3]))))); self._tell(p, A, A.E, self.r0[p.side], long, H, n, free=True, soft=r, hub=[round(float(v), 1) for v in G["hub"]], turn=[round(float(v), 1) for v in G["d"]], match=self.info_match[p.key], cuff=f"Cuff{n}" if p.cuff else None, straight=[o.name for o in others], **({"turns": TURNS} if p.turn else {}), **self.said(p))
+        return H
 
     def over(self, p, H, others):
         """the hand turns over: when the pose's own arm comes one sees a drawing of the hand from its edge first, then the hand itself. On its way out the same"""

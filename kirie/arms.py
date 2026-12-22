@@ -57,7 +57,7 @@ class Thing:
 
 @dataclass
 class Pose:
-    name: str; side: str; upper: Pic; fore: Pic; S: np.ndarray; E: np.ndarray; W: np.ndarray; hand: str; over: str; depth: tuple; reach: tuple; way: str | None; hands: list = field(default_factory=list); both: bool = False; lay: object = None; cuff: Pic | None = None; free: bool = False; via: object = None; via_name: str | None = None; turn: str | None = None
+    name: str; side: str; upper: Pic; fore: Pic; S: np.ndarray; E: np.ndarray; W: np.ndarray; hand: str; over: str; depth: tuple; reach: tuple; way: str | None; hands: list = field(default_factory=list); both: bool = False; lay: object = None; cuff: Pic | None = None; free: bool = False; via: object = None; via_name: str | None = None; turn: str | None = None; sleeve: str | None = None; lean: float | None = None
     key = property(lambda s: s.name + "_l" if s.both and s.side == "l" else s.name)
 
 
@@ -104,6 +104,7 @@ def load(cast):
         if (h := t.get("hand")) not in hands: raise Bad(f"[arms.{n}] hand = {h!r}, and there is no [hands.{h}]")
         if (o := t.get("over", "hair")) not in OVER: raise Bad(f"[arms.{n}] over = {o!r}: one of {', '.join(OVER)}")
         if t.get("way") not in (None, "in", "out"): raise Bad(f"[arms.{n}] way: \"in\" or \"out\"")
+        if t.get("sleeve") not in (None, "own"): raise Bad(f"[arms.{n}] sleeve = {t['sleeve']!r}: \"own\", or leave it out")
         u, f = _pic(d / n / "upper.png", ("S", "E")), _pic(d / n / "fore.png", ("E", "W")); rest = tuple(t.get("depth", (0.0, .35, .8))), _reach(t.get("reach", (.4, .4)), n), t.get("way")
         if s == "both" and not (hands[h].holds and things[hands[h].holds].upright): raise Bad(f"[arms.{n}] side = \"both\": its hand {h!r} has to hold a thing with upright = 1")
         if s == "both": x = float(hands[h].grip[0] + f.j["W"][0] - hands[h].W[0]); g = [_pic(d / n / f"{k}_l.png", q) if (d / n / f"{k}_l.png").exists() else _mirror(p, x) for k, p, q in (("upper", u, ("S", "E")), ("fore", f, ("E", "W")))]
@@ -112,7 +113,7 @@ def load(cast):
         for s_, u, f in ((s, u, f),) if s != "both" else (("r", u, f), ("l", *g)):
             E = np.array(f.j["E"], float)
             if np.hypot(*(E - u.j["E"])) > 3: raise Bad(f"arms/{n}: upper arm and forearm do not name the same elbow")
-            poses.append(Pose(n, s_, u, f, np.array(u.j["S"], float), E, np.array(f.j["W"], float), h if s_ == "r" or s != "both" else hl, o, *rest, [h if s_ == "r" or s != "both" else hl] + ([] if s == "both" else [k for k in t.get("hands", [k for k in hands if k != h and not _two(T, k) and k not in turns]) if k != h]), s == "both", cuff=next((_pic(c) if k else _mirror(_pic(c), x) for k, c in ((1, d / n / ("cuff_l.png" if s == "both" and s_ == "l" else "cuff.png")), *(((0, d / n / "cuff.png"),) if s == "both" and s_ == "l" and not (d / n / "fore_l.png").exists() else ())) if c.exists()), None), free=bool(f.j.get("free") and u.j.get("free")), turn=t.get("turn")))
+            poses.append(Pose(n, s_, u, f, np.array(u.j["S"], float), E, np.array(f.j["W"], float), h if s_ == "r" or s != "both" else hl, o, *rest, [h if s_ == "r" or s != "both" else hl] + ([] if s == "both" else [k for k in t.get("hands", [k for k in hands if k != h and not _two(T, k) and k not in turns]) if k != h]), s == "both", cuff=next((_pic(c) if k else _mirror(_pic(c), x) for k, c in ((1, d / n / ("cuff_l.png" if s == "both" and s_ == "l" else "cuff.png")), *(((0, d / n / "cuff.png"),) if s == "both" and s_ == "l" and not (d / n / "fore_l.png").exists() else ())) if c.exists()), None), free=bool(f.j.get("free") and u.j.get("free")), turn=t.get("turn"), sleeve=t.get("sleeve"), lean=t.get("lean")))
     for t in things.values(): t.comes = t.comes or ("pop" if any(p.free for p in poses) else "fade")      # (figures with a round joint were made with the fade, and stay as they are)
     names = {n: t.get("via", "mid" if "mid" in T["arms"] and n != "mid" else None) or None for n, t in T["arms"].items()}; mids = {p.name: p for p in poses if p.name in names.values()}
     for p in (poses := [p for p in poses if p.name not in mids]):
