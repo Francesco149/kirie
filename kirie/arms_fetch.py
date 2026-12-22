@@ -11,8 +11,8 @@ from .arms_both import Both
 from .pose import ss
 
 #      where on the switch, which way her right upper arm points (90 down, 180 out to the side), which way the forearm does, how long that is seen, degrees the thing leans
-WAY = ((.055, 121, 101, .95, 80), (.14, 110, 50, .80, 78), (.19, 111, 50, .80, 78), (.31, 152, 74, .56, 64), (.5, None, None, 1.0, 34), (.62, None, None, 1.0, 21), (.78, None, None, 1.0, 7), (.92, None, None, 1.0, 0), (1, None, None, 1.0, 0))
-GOES, FADE, OUT, FREE = .055, (.14, .185), .31, .38                                       # where the arm goes behind her; where the drawing between comes in, unseen; where the arm comes before her; where the curtain has let go of all of it
+WAY = ((.055, 121, 101, .95, 80), (.095, None, None, .80, 79), (.14, 110, 50, .80, 78), (.19, 111, 50, .80, 78), (.31, 152, 74, .56, 64), (.5, None, None, 1.0, 34), (.62, None, None, 1.0, 21), (.78, None, None, 1.0, 7), (.92, None, None, 1.0, 0), (1, None, None, 1.0, 0))
+GOES, FADE, OUT, FREE = .055, (.095, .185), .31, .38                                       # where the arm goes behind her; where the drawing between comes in over it, the hand last, unseen; where the arm comes before her; where the curtain has let go of all of it
 CROSS = .05                                                                             # so far on another pose has to be for the thing to go the short way
 FRONT = ("Legs", "Skirt", "Body")                                                       # what hides it
 
@@ -33,8 +33,8 @@ class Fetch(Both):
     # -- the way ---------------------------------------------------------------------------------------------------------
     def end(self, p): return FADE[1] if self.fetched(p) else super().end(p)
     def first(self, p): return FADE[0] if self.fetched(p) else super().first(p)
-    def swing(self, p): return super().swing(p) if not self.fetched(p) else (0, WAKE - .001, WAKE, .03, .042, GOES, .075, .095, .11, .125, *FADE, FADE[1] + .001, 1)
-    def low_keys(self, p, K, turns=True): return K if not self.fetched(p) else tuple(sorted({*K, .19, OUT, *(() if turns is False else (.25, .40) if turns is None else (*FADE, .23, .27, .355, .40, .45))}))      # (what only gets shorter is straight between these few; None: the braid, which can do with some)
+    def swing(self, p): return super().swing(p) if not self.fetched(p) else (0, WAKE - .001, WAKE, .03, .042, GOES, .075, .11, .125, .14, *FADE, FADE[1] + .001, 1)
+    def low_keys(self, p, K, turns=True): return K if not self.fetched(p) else tuple(sorted({*K, .19, OUT, *(() if turns is False else (.14, .25, .40) if turns is None else (*FADE, .11, .125, .14, .23, .27, .355, .40, .45))}))      # (what only gets shorter is straight between these few; None: the braid, which can do with some)
     def short(self, p, q, i): return 1.0 if i == 0 or not self.fetched(p) else float(np.interp(q[self.param(p)], (WAKE, *(w[0] for w in WAY)), (1.0, *(w[3] for w in WAY))))
     def path(self, p, M, P, A):
         if not self.fetched(p): return super().path(p, M, P, A)
