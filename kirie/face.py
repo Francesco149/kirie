@@ -142,7 +142,7 @@ def _measure(cast):
     f["mouth"] = mouth_line(cast, f)
     eb = max(e["bot"][1] for e in f["eyes"].values()); my = np.mean([p[1] for p in f["mouth"]["line"]]) if f["mouth"] else f["head"]["chin"] - .25 * (f["head"]["chin"] - eb); R = f["head"]["R"]
     g = hd[..., :3].astype(int).mean(-1); z = np.abs(g - cv2.medianBlur(np.ascontiguousarray(g[::4, ::4]).round().astype(np.uint8), 41).astype(float).repeat(4, 0).repeat(4, 1)[:g.shape[0], :g.shape[1]]) if g.shape[0] % 4 == 0 and g.shape[1] % 4 == 0 else np.abs(g - np.median(g))
-    yy, xx = np.mgrid[:g.shape[0], :g.shape[1]]; z = (z > 14) & (np.abs(xx - cx) < .22 * R) & (yy > f["eyes"]["L"]["top"]) & (yy < my - .06 * R); q = blobs(z, 12)
+    yy, xx = np.mgrid[:g.shape[0], :g.shape[1]]; z = (z > 14) & (np.abs(xx - cx) < .22 * R) & (yy > f["eyes"]["L"]["top"]) & (yy < my - .06 * R); q = [b for b in blobs(z, 12) if nd.center_of_mass(b[1])[0] > eb - .1 * (my - eb)]      # below the eyes: a crease between the brows is no nose
     f["nose"] = [round(float(v), 1) for v in (lambda c: (c[1], c[0]))(nd.center_of_mass(max(q, key=lambda t: t[0])[1]))] if q else [cx, (eb + 2 * my) / 3]
     tint(cast, f); (cast.run / "face.json").write_text(json.dumps(f)); return f
 
