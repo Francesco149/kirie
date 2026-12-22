@@ -181,7 +181,8 @@ def twins(cast, m3, info, r, R):
             for x, y in zip(s["hang"][::2], s["here"][::2]):
                 g = max(((i, *_hold(S.points(0, i), T[i], np.array(x))) for i in q["go"]), key=lambda z: z[2].min()); h = max(((i, *_hold(S.points(1, i), T[i], np.array(y))) for i in (v["upper"], v["fore"])), key=lambda z: z[2].min())
                 if min(g[2].min(), h[2].min()) > -.2: J.append((g, h))
-        d, i = max((float(np.percentile([np.hypot(*(g[2] @ S.points(i, g[0])[g[1]] - h[2] @ S.points(i, h[0])[h[1]])) for g, h in J], 95)) / r, i) for i in range(2, S.n)); ok = d <= LIM["twins"]; R.add("switch", f"{n} twins", round(d, 3), LIM["twins"], ok, note="" if ok else f"the sleeve that comes in lies this many half face widths beside the hanging one at {say(P[i])}: one sees two")
+        d, i = max((float(np.percentile([np.hypot(*(g[2] @ S.points(i, g[0])[g[1]] - h[2] @ S.points(i, h[0])[h[1]])) for g, h in J], 95)) / r, i) for i in range(2, S.n)); j = 4; e, c = (w @ S.points(j, v["fore"])[t] for t, w in (v["joints"][x] for x in "EW")); z = np.concatenate([S.points(j, x) for x in (*q["go"], v["upper"], v["fore"])]); box = (*(z.min(0) - 20), *(z.max(0) + 20)); g, h = (x[(x - c) @ arms._unit(c - e) < -.25 * r] for x in (_edge(S, j, G, box, 600) for G in (q["go"], (v["upper"], v["fore"])))); o = _apart(g, h) / r; lim = LIM["twins"]; ok = d <= lim[0] and o <= lim[1]      # (places on the two meshes, and the outlines of what is painted on them, up to the cuff)
+        R.add("switch", f"{n} twins", [round(d, 3), round(o, 3)], lim, ok, note="" if ok else f"the sleeve that comes in lies this many half face widths beside the hanging one at {say(P[i if d > lim[0] else j])}: one sees two")
 
 
 def cuffs(m3, info, r, R):
