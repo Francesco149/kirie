@@ -76,6 +76,8 @@ Only where the character file has `[arms]`. `joint` and `hand` look at the files
 | `hole` `arm POSE` | arms without a round joint: how much of the sleeve is holes and clefts when it bends and on its way, in half face widths squared, above what it has at rest | upper arm and forearm that come apart |
 | `elbow` on such an arm | the share of the cloth that lies on its face: in the reach of the pose, and on the way there | a bend so sharp that the cloth folds over itself |
 | `switch` `POSE+POSE THING` | one thing in two poses: how little of it is there on the way (opacity times size), that it does not swell either, and how far it jumps when the hands change | a cup that blinks |
+| `switch` `POSE+POSE straw` | a straw that is a piece of its own: how far its open end jumps when the hands change, and how far it gets from the hole it stands in, in half face widths (0.03 each) | a straw that stands otherwise in the next frame, or beside its hole |
+| `switch` `.. turns over` | `turn`: the share of a switch for which the hand is seen from its edge, up and from every other pose (0.06 to 0.2) | a palm that was the back of the hand one frame before |
 | `cloth` | on any figure with wide sleeves: how far the cloth below the hand leaves the vertical when the arm is spread and bent, in degrees (20 at most) | a sleeve that bends like a hook |
 | `bare`, `stretch` | as above, with the arms up | what was never drawn under the arm; an arm like rubber |
 
@@ -90,7 +92,7 @@ point with ours.
 
 ## Can they be trusted?
 
-`kirie sabotage NAME` breaks a good character on purpose, one fault at a time (19 of the cels, 27 of the rig, 28 of arms in other poses; a few need long hair, a whole figure, something worn on the head or a raised arm), and looks whether the gate meant for it fails. Every gate has at least one. `--only FAULT...` tries single ones. It has been worth
+`kirie sabotage NAME` breaks a good character on purpose, one fault at a time (19 of the cels, 27 of the rig, 30 of arms in other poses; a few need long hair, a whole figure, something worn on the head or a raised arm), and looks whether the gate meant for it fails. Every gate has at least one. `--only FAULT...` tries single ones. It has been worth
 its time: the first run missed three faults. Two were repaired by a later step before any gate saw them. The third was a real blind spot: a
 clean cut counted as "inked" because dark strands cross it.
 
