@@ -9,6 +9,7 @@ wrist = [0.1891, 0.6587]
 part = "her right arm raised in front of her, a cup of bubble tea in the hand"
 hand = "tea"
 hands = []
+through = ["relax", "grip_1", "grip_2"]
 over = "hair"
 depth = [0.0, 0.3, 0.7]
 reach = [0.25, 0.4, 0.5, 0.3]
@@ -20,11 +21,14 @@ elbow = [0.1447, 0.8381]
 wrist = [0.2991, 0.6587]
 grip = [0.4182, 0.5669]           # the cup a little further into the hand than it was drawn here
 part = "her right arm raised, the cup at her mouth, the straw between her lips"
-hand = "sip"
+hand = "tea"                    # the very hand that held it before: on the way to her lips nothing changes but its place, its turn and the straw
+move = [0.102, -0.025]          # where the cup has to be for it: to the right and up of where the hand that was drawn here had it, in half face widths
+lean = 23                       # the straw leans over to her lips, degrees
+through = ["relax", "grip_1", "grip_2"]
 hands = []
 over = "hair"
 depth = [0.0, 0.3, 0.8]
-reach = [0.2, 0.3, 0.4, 0.3]
+reach = [0.2, 0.3, 0.38, 0.3]
 way = "in"
 
 [arms.peace]
@@ -34,6 +38,7 @@ wrist = [0.2213, 0.4977]
 part = "her right arm raised, a peace sign held at her cheek, the back of the hand to us"
 hand = "peace"
 hands = ["wave"]
+through = ["relax", "peace_1", "peace_2", "peace_3"]
 over = "head"
 depth = [0.0, 0.2, 0.7]
 reach = [0.3, 0.3, 0.3, 0.3]
@@ -46,7 +51,7 @@ wrist = [0.1817, 0.5588]
 part = "her right arm raised beside her, a small wave, the palm to us"
 hand = "wave"
 hands = ["peace"]
-turn = "turn"
+through = ["wave_1", "turn", "wave_3", "wave_3h", "wave_4"]
 over = "head"
 depth = [0.0, 0.1, 0.3]
 reach = [0.3, 0.3, 0.3, 0.3]
@@ -54,9 +59,9 @@ way = "in"
 
 [arms.mid]
 side = "r"
-elbow = [0.1268, 0.8618]           # as high as in the poses: lower, and her sleeve grows on the way up and snaps back
+elbow = [0.1268, 0.8618]
 wrist = [0.4455, 0.8618]
-part = "her right arm half way up, the forearm level below her bust, the hand relaxed"
+part = "her right arm half way up, the forearm level before her belly, the hand relaxed"
 hand = "mid"
 hands = []
 over = "hair"
@@ -70,15 +75,16 @@ wrist_l = [0.6511, 0.8732]
 part = "both arms bent before her chest, both hands round one mug"
 hand = "mug"
 hand_l = "mug_l"
+through = ["relax", "mug_r_1"]
+through_l = ["mug_l_1", "mug_l_2"]
 over = "hair"
 depth = [0.0, 0.3, 0.7]
 reach = [0.12, 0.12, 1.35, 0.2]
 
 [hands.tea]
 side = "r"
-scale = 1.04                    # against its design: the hands of tea and sip are of one size
 view = "grip"
-part = "her right hand closed round a cup, seen from the back"
+part = "her right hand closed round a cup, seen from the back: the index finger high and a little apart, the middle finger reaching farthest, the ring finger tucked under it, the little finger short and bent, four black nails, the thumb hidden behind the cup"
 holds = "tea"
 
 [hands.sip]
@@ -90,6 +96,7 @@ holds = "tea_sip"
 
 [hands.peace]
 side = "r"
+wide = 275                      # its wrist, a little wider than its design, nearer to the others'
 view = "back"
 part = "her right hand making a peace sign, its back to us"
 
@@ -103,15 +110,123 @@ side = "r"
 part = "her right hand half way through turning over, seen almost from its edge: the back of the hand narrow, the thumb and the ball of the thumb before it, the fingers lightly bent, the nails black"
 view = "edge"
 
-[hands.mid]
+[hands.relax]
+side = "r"
+scale = 0.9
+wide = 305
+view = "back"
+elbow = [0.1268, 0.8618]
+wrist = [0.4455, 0.8618]
+part = "her right hand relaxed, seen from its back, all five nails black"
+
+[hands.peace_1]
+side = "r"
+scale = 0.9                    # against its design: all hands of one size
+wide = 305                      # its wrist, as wide as the others'
+view = "back"
+elbow = [0.1098, 0.8165]      # in its own design, where the arm is on its way
+wrist = [0.3942, 0.7169]
+part = "her right hand on its way from relaxed to a peace sign, its back to us: the first two fingers together a little higher, the last two beginning to curl, all five nails black"
+
+[hands.peace_2]
+side = "r"
+scale = 0.98                    # against its design: all hands of one size
+wide = 305                      # its wrist, as wide as the others'
+view = "back"
+elbow = [0.1099, 0.8047]      # in its own design, where the arm is on its way
+wrist = [0.2904, 0.6124]
+part = "her right hand nearly a peace sign, its back to us: index and middle finger almost straight and a little apart, ring and little finger folded, the thumb behind"
+
+[hands.peace_3]
 side = "r"
 view = "back"
+elbow = [0.0977, 0.7964]      # in its own design: where the pose itself has them
+wrist = [0.2213, 0.4977]
+part = "her right hand just before the peace sign is open, its back to us: index and middle finger straight, the V half open, ring and little finger folded, the thumb hidden behind. One fill `palm` whose points begin at the wrist on the left side and run up the back of the hand, over the index, the middle finger, the folded ring and little finger, back to the wrist on the right side. Names: shades `indexshade`, `middleshade`, `ringshade`, `curlshade`, `wristshade`; nails `indexnail`, `midnail` with `indexglint`, `midglint`; lines `base` (at the root of the V), `join` (under the middle finger), `curl` (round the ring finger), `little`"
+
+[hands.wave_1]
+side = "r"
+scale = 1.03                    # against its design: all hands of one size
+wide = 305                      # its wrist, as wide as the others'
+view = "back"
+elbow = [0.1464, 0.8600]      # in its own design, where the arm is on its way
+wrist = [0.3991, 0.7206]
+part = "her right hand relaxed, beginning to turn over: its back to us, a little narrower, the fingers close together, lightly bent, the nails black"
+
+[hands.wave_3]
+side = "r"
+scale = 0.98                    # against its design: all hands of one size
+wide = 305                      # its wrist, as wide as the others'
+view = "palm"
+elbow = [0.1468, 0.8468]      # in its own design, where the arm is on its way
+wrist = [0.2818, 0.6346]
+part = "her right hand just turned over: the palm to us, a little hollow, the four fingers close together, the thumb before it on the right"
+
+[hands.wave_3h]
+side = "r"
+scale = 0.99                    # against its design: all hands of one size
+wide = 305                      # its wrist, as wide as the others'
+view = "palm"
+elbow = [0.1503, 0.8278]      # in its own design, where the arm is on its way
+wrist = [0.1817, 0.5939]
+part = "her right hand half open on its way to a wave: the palm to us, the fingers leaning together and lightly bent, the thumb drawn in on the right. One fill `palm` whose points begin at the wrist on the left side and run up over the little, ring, middle and index finger and the thumb back to the wrist on the right side. Names: shades `pinkyshade`, `ringshade`, `midshade`, `indexshade` (at the joints of each finger), `thumbshade`, `heelshade`, `webshade`; black nail tips `pinkycap`, `ringcap`, `midcap`, `indexcap` where they show; `lifeline`, `heartline`"
+
+[hands.wave_4]
+side = "r"
+scale = 0.99                    # against its design: all hands of one size
+wide = 305                      # its wrist, as wide as the others'
+view = "palm"
+elbow = [0.1503, 0.8278]      # in its own design, where the arm is on its way
+wrist = [0.1817, 0.5939]
+part = "her right hand opening for a wave: the palm to us, the fingers upright and a little apart, the thumb on the right"
+
+[hands.grip_1]
+side = "r"
+wide = 297                      # its wrist, as wide as that of the hand it leads to
+view = "back"
+elbow = [0.1138, 0.8658]      # in its own design: where the pose itself has them
+wrist = [0.1891, 0.6587]
+part = "her right hand opening for a cup that is not there yet, its back to us: the index finger high and alone, the middle, ring and little finger close together below it, pointing to the right, four black nails. One fill `hand` whose points begin at the wrist on the left side and run up the back of the hand, over the index, middle, ring and little finger, back to the wrist on the right side. The lines between the fingers are `line_index` (under the index), `line_middle`, `line_ring`; the shades `shade_wrist`, `shade_index`, `shade_middle`, `shade_ring`, `shade_little`; the nails `nail_index`, `nail_middle`, `nail_ring`, `nail_little` with `gleam_index` and so on. There is no thumb to be seen; what shows between the fingers is hair, cloth or the neck, not the hand"
+
+[hands.grip_2]
+side = "r"
+wide = 297                      # its wrist, as wide as that of the hand it leads to
+view = "back"
+elbow = [0.1138, 0.8658]      # in its own design: where the pose itself has them
+wrist = [0.1891, 0.6587]
+part = "her right hand just before it closes round a cup, its back to us: the index finger high and alone, the middle, ring and little finger close together below it, pointing to the right, four black nails. One fill `hand` whose points begin at the wrist on the left side and run up the back of the hand, over the index, middle, ring and little finger, back to the wrist on the right side. The lines between the fingers are `line_index` (under the index), `line_middle`, `line_ring`; the shades `shade_wrist`, `shade_index`, `shade_middle`, `shade_ring`, `shade_little`; the nails `nail_index`, `nail_middle`, `nail_ring`, `nail_little` with `gleam_index` and so on. There is no thumb to be seen; what shows between the fingers is hair, cloth or the neck, not the hand"
+
+[hands.mid]
+side = "r"
 part = "her right hand relaxed, seen from its back, before her belly"
+
+[hands.mug_l_1]
+side = "l"
+wide = 305                      # its wrist, as wide as the others'
+view = "back"
+elbow = [0.9659, 0.9144]      # in its own design, where the arm is on its way
+wrist = [0.6535, 0.9379]
+part = "her left hand before her belly, its back to us, tilted a little: the fingers together and softly bent, pointing to the left of the picture, the thumb coming up, all five nails black"
+
+[hands.mug_l_2]
+side = "l"
+scale = 0.97                    # against its design: all hands of one size
+wide = 305                      # its wrist, as wide as the others'
+view = "palm"
+elbow = [0.9647, 0.9144]      # in its own design, where the arm is on its way
+wrist = [0.6523, 0.9379]
+part = "her left hand half turned over, seen from the side of the thumb: the palm opens upwards like a shallow bowl, the fingers point to the left of the picture, the thumb stands up on the right, all five nails black"
+
+[hands.mug_r_1]
+side = "r"
+wide = 410                      # its wrist, as wide as that of the hand it leads to
+view = "grip"
+part = "her right hand (on the left of the picture) just before it takes the side of a mug, its back to us: the four fingers softly bent, a little apart, the index highest, four black nails. One fill `hand` whose points begin at the wrist on the left side and run up the back of the hand, over the index, middle, ring and little finger, back to the wrist on the right side. The lines between the fingers are `line_index` (under the index), `line_middle`, `line_ring`; the shades `shade_wrist`, `shade_index`, `shade_middle`, `shade_ring`, `shade_little`; the nails `nail_index`, `nail_middle`, `nail_ring`, `nail_little` with `gleam_index` and so on. There is no thumb to be seen; what shows between the fingers is hair, cloth or the neck, not the hand"
 
 [hands.mug]
 side = "r"
 view = "grip"
-part = "her right hand round the side of a mug, seen from the back"
+part = "her right hand round the side of a mug, seen from the back: four fingers softly bent and close together, the little finger shortest, four black nails, the thumb hidden"
 holds = "mug"
 
 [hands.mug_l]
@@ -121,6 +236,7 @@ part = "her left hand under the mug, the thumb on its front"
 holds = "mug"
 
 [things.tea]
+comes = "behind"                # she takes it from behind her hip, whole
 straw = [[1024.7, 2214.0], [988.3, 1909.0]]      # the hole it stands in and its tip, pixels of the master. Its shapes are called straw.. on the easel, so it is a piece of its own and can lean
 part = "a clear cup of bubble tea with a lid and a lilac straw"
 upright = 1.0
@@ -132,5 +248,7 @@ is = "tea"                      # the same cup: one picture in both hands. What 
 straw = [[1641.2, 2165.0], [1743.3, 1847.0]]
 
 [things.mug]
+comes = "grow"                  # out of her lower hand, the hands a little apart
+rises = 3228                    # what lies above this line of the master, the cream, comes up a little after the mug
 part = "a big round black mug with a cat's face, whipped cream and two pink marshmallows on it"
 upright = 1.0

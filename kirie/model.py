@@ -18,13 +18,13 @@ def mochi(*a, **k):
 class Model:
     def __init__(self, out, size, at=(0, 0)):
         """at: where the canvas' corner lies in master pixels (a whole figure is wider and taller than the master)"""
-        self.out = pathlib.Path(out); self.W, self.H = size; self.at = np.array(at, float); self.cmds, self.params, self.def_, self.tex, self.meshes = [], {}, {}, [], {}; self.order = 0
+        self.out = pathlib.Path(out); self.W, self.H = size; self.at = np.array(at, float); self.cmds, self.params, self.def_, self.tex, self.meshes = [], {}, {}, [], {}; self.order = 0; self.sunk = None      # (sunk: id -> (parameter, keys, fn(value) -> draw order) for a mesh that changes its place in the order, or None: arms_fetch.py)
         shutil.rmtree(self.out, ignore_errors=True); (self.out / "tex").mkdir(parents=True)
 
     def cmd(self, name, /, **args): self.cmds.append(dict(name=name, args=args))
 
     def param(self, id, lo, hi, default=0, keys=None, name=None):
-        self.params[id] = dict(lo=lo, hi=hi, default=default, keys=set(keys or (lo, default, hi)) | {default})
+        self.params[id] = dict(lo=lo, hi=hi, default=default, keys={round(float(v), 6) for v in (*(keys or (lo, default, hi)), default)})
 
     # -- spaces: a deformer's inner space <- master pixels -----------------------------------------------------------
     def local(self, parent, P):
@@ -33,7 +33,7 @@ class Model:
         d = self.def_[parent]; return (P - d["at"]) / d["size"]
 
     def _keyforms(self, ref, axes, fn):
-        names = list(axes)
+        axes = {n: {round(float(v), 6) for v in K} for n, K in axes.items()}; names = list(axes)      # (.36 and 1 - .64 are one key)
         for n in names:
             self.params[n]["keys"] |= set(axes[n]); self.cmd("rig.addBinding", target=ref, parameter=f"@param:{n}", keys=sorted(axes[n]))
         for v in itertools.product(*[sorted(axes[n]) for n in names]):
@@ -77,15 +77,18 @@ class Model:
 
     def mesh(self, id, parent, tex, V, uv, tri, axes, fn, clip=None, opacity=None, blend=None):
         """V: rest points (master px); uv: the same points in the texture's own pixels; fn(params) -> points or (points, opacity)"""
-        self.order += 1; tri = np.asarray(tri)
+        self.order += 1; tri = np.asarray(tri); own = 300 + self.order; low = self.sunk(id) if self.sunk else None
+        if low: axes = {**axes, low[0]: tuple(sorted({*axes.get(low[0], ()), *low[1]}))}
         args = dict(exportId=id, name=id, part="@part:PartModel", layer=f"@layer~\"{tex}\"", uv=[[round(float(x), 2), round(float(y), 2)] for x, y in uv], positions=self._r(self.local(parent, V), parent), triangles=tri.tolist(), drawOrder=300 + self.order)
         if parent: args["deformer"] = self.ref(parent)
         self.cmd("mesh.create", **args)
         def form(p):
-            q = fn(p); q, o = q if isinstance(q, tuple) else (q, 1.0); return dict(positions=self._r(self.local(parent, q), parent), opacity=round(float(o), 4), drawOrder=300 + self.order)
-        self._keyforms(f"@mesh:{id}", axes, form); self.meshes[id] = dict(tex=tex, clip=clip, verts=len(V))
+            q = fn(p); q, o = q if isinstance(q, tuple) else (q, 1.0); return dict(positions=self._r(self.local(parent, q), parent), opacity=round(float(o), 4), drawOrder=own if not low or (r := low[2](p[low[0]])) is None else r)
+        self._keyforms(f"@mesh:{id}", axes, form); self.meshes[id] = dict(tex=tex, clip=clip, verts=len(V), order=own)
         if blend: self.cmd("mesh.update", target=f"@mesh:{id}", legacyBlend=blend)
         if clip: self.cmd("mesh.setClip", target=f"@mesh:{id}", masks=[f"@mesh:{c}" for c in clip])
+
+    def clip(self, id, masks): self.meshes[id]["clip"] = masks; self.cmd("mesh.setClip", target=f"@mesh:{id}", masks=[f"@mesh:{c}" for c in masks])
 
     def write(self, name, extra=(), atlas=4096, version="4"):
         (self.out / "tex" / "order.txt").write_text("\n".join(f"{n}.png" for n, *_ in self.tex))

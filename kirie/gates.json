@@ -129,11 +129,20 @@
  "cloth": 20,
  "cuffs": 0.06,
  "held_step": 0.65,
+ "held_grows": [0.12, 0.38, 1.03, 1.15],
+ "held_fetched": [0.97, 0.12, 0.12, 0.2, 85],
  "held_pop": [0.85, 1.02, 1.1, 0.4],
- "arm_bend": [72, 0.12],
+ "arm_bend": [72, 0.14],
+ "one_bend": [88, 0.14],
  "arm_length": [0.85, 1.15],
  "cuff_skin": 0.004,
+ "cuff_front": 0.0015,
+ "seamless": [3.5, 36.0],
+ "fold": [15.0, 12.0, [0.85, 1.15], 0.06],
+ "arm_shape": 0.2,
  "hands_meet": [[20, 40], 1.25],
+ "hands_lie": 0.07,
+ "twins": [0.03, 0.05],
  "straw": [0.03, 0.03],
  "turned": [0.06, 0.2],
  "arm_whole": [
@@ -159,7 +168,7 @@
   ]
  },
  "arm_rest": 6.0,
- "arm_hole": 0.03,
+ "arm_hole": 0.035,
  "arm_fold": [
   0.03,
   0.16
