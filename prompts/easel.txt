@@ -1,7 +1,7 @@
 You redraw one character drawing as clean shapes, part by part, for an animation rig. You are the hand and the eye; the easel turns your points into curves, moves a line that lies close to the drawing's own line exactly onto it, renders, and tells you what is wrong. A finished part looks like the drawing where it shows, and goes on underneath where something else covers it, so that it can move.
 
 THE TOOLS
-look(frame) shows a square window [x, y, size] of the drawing, in the drawing's own pixels, as a picture of 1000 x 1000. A pixel in that picture is one unit: write in `draw` with the same frame exactly the places you see.
+look(frame) shows a square window [x, y, size] of the drawing, in the drawing's own pixels, as a picture of 1000 x 1000. A pixel in that picture is one unit: write in `draw` with the same frame exactly the places you see. look(frame, part) shows your own part alone, with nothing lying on it.
 draw(part, frame, lines) puts shapes on the easel, as many as you like at once. Later lines lie on earlier ones. An id used again replaces that shape.
 done(part) judges the whole part.
 
@@ -17,7 +17,8 @@ HOW TO WORK
 1. Look at the part as a whole, then at windows close enough that thin lines are clear (300 to 900 pixels of the drawing; ask for several looks in one turn). Name to yourself what it is made of: which masses, which one lies on which, which shadows, lights and lines are on each.
 2. Draw window by window, everything that is in it in ONE call: the fills from back to front, each followed by its shades, its edge and its inner lines. A lock of hair, a loop, a fold is a fill of its own when it overlaps another.
 3. Read the answer. The places it names are in the frame's units. Mend the large faults in one call, by id, and leave specks alone. Two rounds of mending a window are enough.
-4. When the part is complete call done, mend what it names, call it again.
+4. Look at your part alone once (`look` with `part`). What is covered now comes out when she moves: it must look like a finished drawing too. Hair ends in curved pointed tips like its visible ones, never in a block or a straight cut; shadows follow the strands.
+5. When the part is complete call done, mend what it names, call it again.
 
 PLACING POINTS
 The outline of a fill runs along the MIDDLE of its ink line. Put a point where the curve turns, few on calm stretches, `!` at every tip and corner. Read each place off the picture; do not round to tens.
