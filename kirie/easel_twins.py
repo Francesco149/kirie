@@ -10,6 +10,7 @@ design (by share of its length and of its width), and the hand is the hanging ha
     draw/arms/POSE_fore.base      (its first shape is the cloth: the braid is seen on it as far as that goes, so a stroke that crosses the elbow lies on both)
     draw/arms/POSE_cuff.base
 
+    python -m kirie.easel_twins RUN POSE --left     her left arm, once the right one is there ([left], see `left`)
     python -m kirie.easel_twins RUN POSE     -> POSE_upper, POSE_fore, POSE_cuff, HAND_palm (.txt and the rig's files) and arms/POSE/twins.json:
                                   {"strokes": {NAME: {"hang": [[x, y] * 12], "here": [[x, y] * 12], "on": ["upper", ..]}}, ..} in pixels of the master: where each stroke of the one goes on the other
 
@@ -86,4 +87,33 @@ def lay(run, pose):
     f = B.cast.run / f"arms/{pose}/twins.json"; f.write_text(json.dumps(dict(strokes=pairs, hang=dict(W=(W0 - o).tolist(), dir=u.tolist()), here=dict(W=(W1 - o).tolist(), dir=v.tolist())), indent=1)); print(f"  {len(pairs)} strokes have their twin, {len(braid)} of them the braid's; {', '.join(made)}"); return pairs
 
 
-if __name__ == "__main__": lay(f"runs/{sys.argv[1]}" if "/" not in sys.argv[1] else sys.argv[1], sys.argv[2])
+def left(run, pose):
+    """the same for her left arm: the design's sleeve turned over, with the strokes of the arm that hangs there. [left] of POSE.twins.toml: braid, a pattern; names: what a stroke of the right arm is called on the left one. Where its braid runs and where its outline lies as it hangs is found: the right arm turned over, laid on the left one
+    -> draw/arms/POSE_PART_l (.base, .txt), POSE.left.json (hang, here: the braid's middle), arms/POSE/{upper,fore,cuff}_l and twins_l.json"""
+    from .arms_braid import saved
+    from .arms_free import onto
+    from PIL import Image
+    B = Traced(run, pose); T = tomllib.loads((B.dir / f"{pose}.twins.toml").read_text()); L = T["left"]; o = np.array([B.ox, 0.0]); c = B.cast; R_, A = (read(c.run / f"draw/whole/arm_{s}.txt") for s in "rl"); of = lambda S, n: next((s for s in S if s.id == n), None); names = L.get("names", {}); edge = lambda S: np.vstack([even(s.curve(2.0)[0], 500) for s in S if s.id in (T.get("cloth", "sl"), "cuff")]); a, b = edge(R_), edge(A); m = a[:, 0].min() + b[:, 0].max(); dy = b[:, 1].min() - a[:, 1].min(); over = lambda P: np.c_[m - np.asarray(P, float)[:, 0], np.asarray(P, float)[:, 1] + dy]; half = np.ptp(a[:, 0]); soft = lambda P: over(P) + onto(over(a), b, over(P), half, .3)
+    braid = [s for s in A if s.kind == "ink" and re.fullmatch(L["braid"], s.id)]; hang = soft(T["hang"])
+    for _ in range(3):
+        w = Way(hang); g = np.linspace(0, 1, 10); q, t = w.of(np.vstack([s.curve(4.0)[0] for s in braid])); near = [t[np.abs(q - v) < .07] for v in g]; mid = np.array([(n.min() + n.max()) / 2 if len(n) > 20 else np.nan for n in near]); mid = np.interp(g, g[~np.isnan(mid)], mid[~np.isnan(mid)]); hang = w.at(g, nd.gaussian_filter1d(mid, .8, mode="nearest"))
+    x = (json.loads((c.run / f"arms/{pose}/upper.json").read_text())["S"][0] + c.t["body"]["arm_l"]["joints"]["shoulder"][0] * Image.open(c.run / "master.png").size[0]) / 2 + B.ox
+    turn = lambda P: np.c_[2 * x - np.asarray(P, float)[:, 0], np.asarray(P, float)[:, 1]]; here = turn(T["here"]); w0, w1 = Way(hang), Way(here); go = lambda P: w1.at(*w0.of(np.asarray(P, float))); laid = [Shape(s.id, "ink", go(s.P), s.corner, s.color, (), list(s.width)) for s in braid]; pairs = {}; out = {}
+    pair = lambda n, P, C, on, loose=False: pairs.update({n: dict(hang=np.round(P - o, 1).tolist(), here=np.round(C - o, 1).tolist(), on=on, **({"loose": True} if loose else {}))})
+    for part in ("upper", "fore", "cuff"):
+        S = read(B.dir / f"{pose}_{part}.base")
+        for s in S: s.P = turn(s.P) if len(s.P) else s.P
+        base = Layer(part); base.shapes = list(S); (B.dir / f"{pose}_{part}_l.base").write_text(base.text()); cloth = S[0].id
+        if part != "cuff": i = next((i for i, s in enumerate(S) if s.id.startswith("cuff")), len(S)); S[i:i] = [Shape(s.id, "ink", s.P, s.corner, s.color, (cloth,), s.width) for s in laid if part == "fore" or w0.of(np.asarray(of(A, s.id).P))[0].min() < T["upto"]]
+        l = out[part] = Layer(part); l.shapes = S; (B.dir / f"{pose}_{part}_l.txt").write_text(l.text()); j = json.loads((c.run / f"arms/{pose}/{part}.json").read_text()); saved(B, c.run / f"arms/{pose}/{part}_l.png", S, **{k: (turn([np.array(j[k]) + o])[0] - o).tolist() for k in "SEW" if k in j}, **({"free": True} if j.get("free") else {}))
+        for s in S:
+            k = of(A, names.get(s.id, "-"))
+            if k is None or s.closed or k.closed: continue
+            P, C = even(k.curve(2.0)[0], N), even(s.curve(2.0)[0], N); Q = soft(even(of(R_, s.id).curve(2.0)[0], N)); P = P if np.hypot(*(P - Q).T).sum() < np.hypot(*(P[::-1] - Q).T).sum() else P[::-1]; pair(s.id, P, C, [part])
+    for s in braid: P = even(s.curve(2.0)[0], N); pair(s.id, P, go(P), [p for p in ("upper", "fore") if out[p][s.id] is not None])
+    for n, l in T.get("line", {}).items(): P, C = (np.vstack([even(np.array(g, float), 6)[(i > 0):] for i, g in enumerate(l[q])]) for q in ("hang", "here")); pair(n, soft(P), turn(C), l["on"])
+    t = json.loads((c.run / f"arms/{pose}/twins.json").read_text()); W0 = soft([np.array(t["hang"]["W"]) + o])[0] - o; W1 = turn([np.array(t["here"]["W"]) + o])[0] - o; f = c.run / f"arms/{pose}/twins_l.json"; f.write_text(json.dumps(dict(strokes=pairs, hang=dict(W=W0.tolist(), dir=[-t["hang"]["dir"][0], t["hang"]["dir"][1]]), here=dict(W=W1.tolist(), dir=[-t["here"]["dir"][0], t["here"]["dir"][1]])), indent=1)); (B.dir / f"{pose}.left.json").write_text(json.dumps(dict(hang=np.round(hang, 1).tolist(), here=np.round(here, 1).tolist())))
+    X = soft(a); from_ = lambda P, Q: float(np.percentile(np.hypot(*(P[:, None] - Q[None]).transpose(2, 0, 1)).min(1), 95)); print(f"{pose}, her left arm: {len(pairs)} strokes, {len(braid)} of them the braid's ({w0.long:.0f} long as it hangs, {w1.long:.0f} here); the right arm turned over lies on it to {from_(X, b):.0f} px"); return pairs
+
+
+if __name__ == "__main__": lay(f"runs/{sys.argv[1]}" if "/" not in sys.argv[1] else sys.argv[1], sys.argv[2]) if "--left" not in sys.argv else left(f"runs/{sys.argv[1]}" if "/" not in sys.argv[1] else sys.argv[1], sys.argv[2])
