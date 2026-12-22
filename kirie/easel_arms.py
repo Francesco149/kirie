@@ -427,7 +427,7 @@ def sabotage(B, part):
 
 # -- all of it ------------------------------------------------------------------------------------------------------------
 def scenes(cast):
-    A, H, T = asked(cast); from . import easel_trace; tr = easel_trace.poses(cast); lh = {t.get("hand_l") for t in A.values()}; o = [p for p, t in A.items() if t.get("hand") in H and p not in tr]; H = {h: t for h, t in H.items() if h not in lh and not any(A[p].get("hand") == h for p in tr if p in A)}; return o + [f"{home(cast, h)}:{h}" for h in H if home(cast, h) and A[home(cast, h)].get("hand") != h]
+    A, H, T = asked(cast); from . import easel_trace; tr = easel_trace.poses(cast); lh = {t.get("hand_l") for t in A.values()} | set(easel_trace.turning(cast.t)); o = [p for p, t in A.items() if t.get("hand") in H and p not in tr]; H = {h: t for h, t in H.items() if h not in lh and not any(A[p].get("hand") == h for p in tr if p in A)}; return o + [f"{home(cast, h)}:{h}" for h in H if home(cast, h) and A[home(cast, h)].get("hand") != h]
 
 
 def main(a):

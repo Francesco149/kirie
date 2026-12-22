@@ -1,6 +1,6 @@
 # Suzu's arms in other poses, cut out of design pictures (arms_cut.py) or drawn after them (`kirie draw --arms`). In [body.arm_r] of the figure: hands = ["wave"], and in both arms the joints of the wide sleeve (shares of the master):
-#   arm_r: joints = {shoulder = [0.17226, 0.72254], elbow = [0.11998, 0.84637], wrist = [0.1050, 1.1520], wide = [0.17, 0.0]}
-#   arm_l: joints = {shoulder = [0.83014, 0.71186], elbow = [0.87985, 0.84637], wrist = [0.8765, 1.1520], wide = [0.17, 0.0]}
+#   arm_r: joints = {shoulder = [0.17226, 0.72254], elbow = [0.1181, 0.8710], wrist = [0.1050, 1.1520], wide = [0.17, 0.0]}
+#   arm_l: joints = {shoulder = [0.83014, 0.71186], elbow = [0.8806, 0.8710], wrist = [0.8765, 1.1520], wide = [0.17, 0.0]}
 
 [arms.tea]
 side = "r"
@@ -18,6 +18,7 @@ way = "in"
 side = "r"
 elbow = [0.1447, 0.8381]
 wrist = [0.2991, 0.6587]
+grip = [0.4182, 0.5669]           # the cup a little further into the hand than it was drawn here
 part = "her right arm raised, the cup at her mouth, the straw between her lips"
 hand = "sip"
 hands = []
@@ -45,6 +46,7 @@ wrist = [0.1817, 0.5588]
 part = "her right arm raised beside her, a small wave, the palm to us"
 hand = "wave"
 hands = ["peace"]
+turn = "turn"
 over = "head"
 depth = [0.0, 0.1, 0.3]
 reach = [0.3, 0.3, 0.3, 0.3]
@@ -52,9 +54,9 @@ way = "in"
 
 [arms.mid]
 side = "r"
-elbow = [0.0977, 0.9509]
-wrist = [0.4164, 0.9509]
-part = "her right arm half way up, the forearm level before her belly, the hand relaxed"
+elbow = [0.1268, 0.8618]           # as high as in the poses: lower, and her sleeve grows on the way up and snaps back
+wrist = [0.4455, 0.8618]
+part = "her right arm half way up, the forearm level below her bust, the hand relaxed"
 hand = "mid"
 hands = []
 over = "hair"
@@ -63,6 +65,8 @@ over = "hair"
 side = "both"
 elbow = [0.1509, 0.9028]
 wrist = [0.2991, 0.8242]
+elbow_l = [0.8549, 0.9074]
+wrist_l = [0.6511, 0.8732]
 part = "both arms bent before her chest, both hands round one mug"
 hand = "mug"
 hand_l = "mug_l"
@@ -72,44 +76,60 @@ reach = [0.12, 0.12, 1.35, 0.2]
 
 [hands.tea]
 side = "r"
+scale = 1.04                    # against its design: the hands of tea and sip are of one size
+view = "grip"
 part = "her right hand closed round a cup, seen from the back"
 holds = "tea"
 
 [hands.sip]
 side = "r"
+scale = 0.963
+view = "grip"
 part = "her right hand round the same cup, held up to her mouth"
 holds = "tea_sip"
 
 [hands.peace]
 side = "r"
+view = "back"
 part = "her right hand making a peace sign, its back to us"
 
 [hands.wave]
 side = "r"
+view = "palm"
 part = "her right hand open, the palm to us"
+
+[hands.turn]
+side = "r"
+part = "her right hand half way through turning over, seen almost from its edge: the back of the hand narrow, the thumb and the ball of the thumb before it, the fingers lightly bent, the nails black"
+view = "edge"
 
 [hands.mid]
 side = "r"
+view = "back"
 part = "her right hand relaxed, seen from its back, before her belly"
 
 [hands.mug]
 side = "r"
+view = "grip"
 part = "her right hand round the side of a mug, seen from the back"
 holds = "mug"
 
 [hands.mug_l]
 side = "l"
+view = "grip"
 part = "her left hand under the mug, the thumb on its front"
 holds = "mug"
 
 [things.tea]
+straw = [[1024.7, 2214.0], [988.3, 1909.0]]      # the hole it stands in and its tip, pixels of the master. Its shapes are called straw.. on the easel, so it is a piece of its own and can lean
 part = "a clear cup of bubble tea with a lid and a lilac straw"
 upright = 1.0
 
 [things.tea_sip]
 part = "the same cup, its straw leaning over to her lips"
 upright = 1.0
-same = "tea"
+is = "tea"                      # the same cup: one picture in both hands. What was drawn here says only where it lies in this hand, how its straw leans, where the fingers throw their shadow
+straw = [[1641.2, 2165.0], [1743.3, 1847.0]]
 
 [things.mug]
 part = "a big round black mug with a cat's face, whipped cream and two pink marshmallows on it"

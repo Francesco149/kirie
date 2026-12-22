@@ -52,7 +52,7 @@ class Via(Free):
         memo = self.__dict__.setdefault("rough", {})
         if p.name + p.side in memo: return memo[p.name + p.side]
         from .model import grid
-        low = lambda pic: (lambda g: (g[0], g[2]))(grid(np.where(pic.a[..., 3:] > 128, pic.a, 0), 60 / pic.box[2], pic.box, 0)); h = self.hands[p.hand]; flip = -1.0 if h.side != p.side else 1.0; b = wrap(ang(p.W - p.E) - ang(h.dir * [flip, 1])); put = lambda V: p.W + rot((V - h.W) * [flip, 1], b)
+        low = lambda pic: (lambda g: (g[0], g[2]))(grid(np.where(pic.a[..., 3:] > 128, pic.a, 0), 60 / pic.box[2], pic.box, 0)); h = self.hands[p.turn or p.hand]; flip = -1.0 if h.side != p.side else 1.0; b = wrap(ang(p.W - p.E) - ang(h.dir * [flip, 1])); put = lambda V: p.W + rot((V - h.W) * [flip, 1], b)
         U, TU = low(p.upper); F, TF = low(p.fore); K, TK = low(h.palm); K = put(K); r = self.r1(p)
         if h.fingers: K2, T2 = low(h.fingers); TK = np.r_[TK, T2 + len(K)]; K = np.r_[K, put(K2)]
         U0 = p.lay(U) if p.lay else U; q = 14.0; memo[p.name + p.side] = o = dict(U=U, U0=U0, TU=TU, F=F, TF=TF, K=K, TK=TK, wu=share(U, p.S, p.E, p.W, r, "upper"), wf=share(F, p.S, p.E, p.W, r, "fore"), hand=wrap(ang(K.mean(0) - p.W) - ang(p.W - p.E)), size=float(np.sqrt(cover(K, TK, (*(K.min(0) - q), *(K.max(0) + 2 * q)), q).sum())) * q); return o
@@ -112,7 +112,7 @@ class Via(Free):
         k, b, B = self.param(p), self.start(p), self.go[p.key]["leave"]; K, O_ = self.grid(p); T = {self.param(o): O_ for o in others}; left = lambda q: float(np.clip((1 - q[k]) / (1 - b), 0, 1)) * (1 - max([0.0, *[near(q, o) / max(way(q), 1e-9) for o in others]])); return [("via", {k: K, **T}, left, B["long"][1], self.go[p.key]["give"][1], .5, ())]
 
     def _between(self, p, before, after, A, shoulder, elbow, long):
-        C = p.side.upper(); n = f"{C}_{p.name}_via"; k = self.param(p); m = p.via; G = self.go[p.key]; S, E, W = m.S, m.E, m.W; r = self.r1(m); a, b = self.end(p), (.5 if p.both else self.start(p)); M = G["mid"]; c = G["curve"]; at = lambda q, j: float(c[j](np.clip(q[k], a, b))) - M[j]; twins = [self.param(o) for o in (*before, *after) if not p.both and not o.both and self.same(p, o)]; first = G["wrist"]
+        C = p.side.upper(); n = f"{C}_{p.name}_via"; k = self.param(p); m = p.via; G = self.go[p.key]; S, E, W = m.S, m.E, m.W; r = self.r1(m); a, b = self.end(p), (.5 if p.both else self.start(p)); M = G["mid"]; c = G["curve"]; at = lambda q, j: float(c[j](np.clip(q[k], a, b))) - M[j]; twins = [self.param(o) for o in (*before, *after) if self.straight(p, o) and not p.both and not o.both]; first = G["wrist"]
         first_ = self.even(p)
         if p.both: _, L, turn, z, M_ = self.meeting(p, p); out = lambda q: float(np.clip((q[k] - a) / (b - a), 0, 1)); much = .5; come = lambda q: 1 - out(q); ks = (0, a - .001, a, a + (b - a) / 3, a + 2 * (b - a) / 3, b, b + .001, 1)
         else: B = G["leave"]; L, turn, z, M_ = B["long"][0], B["turn"][0], B["size"][0], G["give"][0]; out = lambda q: float(np.clip((q[k] - .5) / (b - .5), 0, 1)); much = .5; come = lambda q: float(np.clip((.5 - q[k]) / (.5 - a), 0, 1)); ks = (0, a - .001, a, (a + .5) / 2, .5, (b + .5) / 2, b, b + .001, 1)
