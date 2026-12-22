@@ -176,6 +176,10 @@ At the end code goes over the ink (`Traced.settle`): an outline takes its place 
 
 **A cup whose straw leans, a hand that turns over.** Call the straw's shapes `straw..`, the lid's `lid..` (`lid_slit`: the front of the hole), the shadows of the fingers `shadow..`, and give the thing `straw = [hole, tip]` in pixels of the master: at the end cup, straw and front of the lid are three files, and the shadows go with the fingers. With `is = "tea"` the thing of this design is traced like any other, but the rig shows tea's picture; if the hand wants it a little elsewhere, `grip = [x, y]` in `[arms.POSE]` (shares of the master) moves it. `turn = "HAND"` in `[arms.POSE]` with a design `HAND.png`: only that hand is drawn, on the pose's own sleeve (`--arms HAND`; Suzu's: $0.72, three minutes).
 
+**Hands on the way into a pose** (`through`, CAST.md): `--arms peace_1,peace_2` traces each from its own design, only the hand; the easel cuts the cuff it comes out of from the design, so nothing of a sleeve has to be drawn. They take the skin and the shadow of the hanging hand, and the width of line the other hands have: next to each other for a tenth of a second, a shade that is pinker or a line that is thinner flickers. Lay them on one sheet at one size, wrists on one line, before anything is rigged: image models draw them up to 12 % apart. `scale` and `wide` in `[hands.NAME]` mend that at export.
+
+**The hanging arm's twin.** From the hanging arm to the drawing between nobody should see a change, and an image model never draws the same braid twice (Suzu's had nine loops instead of eight). `python -m kirie.easel_twins NAME mid` lays the hanging arm's own strokes on the design: every line of the braid by its share of the braid's length and width along the course it has in the design, the hand turned with the forearm. Outline, folds and shadows are traced from the design (`draw/arms/mid_upper.base`, `mid_fore.base`, `mid_cuff.base`); a shape that both have bears one name. `arms/mid/twins.json` says for each name which place of the one drawing is which of the other, twelve points a stroke. No session. `lines found` and `false lines` of such a sleeve mean nothing: its braid is not the design's, on purpose. The middle line round the elbow needs a radius larger than half the braid's width, or the inner strokes tangle.
+
 **A design that changed.** Put the new picture in the old one's place, take away the drawings of what is another now (`draw/arms/HAND_*.txt`), and call it with `--finish`: the lines that still lie near the new design are moved onto it, what does not pass goes to a drawer, what is missing is drawn.
 
 **What it takes.** Suzu, six designs (five poses, one of them with two arms, and the hanging arms): 33 parts, about $24 with Opus medium and high, 25 to 60 cents for most parts and $1 to $1.80 for fingers with a cup. About an hour. Look at every hand enlarged beside the design; what is left is a matter of `--ask`.
@@ -254,6 +258,7 @@ Without `--by` and `--by2`: **Claude** where there is a `claude` command (Opus a
 
 - **Claude Opus** is what we recommend, at medium or high.
 - **GPT-6.3 Astra** is usable. At high it is about as good as Opus at high, for twice the time and a third more money. At medium it leaves pale paint outside the outline where another part covers it. At low it is the messiest.
+- **A single hand, traced** (Suzu's `peace_1`, December 2026): Opus medium passed at once, 1.5 minutes, $0.51; Astra high at its second session, 4 minutes, $0.79, with the calmer outline. Its next five hands passed at the first try, 2.1 to 2.8 minutes and $0.27 to $0.41 each. For hands Astra at high is as good.
 - **Sonnet** draws simple parts and falls apart on hair.
 - **Haiku** fails.
 
