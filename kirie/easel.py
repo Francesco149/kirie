@@ -15,7 +15,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 from .cast import FEATURES, Cast
-from .draw import INK, Layer, Shape, Snap, hexa, lab, parse, reink
+from .draw import INK, Layer, Shape, Snap, hexa, lab, parse, reink, rgb
 from .ground import ground
 
 cv2.setNumThreads(3)
@@ -298,6 +298,14 @@ class Board:
             if not worse: break
         self.layers[part] = old
 
+    def _whose(self, part, frame, words):
+        """a place where a part shows in the wrong colour: if something in front of it has the right one and ends close by, that is what is too short"""
+        x, y = (int(v) for v in re.search(r"at (\d+),(\d+)", words).groups()); c = lab(np.array([[rgb(re.search(r"has (#\w+)", words)[1])]], np.float32))[0, 0]
+        for p in self.above(part):
+            if self.tile(p) or not any(s.color is not None and np.linalg.norm(lab(np.array([[s.color]], np.float32))[0, 0] - c) < 9 for s in self.layers[p].shapes): continue
+            if _far(self.alpha(p, frame) > .5)[y, x] < 90: return p                       # of two the one further back: the front one is judged by its own outline
+        return part
+
     def whole(self):
         """gate on the finished figure: what no part is asked for. -> [(size, part, words)]: places of her that nobody drew, and paint where the drawing is empty, each with the part it most likely belongs to"""
         s = float(max(self.W, self.H)); n = 1600; f = ((self.W - s) / 2, (self.H - s) / 2, s); C, A = self.mine(f, None, n); k = s / n; e = np.abs(self._ref(f, n).astype(np.float32) - self.bg).max(-1); w = max(2, int(round(.45 * self.line / k))); out = []; back = [p for p in self.order if p in self.layers and p not in self.new and not self.tile(p)]
@@ -309,7 +317,9 @@ class Board:
                 if a < LIM["hole"]: continue
                 touch = [(float(np.percentile(near[p][z][q], 20)), p) for p in back]; best = min(t for t, _ in touch); p = next(p for p in back if near[p][z][q].min() <= max(best, 2) + 5 * self.line / k); b = [(z[1].start) * k + f[0], z[0].start * k + f[1], z[1].stop * k + f[0], z[0].stop * k + f[1]]; m_ = max(b[2] - b[0], b[3] - b[1]); r = max(2.2 * m_, 300.0); fr = ((b[0] + b[2] - r) / 2, (b[1] + b[3] - r) / 2, r); u = [int((b[j] - fr[j % 2]) * 1000 / r) for j in range(4)]
                 out.append((a, p, f"frame {self._f(fr)}: {name}: x {u[0]}-{u[2]}, y {u[1]}-{u[3]}"))
-        for p in back: out += [(int(a), p, f"frame {self._f(f)}: {w}") for a, f, w in self.gate(p)[1] if w.startswith("colour") and a > LIM["blob"] * .4]      # patches it passed with that an eye still finds
+        for p in back:                                                                     # patches it passed with that an eye still finds
+            for a, f, w in self.gate(p)[1]:
+                if w.startswith("colour") and a > LIM["blob"] * .4: q = self._whose(p, f, w); out.append((int(a), q, f"frame {self._f(f)}: {w}" + (f" (that is `{p}` showing: `{q}` should cover it)" if q != p else "")))
         return sorted(out, reverse=True)
 
     def export(self, cels):
