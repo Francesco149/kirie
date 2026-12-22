@@ -95,5 +95,33 @@
  "chest_volume": 0.55,
  "chest_still": 0.22,
  "chest_travel": 0.15,
- "aslant": 3.6
+ "aslant": 3.6,
+ "arm_bone": [
+  0.5,
+  1.08
+ ],
+ "arm_shoulder": 0.15,
+ "arm_wide": 1.2,
+ "cuff": 1.05,
+ "hand_size": [
+  0.4,
+  0.75
+ ],
+ "hand_line": [
+  0.6,
+  1.5
+ ],
+ "hand_skin": 20,
+ "elbow": [
+  0.8,
+  1.2
+ ],
+ "switch_jump": 0.12,
+ "lead": 0.06,
+ "through": 0.02,
+ "under": 0.6,
+ "grip": 0.01,
+ "held_seen": 0.3,
+ "held_by": 0.05,
+ "tilt": 8
 }

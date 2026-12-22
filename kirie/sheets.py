@@ -100,6 +100,14 @@ def film(m3, out, box=None, h=800, fps=30, bg=(203, 197, 188)):
     p.stdin.close(); p.wait()
 
 
+def _arms(S, info, params):
+    """arms.jpg: a row for each pose: how it comes (the two pictures at the change side by side), and where its hand can be led; then its other hands, and the body turned and leaning"""
+    P = []
+    for q in info.values():
+        C, k = q["side"].upper(), q["param"]; up = {k: 1}; P += [{k: .25}, {k: .499}, {k: .501}, {k: .75}, up, {**up, f"ParamArm{C}X": 1, f"ParamArm{C}Y": 1}, {**up, f"ParamArm{C}X": -1, f"ParamArm{C}Y": -1}, {**up, f"ParamArm{C}Y": 1}, {**up, B + "X": 10}, {**up, B + "X": -10, B + "Z": -10}]; more = [{**up, o["param"]: 1} for h, o in q["hands"].items() if h != q["hand"]]; P += more[:5] + [up] * (-len(more[:5]) % 5 if more else 0)
+    S(P, "fit", 480, 5, "arms", {i for q in info.values() for i in (q["own"], q["upper"], q["fore"], *q["go"], *(v for o in q["hands"].values() for n, v in o.items() if n in ("palm", "thing", "fingers")))} | {"Head", "HairFront"})
+
+
 def make(cast, with_film=True):
     ex = cast.run / "model/export"; m3 = next(ex.glob("*.model3.json")); f = json.loads((cast.run / "face.json").read_text()); d = cast.run / "sheets"; shutil.rmtree(d, ignore_errors=True); d.mkdir(); h = f["head"]; R, cx = h["R"], h["cx"]; ey = np.mean([e["bot"][1] for e in f["eyes"].values()]); my = np.mean([p[1] for p in f["mouth"]["line"]]) if f["mouth"] else h["chin"] - .3 * R
     def S(P, box, w, cols, name, ids=None): s = Shot(m3, P); box = fit(s, ids) if box == "fit" else box; sheet([s.draw(i, box, w, smooth=2) for i in range(s.n)], cols, d / f"{name}.jpg", labels=["rest" if p == drawn else lab(p) for p in P]); return s
@@ -111,7 +119,8 @@ def make(cast, with_film=True):
     S([{}, {B + "X": 10}, {B + "X": -10}, {B + "Z": 10, A + "Z": 20}, {B + "Y": 10, "ParamBreath": 1}, {p: 1 for p in params if p.startswith(("ParamHair", "ParamSwing", "ParamBust"))}], "fit" if whole else None, 560, 3, "body", {*info["cels"], *(i for i, (q, _) in far.items() if q == "body")})      # a whole figure: down to the fingertips
     X = []
     for q in sorted((ex / "expressions").glob("*.json")): X.append((q.name.split(".")[0], {p["Id"]: p["Value"] + next((z["def"] for z in s.j["params"] if z["id"] == p["Id"]), 0) for p in json.loads(q.read_text())["Parameters"]}))
-    s2 = Shot(m3, [p for _, p in X]); sheet([s2.draw(i, head, 460, smooth=2) for i in range(s2.n)], 4, d / "expressions.jpg", labels=[n for n, _ in X])
+    X = [x for x in X if not x[0].startswith(("pose_", "hand_"))]; s2 = Shot(m3, [p for _, p in X]); sheet([s2.draw(i, head, 460, smooth=2) for i in range(s2.n)], 4, d / "expressions.jpg", labels=[n for n, _ in X])
+    if P_ := info.get("arms"): _arms(S, P_, params)
     if whole:                                                                             # how it stands, leans, turns, and what its arms and clothes do: the body's gate poses, then head against body
         S(body_poses(params, drawn) + [p for p in P[1:] if any(k.startswith(B) for k in p)], "fit", 480, 5, "figure")
         if with_film: film(m3, d / "figure.mp4", "fit", 1000)

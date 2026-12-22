@@ -24,7 +24,8 @@ class Window:
 def body_poses(params, drawn={}):
     """what breaks a body: leans, turns, arms, cloth"""
     arm = lambda a, b, h: {f"ParamArm{c}A": a for c in "LR"} | {f"ParamArm{c}B": b for c in "LR"} | {f"ParamHand{c}": h for c in "LR"}; sw = [p for p in params if p.startswith(("ParamSwing", "ParamBust"))]
-    P = [drawn, {B + "X": 10}, {B + "X": -10}, {B + "Z": 10}, {B + "Z": -10}, {B + "Y": 10, "ParamBreath": 1}, {B + "Y": -10}, arm(30, 0, 0), arm(-30, -30, 0), arm(15, 30, 10), arm(0, 30, -10), {p: 1 for p in sw}, {p: -1 for p in sw}, {**{p: 1 for p in sw}, **arm(20, 10, 0), B + "X": 10, B + "Z": -10}]; return [{k: v for k, v in p.items() if k in params} for p in P]
+    P = [drawn, {B + "X": 10}, {B + "X": -10}, {B + "Z": 10}, {B + "Z": -10}, {B + "Y": 10, "ParamBreath": 1}, {B + "Y": -10}, arm(30, 0, 0), arm(-30, -30, 0), arm(15, 30, 10), arm(0, 30, -10), {p: 1 for p in sw}, {p: -1 for p in sw}, {**{p: 1 for p in sw}, **arm(20, 10, 0), B + "X": 10, B + "Z": -10}]; up = [p for p in params if p.startswith("ParamPose")]; P += [q for p in up for q in ({p: 1}, {p: 1, B + "X": 10, B + "Z": 10}, {p: 1, B + "X": -10, B + "Z": -10})]      # (an arm that is up no longer covers what it hung over)
+    return [{k: v for k, v in p.items() if k in params} for p in P]
 
 
 def poses(params, drawn={}):
@@ -69,7 +70,7 @@ def check_model(cast, f, R, C=None, far=None, width=640):
         for c in cast.sheets(): s = json.loads((c.run / "sheet.json").read_text()); _motion(c, Window(F, s["at"], s["px"], s["size"], info["sheets"]), Q, (far or {}).get(c.sheet) or Cels(c), {i: q for i, (sh, q) in info["sheets"].items() if sh == c.sheet}, R, width, only=True)
         _stand(F, Q, f, R, info["sheets"])
         _seams(S, PS, {i: q for i, (_, q) in info["sheets"].items()}, R, " (head)")        # neck and body too: only the head's own poses move the one against the other
-    _rest(cast, S, f, R); _turn(S, PS, f, R, W and width / W); _travel(cast, S, PS, f, R, parts); _through(S, PS, f, R); _gap(cast, S, PS, f, R, parts); _torso(cast, m3, f, R, [i for i in S.ids if parts.get(i) == "body"] + [i for i, (_, q) in (info.get("sheets") or {}).items() if q == "body"]); _bend(S, PS, f, R, C); _seat(cast, S, PS, f, R, C, parts); _eyes(m3, f, R); _blink(m3, f, R); _even(cast, m3, f, R, S.j["params"], drawn); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
+    _rest(cast, S, f, R); _turn(S, PS, f, R, W and width / W); _travel(cast, S, PS, f, R, parts); _through(S, PS, f, R); _gap(cast, S, PS, f, R, parts); _torso(cast, m3, f, R, [i for i in S.ids if parts.get(i) == "body"] + [i for i, (_, q) in (info.get("sheets") or {}).items() if q == "body"]); _bend(S, PS, f, R, C); _seat(cast, S, PS, f, R, C, parts); _eyes(m3, f, R); _blink(m3, f, R); _even(cast, m3, f, R, S.j["params"], drawn); _physics(m3, R); from . import gates_arms; gates_arms.check(cast, m3, info, f, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
     n = sum(S.j["verts"]); lim = (LIM["verts"], LIM["moc_mb"]) if not info.get("sheets") else (1.4 * LIM["verts"], 2 * LIM["moc_mb"]); R.add("size", "moc3", [n, round(st_, 1)], list(lim), n <= lim[0] and st_ <= lim[1]); return S
 
 

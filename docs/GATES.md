@@ -51,7 +51,23 @@ Limits are in `kirie/gates.json`. Lengths are permille of the canvas width, area
 | `physics` | four seconds of head shaking, then rest: every output moves, comes to rest, is not stuck at its limit | dead or frozen hair |
 | `size` | points and megabytes | |
 
-A whole figure is judged in three windows: the master's, and one for each sheet, in fourteen poses of its own (leans, turns, arms spread and bent, cloth swung both ways). Every pose but the first shows the face she rests with (`[rest]`). `rest` then compares head and hair with the master, and the meshes of a sheet with its
+## On arms
+
+Only where the character file has `[arms]`. `joint` and `hand` look at the files, the rest at the exported model: led to all sides, bent, swung, with the body turned and leaning.
+
+| Gate | Measures | Catches |
+|---|---|---|
+| `joint` | upper arm and forearm as shares of the hanging arm's (0.5 to 1.08); how far its shoulder is from hers, in half face widths; how much wider one side of the elbow is than the other; `POSE+HAND`: the hand's width in that of the cuff | an arm that does not fit her |
+| `hand` | the palm's width in half face widths, its ink line against that of her arm, its skin against hers (largest difference of a channel) | a hand from another drawing |
+| `switch` | at eleven points of every switch, from the hanging arm, from pose to pose and from hand to hand: one whole arm a side with one hand, nothing half transparent. `begins`, `changes`: how far the outline of the arm jumps where one drawing takes over from the other, in half face widths, nine tenths of it, without the hand | two arms, no arm, an arm that fades, a jump |
+| `elbow` | from the elbow to the nearest gap, and how far the outline stands out on its outer side, in radii of the joint (0.8 to 1.2); `going`: the hanging arm on its way | a joint that opens, a pinch, a knuckle |
+| `lead` | how far the wrist is from where `ParamArmRX`, `ParamArmRY` and a turn should bring it, between the keys too, in half face widths | a hand that misses the mouth, or sticks to the chest in a turn |
+| `through` | the share of forearm, hand and thing that is covered by something they should lie over | an arm that goes behind her hair |
+| `through` `under` | the longest edge of a skirt, a torso, a leg that runs along the hanging arm's outline just inside it, in half face widths. By its shape: on black cloth ink cannot be told from paint, and `bare` sees nothing there | a cel that ends where the arm hung: a hole as soon as it goes up |
+| `grip` | how far the thing moves in the palm; how much of it can be seen, how much the fingers cover; by how many degrees it tips where it should stand upright | a cup that slides, floats or spills |
+| `bare`, `stretch` | as above, with the arms up | what was never drawn under the arm; an arm like rubber |
+
+A whole figure is judged in three windows: the master's, and one for each sheet, in fourteen poses of its own (leans, turns, arms spread and bent, cloth swung both ways) and three more for each pose of an arm. Every pose but the first shows the face she rests with (`[rest]`). `rest` then compares head and hair with the master, and the meshes of a sheet with its
 cels.
 
 `rig/core-check.mjs` loads the file in Live2D's own Cubism Core (their library, from their server, under their licence) and compares every
@@ -59,7 +75,7 @@ point with ours.
 
 ## Can they be trusted?
 
-`kirie sabotage NAME` breaks a good character on purpose, one fault at a time (18 of the cels, 23 of the rig; a few need long hair, a whole figure or something worn on the head), and looks whether the gate meant for it fails. Every gate has at least one. `--only FAULT...` tries single ones. It has been worth
+`kirie sabotage NAME` breaks a good character on purpose, one fault at a time (19 of the cels, 26 of the rig, 14 of arms in other poses; a few need long hair, a whole figure, something worn on the head or a raised arm), and looks whether the gate meant for it fails. Every gate has at least one. `--only FAULT...` tries single ones. It has been worth
 its time: the first run missed three faults. Two were repaired by a later step before any gate saw them. The third was a real blind spot: a
 clean cut counted as "inked" because dark strands cross it.
 
@@ -91,4 +107,5 @@ them, but both exposed faults in the code, which were then repaired, so they are
 - `restack` on a cel painted from a repaired view: the painter may have drawn a hidden curl its own way. Compare the sheets, not the number.
 - `shade` misses one thing: an outline that moved on dark paint over dark paint (a black sleeve before a black skirt) has no ink of its own to be found by.
 - `window` leaves out what has something see-through at its edge (a veil, lace, glasses), and everything below the chin: hair and neck may part there. An open curl whose own gap grows in a tilt reaches 0.56 of the 0.6 allowed.
+- `through` `under` does not see a cut that our own finishing code has drawn over (`finish._under` lets the paint grow on and inks it: 0.57 half face widths of the 0.6 allowed). Look at `arms.jpg`: a blob beside the skirt where the arm hung is this. A coat's lining that really ends along the arm fails (0.79).
 - `double` on the hidden root of a ponytail that lies under the front hair: harmless as long as no head position shows it.
