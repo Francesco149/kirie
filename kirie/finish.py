@@ -36,6 +36,7 @@ def cel(cast, k, file=False):
             if not o.exists(): d.mkdir(exist_ok=True); [x.unlink(missing_ok=True) for x in d.glob(f"{k}-*.png")]; a = _back(cast, _rgba(f), arms); t = o.with_suffix(f".{id(a)}.part"); Image.fromarray(a, "RGBA").save(t, "PNG"); t.rename(o)
             return rgba(o)
         if cast.parts[k].get("derived") or not _above(cast, k): return rgba(f)
+        if (j := cast.cels / f"{k}.json").exists() and json.loads(j.read_text()).get("drawn"): return rgba(f)      # drawn on the easel: closed all round and reaching far enough under its cover, that is judged there. What is grown on here would stand out beside a hem
         from .cast import Cast
         key = hashlib.sha256("".join(f"{p.name}{p.stat().st_mtime_ns}" for p in [f, *_above(cast, k)]).encode() + open(__file__, "rb").read()).hexdigest()[:16]; d = cast.cels / ".final"; o = d / f"{k}-{key}.png"
         if not o.exists():

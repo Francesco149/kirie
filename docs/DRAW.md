@@ -8,6 +8,7 @@ kirie draw NAME                                                                 
 kirie draw NAME --fix                                                                     # after `kirie check`: what its gates found goes back to the drawer, with the place
 kirie draw NAME --ask tails "frame 600,560,300: the thin lock ends in a box; it should grow out of the tail"   # one change, in words: a minute, twenty cents
 kirie draw NAME --only bows,bell --by claude:opus:low --by2 claude:opus:medium            # these parts, by these hands
+kirie draw NAME --whole                                                                   # the whole figure down to the soles: see below
 python -m kirie.easel_run NAME hair_front --by claude:opus:medium --seed draw             # one part, on top of what is in runs/NAME/draw
 python -m kirie.easel NAME --check                                                        # the easel's gates, by hand
 python -m kirie.easel_sheet NAME hair_front out.jpg DIR...                                # several drawings of a part side by side, with their cost
@@ -17,7 +18,7 @@ python -m kirie.easel_sheet NAME hair_front out.jpg DIR...                      
 
 ## With no image model at all
 
-The whole path to a moving upper body asks nothing of an image model:
+The whole path to a moving figure asks nothing of an image model:
 
 ```sh
 kirie doctor                     # "drawer": which language model is there, and signed in
@@ -25,6 +26,7 @@ kirie new NAME picture.png       # no painter: your picture is the only candidat
 kirie master NAME 0              # narrower than 3300 px: enlarged as it is, not drawn again
 $EDITOR runs/NAME/cast.toml      # docs/CAST.md
 kirie draw NAME                  # about 45 to 75 minutes
+kirie draw NAME --whole          # only for a whole figure, about 40 minutes more: "The whole figure" below
 kirie rig NAME && kirie check NAME
 kirie draw NAME --fix            # what the gates found goes back to the drawer; then rig and check again
 kirie sheet NAME                 # -> LOOK
@@ -79,6 +81,48 @@ At export every part is inked once more along the master's own ink (`Snap.follow
 it had.
 
 `python -m kirie.easel NAME --sabotage PART` breaks a finished part in eight ways and shows which gate notices.
+
+## The whole figure
+
+`kirie draw NAME --whole` draws what the picture does not show: the rest of the clothes, arms with hands, legs, shoes. No picture is bought. Say in the character file what `kirie whole` asks for too: `[whole]` (`heads`, `build`, `wear`), `[body]`, `[legs]`
+([CAST.md](CAST.md)). Then `kirie rig NAME` builds the whole figure. The upper body may be drawn or painted; if there is none, it is drawn first.
+
+```sh
+kirie draw NAME --whole                                        # design, torso, arms, the rest, two reviews, the sheets' cels
+kirie draw NAME --whole --only arm_r,arm_l                     # these parts again
+kirie draw NAME --whole --ask legs "frame 1000,8700,1300: the sole is too thin"      # one change; places are pixels of the paper
+kirie draw NAME --whole --fix                                  # after `kirie check`
+kirie draw NAME --whole --finish --reviews 1                   # everything is drawn: mend what fails, one more review
+python -m kirie.easel NAME --whole --dir draw/whole --check    # the gates, by hand. --sabotage PART breaks a part and shows which gate notices
+```
+
+1. **The paper is tall.** The master lies at its top in its own pixels, with a margin of a tenth of its width on both sides. Below its edge there is empty paper, and on it a **mannequin** in thin blue lines (`kirie/mannequin.py`): soles, knees, crotch, wrists,
+   fingertips, the outline of hips, legs, feet, arms and hands. Code works it out from the head's height, the figure's height in heads, the words of `build` (soft, slim ..) and the arms that leave the picture. The model never has to invent a proportion.
+   `[whole]` `legs` (crotch above the soles, as a share of her height), `girth` and `hand` (a share of the head's height) change it.
+2. **A rough design first**, in flat shapes: sizes, silhouettes, what overlaps what. Every later session sees it where nothing is drawn yet, so a cuff and a skirt drawn by two sessions fit.
+3. **Parts from the front to the back**: `body` (the torso without arms), `arm_r`, then `arm_l`, `skirt` and what else the character file has, `legs`. Each is whole, also where it is covered.
+4. **Shapes can be taken instead of written** (`prompts/easel_whole.txt`): `take upper left,la*` copies the sleeve from the upper body as it was drawn, to the pixel; `take guide thumb_r,index_r` the mannequin's hand; `take arm_r * mirror 500` the other side. `move` shifts, scales and turns.
+   So the hand starts as a hand (`prompts/hand.txt`, six shapes) and not as a guess.
+5. **A fresh pair of eyes.** When all is there, a session that has never seen the drawing looks at the finished figure and writes down its faults with their places. What a viewer would see goes back to the part, at most twice. A mend that scores worse is not taken.
+
+What the master shows is judged as above. What nobody has drawn before has nothing to be compared with, so it has gates of its own. They are measured against the master and the mannequin:
+
+| | Limit | Catches |
+|---|---|---|
+| join | 88 % | a line or a colour that ends at the picture's lower edge, or goes on there in another place, direction or width; a straight cut in the colour |
+| proportion | soles 2.2 % of the leg, both on one line; fingertips 17 % of a hand; limbs .78 to 1.4 of the mannequin's width, left and right within 12 % | legs too short or too long, one longer than the other; an arm whose cap shows; a skirt that begins too low or stands out beside the hem over it |
+| the leg's shape | knee .45 to .74 of the thigh, calf 1.03 of the knee or more, ankle .74 of the calf or less, an inner contour that swells | a leg like a pipe |
+| ink | outline .7 to 1.45 of the master's, lines inside .45 to 1.35 (skirt, legs: 2) | a heavier hand below the edge than above it; a large place with nothing in it; a scribble (1.25 times as much line in one place as the drawing has anywhere) |
+| light on dark legs | at least a quarter of the leg wide, close to the cloth's own tone, two a leg | thin bright streaks: vinyl |
+| palette | 1 % of the paint | a colour the drawing does not have and the character file does not name (`[whole] colours = ["#..."]`) |
+| hand | palm and five digits, each a slim shape of its own that tapers; .8 to 1.25 of the mannequin's length; the wrist under the cuff; two small lines at most | a missing finger, one finger twice, a stump, a paw, drawn knuckles, a wrist that ends in the open |
+
+`[body.arm_r] hand = "hidden"` for a hand that nobody sees; `loose = true` or `floor_length = true` on the legs for a robe, whose width says nothing about a leg.
+
+The cels go to `body/cels` and `legs/cels` with the numbers the rig asks for (`sheet.json`, `whole.json`: elbows and wrists too). The two sheets' pictures are made from the parts themselves, so `restack` cannot fail there: it proves nothing for a drawn figure. The gates above do.
+
+**What it takes.** Suzu (black skirt, stockings, laced shoes) on her drawn upper body: 38 minutes and $12.40 with Opus medium and high, both reviews included; two asked changes afterwards 25 cents each. Without the reviews all her parts were there after 30 minutes. Kasumi (a kimono with camellias) under a **painted**
+upper body, traced instead of taken: 46 minutes, $10, no review. The hand and the legs are as good as the mannequin's: a better hand in `prompts/hand.txt` helps every character after it.
 
 ## Who draws, and what it costs
 

@@ -44,6 +44,11 @@ class Board:
         """how wide the artist's line is, in master pixels, and its colour: what a small closing fills"""
         f = cv2.morphologyEx(g, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (31, 31))).astype(int) - g > 60; d = cv2.distanceTransform(f.astype(np.uint8), cv2.DIST_L2, 5); r = d[(d > 1) & (d == cv2.dilate(d, np.ones((3, 3))))]; return (float(np.clip(2 * np.median(r), 3, 24)) if len(r) else 9.0), (tuple(np.median(self.M[d > max(1.5, .7 * np.median(r))], 0).astype(float)) if len(r) else INK)
 
+    # -- what the whole figure's easel does otherwise (easel_whole.py)
+    def known(self, frame): return None                                                    # where the master shows something, as a mask of the frame. None: everywhere
+    def faint(self, frame): return self.ref(frame)                                         # what lies pale under the drawing
+    def take(self, line, frame, part): return None                                         # a line that is no shape of its own -> the shapes it stands for
+
     # -- pictures
     def window(self, frame): x, y, s = frame; return (x, y), s / 1000.0
 
@@ -119,11 +124,13 @@ class Board:
 
     def judge(self, frame, part=None):
         """-> numbers, and what is wrong with its places. Only where something is drawn (part: only where that part shows)"""
+        if (K := self.known(frame)) is not None and not K.any(): return dict(found=0.0, false=0.0, colour=0.0, area=0), []
         R = self.ref(frame).astype(np.float32); C, A = self.mine(frame); k = frame[2] / 1000; w = max(self.line / k, 1.5); z = A > .5
         if part:
             z = self.alpha(part, frame) > .5
             for p in self.above(part): z &= self.alpha(p, frame) < .5
         near = nd.binary_dilation(z, iterations=5); bad = []
+        if K is not None: z &= K; near &= K                                                # (a whole figure: below the picture's edge there is nothing to compare with)
         if z.sum() < 50: return dict(found=0.0, false=0.0, colour=0.0, area=0), []
         t = 3.0; r_, m_ = self.thin(R, w), self.thin(C, w); dr, dm = _far(r_), _far(m_); zi = nd.binary_erosion(z, iterations=2) if part else near; miss, extra = r_ & zi & (dm > t), m_ & near & (dr > t)
         LR, LC = lab(R), lab(C); d = np.full(z.shape, 1e9, np.float32); sR = cv2.blur(LR, (3, 3)); sC = cv2.blur(LC, (3, 3))
@@ -244,7 +251,11 @@ class Board:
         self.count["draw"] += 1; k = frame[2] / 1000; L = self.layers.setdefault(part, Layer(part)); self.undo.setdefault(part, []).append(L.text()); said, moved, new = [], [], []; hid = None if self.raw else self.hidden(part)
         for n, line in enumerate(l.strip() for l in lines.splitlines()):
             if not line or line.startswith(("//", "```")): continue
-            try: s = parse(line, (frame[0], frame[1], k))
+            try:
+                if (got := self.take(line, frame, part)) is not None:
+                    for s in got: old = L[s.id]; L.shapes = [s if q is old else q for q in L.shapes] if old is not None else [*L.shapes, s]; new.append(s)
+                    continue
+                s = parse(line, (frame[0], frame[1], k))
             except (ValueError, IndexError) as e: said.append(f"line {n + 1} not drawn: {e}"); continue
             if isinstance(s, tuple):
                 o = L[s[1]]; L.shapes = [q for q in L.shapes if q.id != s[1]]; o is None and said.append(f"there is no `{s[1]}`"); continue
@@ -268,7 +279,7 @@ class Board:
 
     def picture(self, frame, part=None):
         """what is drawn, the rest of her pale; the drawing's lines that are still missing in magenta"""
-        C, A = self.mine(frame, None if part not in self.new else [p for p in self.order if p not in FEATURES or p in ("eye_white", part)], ss=2); R = self.ref(frame).astype(np.float32); o = C * A[..., None] + (255 - (255 - R) * .22) * (1 - A[..., None]); w = max(self.line / (frame[2] / 1000), 1.5); r_, m_ = self.thin(R, w), self.thin(C, w); z = nd.binary_dilation(A > .5, iterations=5); miss = r_ & z & (_far(m_) > 3.0); l, n = nd.label(nd.binary_dilation(miss, iterations=1)); sz = np.bincount(l.ravel()); sz[0] = 0; miss &= sz[l] > 40; o[miss] = (255, 0, 200); return Image.fromarray(o.clip(0, 255).astype(np.uint8))
+        C, A = self.mine(frame, None if part not in self.new else [p for p in self.order if p not in FEATURES or p in ("eye_white", part)], ss=2); R = self.ref(frame).astype(np.float32); o = C * A[..., None] + (255 - (255 - self.faint(frame).astype(np.float32)) * .22) * (1 - A[..., None]); w = max(self.line / (frame[2] / 1000), 1.5); r_, m_ = self.thin(R, w), self.thin(C, w); z = nd.binary_dilation(A > .5, iterations=5); miss = r_ & z & (_far(m_) > 3.0); K = self.known(frame); miss = miss if K is None else miss & K; l, n = nd.label(nd.binary_dilation(miss, iterations=1)); sz = np.bincount(l.ravel()); sz[0] = 0; miss &= sz[l] > 40; o[miss] = (255, 0, 200); return Image.fromarray(o.clip(0, 255).astype(np.uint8))
 
     def gate(self, part):
         """the part as a whole: tiles, so nothing small is lost in a large one -> (numbers, faults with the frame they are in). A part of which nothing shows has only its edges judged"""
@@ -317,8 +328,8 @@ class Board:
     def whole(self):
         """gate on the finished figure: what no part is asked for. -> [(size, part, words)]: places of her that nobody drew, and paint where the drawing is empty, each with the part it most likely belongs to"""
         s = float(max(self.W, self.H)); n = 1600; f = ((self.W - s) / 2, (self.H - s) / 2, s); C, A = self.mine(f, None, n); k = s / n; e = np.abs(self._ref(f, n).astype(np.float32) - self.bg).max(-1); w = max(2, int(round(.45 * self.line / k))); out = []; back = [p for p in self.order if p in self.layers and p not in self.new and not self.tile(p)]
-        near = {p: _far(cv2.resize(self.alpha(p, f), (n, n)) > .5) for p in back}
-        for name, m in (("nobody has drawn this place of her", (e > 24) & (A < .5)), ("there is paint where the drawing is empty", (e < 6) & (A > .5))):
+        near = {p: _far(cv2.resize(self.alpha(p, f), (n, n)) > .5) for p in back}; K = self.known(f); K = np.ones((n, n), bool) if K is None else cv2.resize(K.astype(np.uint8), (n, n), interpolation=cv2.INTER_NEAREST) > 0
+        for name, m in (("nobody has drawn this place of her", (e > 24) & (A < .5) & K), ("there is paint where the drawing is empty", (e < 6) & (A > .5) & K)):
             l, c = nd.label(nd.binary_opening(m, iterations=w))
             for i, z in enumerate(nd.find_objects(l)):
                 q = l[z] == i + 1; a = int(q.sum() * k * k / self.line ** 2)
@@ -374,13 +385,14 @@ def sabotage(B, part):
     B.layers[part] = keep; print(f"{n} of {m} caught"); return n == m
 
 
-def serve(make, log=None):
+def serve(make, log=None, tools=TOOLS):
     """MCP over stdin and stdout, by hand: three methods are all it takes. It answers at once and reads the drawing at the first call: a client that has to wait goes on without its tools"""
     B = None
     def pic(im): b = io.BytesIO(); im.save(b, "PNG", optimize=False); return dict(type="image", data=base64.b64encode(b.getvalue()).decode(), mimeType="image/png")
     def call(n, a):
         nonlocal B; B = B or make()
         fr = a.get("frame")
+        if hasattr(B, "call") and (r := B.call(n, a)) is not None: return r
         if fr is not None and (len(fr) != 3 or fr[2] < 40): raise ValueError("frame is [x, y, size], size at least 40")
         if (n in ("draw", "done") or a.get("part")) and a["part"] not in B.order: raise ValueError(f"there is no part `{a['part']}`. The parts, front to back: {', '.join(B.order[::-1])}")
         return B.look(fr, a.get("part")) if n == "look" else B.draw(a["part"], fr, a["lines"], a.get("picture", True)) if n == "draw" else B.done(a["part"], a.get("leave", ""))
@@ -389,7 +401,7 @@ def serve(make, log=None):
         except ValueError: continue
         i, q = m.get("id"), m.get("method")
         if q == "initialize": r = dict(protocolVersion=m["params"].get("protocolVersion", "2025-06-18"), capabilities=dict(tools={}), serverInfo=dict(name="easel", version="1"))
-        elif q == "tools/list": r = dict(tools=TOOLS)
+        elif q == "tools/list": r = dict(tools=tools)
         elif q == "tools/call":
             t = time.time(); p = m["params"]
             try: x, im = call(p["name"], p.get("arguments") or {}); r = dict(content=[dict(type="text", text=x), *([pic(im)] if im is not None else [])])
@@ -401,11 +413,11 @@ def serve(make, log=None):
 
 
 def main():
-    ap = argparse.ArgumentParser(prog="kirie.easel", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("--raw", action="store_true", help="shapes stay where the model puts them"); ap.add_argument("--order"); ap.add_argument("--log"); ap.add_argument("--dir", default="draw"); ap.add_argument("--check", nargs="?", const="*"); ap.add_argument("--export", action="store_true"); ap.add_argument("--sabotage", metavar="PART")
-    a = ap.parse_args(); make = lambda: Board(a.run, a.order.split(",")[::-1] if a.order else None, a.raw, a.dir)
-    if not (a.sabotage or a.export or a.check): return serve(make, a.log)
+    ap = argparse.ArgumentParser(prog="kirie.easel", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("run"); ap.add_argument("--raw", action="store_true", help="shapes stay where the model puts them"); ap.add_argument("--order"); ap.add_argument("--log"); ap.add_argument("--dir", default="draw"); ap.add_argument("--check", nargs="?", const="*"); ap.add_argument("--export", action="store_true"); ap.add_argument("--sabotage", metavar="PART"); ap.add_argument("--whole", action="store_true", help="the tall paper of the whole figure (easel_whole.py)")
+    a = ap.parse_args(); whole = a.whole and __import__("kirie.easel_whole", fromlist=["Tall"]); make = lambda: whole.Tall(a.run, a.raw, a.dir) if whole else Board(a.run, a.order.split(",")[::-1] if a.order else None, a.raw, a.dir)
+    if not (a.sabotage or a.export or a.check): return serve(make, a.log, whole.TOOLS if whole else TOOLS)
     B = make()
-    if a.sabotage: sys.exit(0 if sabotage(B, a.sabotage) else 1)
+    if a.sabotage: sys.exit(0 if (whole.sabotage if whole else sabotage)(B, a.sabotage) else 1)
     if a.export: B.export(B.cast.cels)
     elif a.check:
         for p in [p for p in B.order[::-1] if p in B.layers] if a.check == "*" else [a.check]: print(B.done(p, "looked at by hand")[0])

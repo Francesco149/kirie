@@ -32,6 +32,9 @@ class Cast:
                 p.setdefault(x, "")
             if not p.get("off"):
                 self.parts[k] = p
+        f = self.run.parent / "whole.json"
+        if sheet == "body" and f.exists():                                               # a drawn figure knows where its elbows and wrists are (easel_whole.py)
+            for k, v in json.loads(f.read_text()).get("joints", {}).items(): k in self.parts and self.parts[k].setdefault("joints", v)
         if any(not sheet and "earring" in (k + p["part"]).lower() for k, p in self.parts.items() if k not in base) and "head" in self.parts:      # earrings that hang by themselves are not on the head as well
             h = self.parts["head"]; h["part"] = h["part"].replace(" (with their earrings)", " (bare ears)"); h["without"] += "" if "earring" in h["without"] else ", no earrings"
         order = [k for k in (SHEETS[sheet] if sheet else ORDER) if k in self.parts]

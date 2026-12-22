@@ -260,7 +260,7 @@ class Arm:
         for i in rows:                                                                    # the outer edge, and the run of paint that begins there: an open jacket's front hangs further in
             c = np.flatnonzero(al[i]); c = c if side < 0 else c[::-1]; g = np.flatnonzero(np.abs(np.diff(c)) > 1); r = c[: g[0] + 1] if len(g) and g[0] > 12 else c; E[i] = r[0]; Wd[i] = abs(r[-1] - r[0]) + 1
         cuff = float(np.nanpercentile(Wd[i0 + int(.60 * n):i0 + int(.80 * n)], 60)); r = np.minimum(Wd / 2, .75 * cuff); C = nd.gaussian_filter1d(np.interp(np.arange(al.shape[0]), rows, (E - side * r)[rows]), .03 * n); at = lambda t: np.array([C[int(i0 + t * n)] * q + box[0], (i0 + t * n) * q + box[1]])
-        top = float(np.nanmedian(r[i0 + int(.05 * n):i0 + int(.15 * n)])) / n; self.r = cuff / 2 * q; s = spec or {}; self.S = np.array(s.get("shoulder", at(max(top, .06))), float); self.E = np.array(s.get("elbow", at(.47)), float); self.Wr = np.array(s.get("wrist", at(.80)), float); self.tip = at(.99)
+        top = float(np.nanmedian(r[i0 + int(.05 * n):i0 + int(.15 * n)])) / n; s = spec or {}; self.r = float(s["wide"][0]) / 2 if "wide" in s else cuff / 2 * q; self.S = np.array(s.get("shoulder", at(max(top, .06))), float); self.E = np.array(s.get("elbow", at(.47)), float); self.Wr = np.array(s.get("wrist", at(.80)), float); self.tip = at(.99)
 
     def bend(self, P, elbow, wrist):
         """degrees, + is outwards and up"""
