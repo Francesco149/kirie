@@ -149,7 +149,11 @@ def taffy(c): t = arms.pull; _all("pull", lambda V, A, B, k, *a, **w: t(V, A, B,
 def buried(c): t = arms.Rig.lowers; arms.Rig.lowers = lambda s, over: [t(s, o) for o in arms.OVER] if over == "body" else None      # every raised arm goes behind her hair
 def sliding_cup(c): t = arms.Rig.mesh; arms.Rig.mesh = lambda s, id, a, box, parent, tex=None, put=None, move=None, step=None: t(s, id, a, box, parent, tex, put, ({"ParamBodyAngleX": (-10, 0, 10)}, lambda q, V: V + [6 * q["ParamBodyAngleX"], 0]) if "_thing" in id else move)
 def spilling(c): t = arms.Rig._turn; arms.Rig._turn = lambda s, id, parent, at, ax, fn: t(s, id, parent, at, ax, (lambda q: 0.0) if id.startswith("Level") else fn)      # the wrist does not give way: the cup tips with the arm
-def loose_cup(c): K = _kind(c); t = K._lay; K._lay = lambda s, h, q: None if q == "thing" else (t(s, h, q), t(s, h, "thing") if q == "fingers" else None)      # it lies on the fingers instead of in them
+def loose_cup(c):
+    """it lies on the fingers instead of in them"""
+    K = _kind(c)
+    if any(p.via for p in arms.load(c)[0]): from .arms_via import Via as K
+    t = K._lay; K._lay = lambda s, h, q: None if q == "thing" else (t(s, h, q), t(s, h, "thing") if q == "fingers" else None)[0]
 def popping(c): _all("FADE", .02); _all("SHOW", .01); _all("POP", ((0, .1), (.3, .6), (.5, 1.06), (1, 1))); from . import arms_comes; arms_comes.TAKES = .06                                                              # what she holds is gone from one frame to the next
 def unpaired(c): K = _kind(c); t = K._both; n = arms.lead; K._both = lambda s, *a: (_all("lead", lambda *b: (0.0, 0.0, 1.0, 1.0)), t(s, *a), _all("lead", n))[1]      # the arms do not reach for what both hands hold. (Restored as soon as the rotations are made)
 def pinned(c):
