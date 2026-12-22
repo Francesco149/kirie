@@ -261,12 +261,13 @@ class Arm:
             c = np.flatnonzero(al[i]); c = c if side < 0 else c[::-1]; g = np.flatnonzero(np.abs(np.diff(c)) > 1); r = c[: g[0] + 1] if len(g) and g[0] > 12 else c; E[i] = r[0]; Wd[i] = abs(r[-1] - r[0]) + 1
         cuff = float(np.nanpercentile(Wd[i0 + int(.60 * n):i0 + int(.80 * n)], 60)); r = np.minimum(Wd / 2, .75 * cuff); C = nd.gaussian_filter1d(np.interp(np.arange(al.shape[0]), rows, (E - side * r)[rows]), .03 * n); at = lambda t: np.array([C[int(i0 + t * n)] * q + box[0], (i0 + t * n) * q + box[1]])
         top = float(np.nanmedian(r[i0 + int(.05 * n):i0 + int(.15 * n)])) / n; s = spec or {}; self.r = float(s["wide"][0]) / 2 if "wide" in s else cuff / 2 * q; self.S = np.array(s.get("shoulder", at(max(top, .06))), float); self.E = np.array(s.get("elbow", at(.47)), float); self.Wr = np.array(s.get("wrist", at(.80)), float); self.tip = at(.99)
+        low = [i for i in rows if i > i0 + .45 * n]; x = np.arange(al.shape[1]); far = [float((-side * (x[al[i]] - C[i])).max()) for i in low]; self.span = max(self.r, float(np.percentile(far, 99.5)) * q / 1.45 if far else 0.0)      # how far towards the body forearm and hand reach: all of that turns with them. Measured from a slim wrist alone, the fingertips stayed behind and smeared
 
     def bend(self, P, elbow, wrist):
-        """degrees, + is outwards and up"""
-        P = np.asarray(P, float)
+        """degrees, + is outwards and up. What turns with a joint is settled on the arm as it is drawn: a hand that the wrist has already turned inwards is still a hand, and goes with the elbow whole"""
+        P = np.asarray(P, float); P0 = P
         for J, from_, ang, soft in ((self.Wr, self.E, wrist, .4), (self.E, self.S, elbow, .65)):
-            d = J - from_; d = d / np.hypot(*d); e = (P - J) @ d; n = (P - J) @ [-d[1], d[0]]; inner = np.abs(n) * (np.sign(n) == np.sign(np.array([-self.side, 0]) @ [-d[1], d[0]])); a = np.radians(-self.side * ang) * ss(-soft * self.r, soft * self.r, e) * (1 - ss(1.5 * self.r, 2.3 * self.r, inner)); X, Y = (P - J).T; P = J + np.stack([X * np.cos(a) - Y * np.sin(a), X * np.sin(a) + Y * np.cos(a)], 1)
+            d = J - from_; d = d / np.hypot(*d); e = (P0 - J) @ d; n = (P0 - J) @ [-d[1], d[0]]; inner = np.abs(n) * (np.sign(n) == np.sign(np.array([-self.side, 0]) @ [-d[1], d[0]])); a = np.radians(-self.side * ang) * ss(-soft * self.r, soft * self.r, e) * (1 - ss(1.5 * self.span, 2.3 * self.span, inner)); X, Y = (P - J).T; P = J + np.stack([X * np.cos(a) - Y * np.sin(a), X * np.sin(a) + Y * np.cos(a)], 1)
         return P
 
     def drape(self, P, elbow, wrist, swing):
