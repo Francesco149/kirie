@@ -1,7 +1,7 @@
 face_box = [1120, 1030, 2370, 2280]
 name = "Kiriko"
 mouth = "plain"
-bust = {at = [[0.40, 0.725], [0.60, 0.725]], r = [0.13, 0.095], give = 1.0}
+bust = {side = [[0.27, 0.745], [0.727, 0.745]], under = [[0.385, 0.812], [0.61, 0.812]], give = 1, hang = 0.6}
 [parts.hair_back]
 off = true      # the hair that hangs behind her is one closed mass: there is nothing more to see behind it
 

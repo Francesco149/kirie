@@ -1,6 +1,6 @@
 name = "Marisol"
 mouth = "plain"
-bust = {at = [[0.39, 0.64], [0.61, 0.64]], r = [0.10, 0.08], give = 0.9}
+bust = {side = [[0.3, 0.63], [0.702, 0.63]], under = [[0.4, 0.71], [0.6, 0.71]], give = 0.9, hang = 0.9}
 
 [parts.body]
 without = "+, no brass whistle (the brown cord round her neck stays, down to the knot)"

@@ -80,12 +80,20 @@
  "bend": 7.5,
  "seat_lag": 0.066,
  "seat_lead": 0.25,
- "chest_below": [
-  0.5,
-  1.4
+ "chest_under": [
+  1.09,
+  1.5
  ],
- "chest_apart": [
-  0.4,
-  1.4
- ]
+ "chest_side": [
+  1.35,
+  2.35
+ ],
+ "chest_lines": [
+  0.5,
+  1.0
+ ],
+ "chest_volume": 0.55,
+ "chest_still": 0.22,
+ "chest_travel": 0.15,
+ "aslant": 3.6
 }

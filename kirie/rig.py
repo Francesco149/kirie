@@ -259,7 +259,7 @@ def build(cast, f, out, atlas=4096):
     for k in ("ParamHairFront", "ParamHairSide", "ParamHairSideTip", "ParamHairBack", "ParamHairBackTip"): P(k, -1, 1)
 
     M = .16 * W_; all_ = (-M, -M, W_ + M, H_ + M) if not far else (m.at[0], -M, m.at[0] + m.W, m.H + .02 * m.H)
-    m.warp("BodyTurn", None, all_, 38 if far else 10, 20 if far else 10, dict(ParamBodyAngleX=(-10, 0, 10), ParamBodyAngleY=(-10, 0, 10), ParamBodyAngleZ=(-10, 0, 10)), lambda p, g: B.sway(g, p["ParamBodyAngleX"], p["ParamBodyAngleY"], p["ParamBodyAngleZ"]))
+    m.warp("BodyTurn", None, all_, 44 if far else 26, 26 if far else 22, dict(ParamBodyAngleX=(-10, 0, 10), ParamBodyAngleY=(-10, 0, 10), ParamBodyAngleZ=(-10, 0, 10)), lambda p, g: B.sway(g, p["ParamBodyAngleX"], p["ParamBodyAngleY"], p["ParamBodyAngleZ"]))
     m.warp("Breath", "BodyTurn", all_, 24 if far else 10, 6, dict(ParamBreath=(0, 1)), lambda p, g: B.breath(g, p["ParamBreath"]))
     top = "Breath"; phys = Strings(R); m.brows = {}; m.pair = even.brows(cast, f, LIM["even_mend"])
     if C_:                                                                     # each side a weight of its own, with a tip that comes after it (pose.Chest)

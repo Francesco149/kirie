@@ -69,7 +69,7 @@ def check_model(cast, f, R, C=None, far=None, width=640):
         for c in cast.sheets(): s = json.loads((c.run / "sheet.json").read_text()); _motion(c, Window(F, s["at"], s["px"], s["size"], info["sheets"]), Q, (far or {}).get(c.sheet) or Cels(c), {i: q for i, (sh, q) in info["sheets"].items() if sh == c.sheet}, R, width, only=True)
         _stand(F, Q, f, R, info["sheets"])
         _seams(S, PS, {i: q for i, (_, q) in info["sheets"].items()}, R, " (head)")        # neck and body too: only the head's own poses move the one against the other
-    _rest(cast, S, f, R); _turn(S, PS, f, R, W and width / W); _travel(cast, S, PS, f, R, parts); _through(S, PS, f, R); _gap(cast, S, PS, f, R, parts); _bend(S, PS, f, R, C); _seat(cast, S, PS, f, R, C, parts); _eyes(m3, f, R); _blink(m3, f, R); _even(cast, m3, f, R, S.j["params"], drawn); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
+    _rest(cast, S, f, R); _turn(S, PS, f, R, W and width / W); _travel(cast, S, PS, f, R, parts); _through(S, PS, f, R); _gap(cast, S, PS, f, R, parts); _torso(cast, m3, f, R, [i for i in S.ids if parts.get(i) == "body"] + [i for i, (_, q) in (info.get("sheets") or {}).items() if q == "body"]); _bend(S, PS, f, R, C); _seat(cast, S, PS, f, R, C, parts); _eyes(m3, f, R); _blink(m3, f, R); _even(cast, m3, f, R, S.j["params"], drawn); _physics(m3, R); st_ = next((cast.run / "model/export").glob("*.moc3")).stat().st_size / 1e6
     n = sum(S.j["verts"]); lim = (LIM["verts"], LIM["moc_mb"]) if not info.get("sheets") else (1.4 * LIM["verts"], 2 * LIM["moc_mb"]); R.add("size", "moc3", [n, round(st_, 1)], list(lim), n <= lim[0] and st_ <= lim[1]); return S
 
 
@@ -210,6 +210,27 @@ def _stand(S, Q, f, R, sheets):
     for id, (sh, q) in sheets.items():
         if q not in ("arm_r", "arm_l"): continue
         p = S.points(0, id); a, b = p[:, 1].argmin(), p[:, 1].argmax(); n0 = np.hypot(*(p[a] - p[b])); straight = [k for k in range(S.n) if not any(Q[k].get(f"ParamArm{c}B") for c in "LR")]; v = max((abs(np.hypot(*(S.points(k, id)[a] - S.points(k, id)[b])) / n0 - 1), k) for k in straight); R.add("stand", q, round(float(v[0]), 3), LIM["arm"], v[0] <= LIM["arm"], note="" if v[0] <= LIM["arm"] else f"the arm changes its length at {json.dumps(Q[v[1]])}")
+
+
+def _torso(cast, m3, f, R, ids):
+    """chest: when her breasts swing, all of each swings: the drawn underside goes at least about half as far as the tip, while the collarbone and the ribs below stay. aslant: when the body turns it turns; the line down its middle does not lean over, in degrees. ids: the meshes of the torso"""
+    from .pose import Chest
+    h = f["head"]; r = h["R"]; b = cast.opt("bust"); t = lambda **k: {f"ParamBust{s}{a}": v for s in "LR" for a, v in k.items()}; P = [{}, {B + "X": 10}, {B + "X": -10}] + ([t(Y=1), t(Y=-1), t(X=1), t(X=-1)] if b else []); S = Shot(m3, P); cx = cast.opt("body_cx", h["cx"])
+    def follow(p):
+        """a point of the drawing through all poses, on the mesh that holds it"""
+        def inside(i): q, T = S.points(0, i), S.T[S.ids.index(i)]; a, b_, c = q[T[:, 0]], q[T[:, 1]], q[T[:, 2]]; k = lambda u, v: (v[:, 0] - u[:, 0]) * (p[1] - u[:, 1]) - (v[:, 1] - u[:, 1]) * (p[0] - u[:, 0]); w = np.stack([k(a, b_), k(b_, c), k(c, a)]); return bool(((w >= 0).all(0) | (w <= 0).all(0)).any())
+        i = next((i for i in ids if inside(i)), None); return None if i is None else np.array([track(S, k, i, p)[0] for k in range(S.n)]) - p
+    low = S.H * .985 if S.full[3] <= 1.2 * S.H else h["chin"] + 4.6 * r; a = follow([cx, h["chin"] + 1.35 * r]); c = next((q for y in np.linspace(low, h["chin"] + 2.6 * r, 9) if (q := follow([cx, low := float(y)])) is not None), None)
+    if a is not None and c is not None: v = max(abs(np.degrees(np.arctan((a[k, 0] - c[k, 0]) / (low - h["chin"] - 1.35 * r)))) for k in (1, 2)); R.add("aslant", "body", round(float(v), 1), LIM["aslant"], v <= LIM["aslant"], note="" if v <= LIM["aslant"] else "turning, she leans over sideways like a wet box: below the chest too little goes along")
+    if not b: return
+    C = Chest(b, (S.W, S.H)); vol, still, far = [], [], []
+    for i in (0, 1):
+        tip, und = follow(C.at[i]), follow(C.under[i] - [0, .06 * C.ry[i]]); rest = [q for q in (follow([C.mid, C.at[i, 1] - 2.1 * C.ry[i]]), follow([C.under[i, 0], C.under[i, 1] + (C.hang + .12) * C.ry[i]])) if q is not None]
+        if tip is None or und is None: continue
+        d = lambda q, k: float(np.hypot(*q[k])); vol += [d(und, k) / max(d(tip, k), 1e-6) for k in (3, 4)]; still += [d(q, k) / max(d(tip, k), 1e-6) for q in rest for k in (3, 4, 5, 6)]; far += [d(tip, k) / C.ry[i] for k in (3, 4)]
+    if vol: R.add("chest", "volume", round(min(vol), 2), LIM["chest_volume"], min(vol) >= LIM["chest_volume"], note="how far the drawn underside goes, as a share of the tip's way" + ("" if min(vol) >= LIM["chest_volume"] else ": only the upper part of her breasts moves, the rest is stuck to the ribs"))
+    if still: R.add("chest", "ribs", round(max(still), 2), LIM["chest_still"], max(still) <= LIM["chest_still"], note="how far collarbone and ribs go along, as a share of the tip's way")
+    if far: v = min(far) / max(C.give, .1); R.add("chest", "travel", round(v, 2), LIM["chest_travel"], v >= LIM["chest_travel"], note="the tip's way at full swing, in half heights of a breast")
 
 
 def _through(S, PS, f, R, width=520):

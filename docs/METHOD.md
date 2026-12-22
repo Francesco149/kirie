@@ -69,7 +69,9 @@ A model that ends at the waist falls apart as soon as it leans: the arms are pin
    like any other cel, with the same gates and the same loop.
 
 The joint is the neck, behind the chin, where two cels have always met. Everywhere else the parts of the body overlap, and **torso, skirt and legs move by one and the same function of the place**, so nothing slips at a waist or a hem.
-The figure stands on its soles, leans from the hips with the hips going the other way, and turns as a solid: the chest all the way, the hips half, the feet not at all. An arm hangs from its shoulder joint:
+The figure stands on its soles, leans from the hips with the hips going the other way, and turns as a solid: the chest all the way, the hips most of it, the feet not at all. A half figure is a whole one of which the picture
+shows the upper part: its hips and feet are taken to lie below the edge and it moves about them all the same; only the edge itself never rises. Breasts are two volumes on the ribs (`bust`): all that lies inside the drawn outline
+moves together, the underside too, the tip most; the collarbone and the ribs stay, clothes below go along a little. Each hangs on a spring of its own, and its tip comes after it. An arm hangs from its shoulder joint:
 it goes where the shoulder goes, on a real rotation, and bends at elbow and wrist.
 
 **An open jacket is five parts**, not two: each sleeve with its hand, each front panel, and the inside of its back. Panel and sleeve in one picture look fine until the elbow bends.

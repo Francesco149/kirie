@@ -7,7 +7,7 @@ the eyes and brows. `hair_long`, loose hair that hangs down behind the shoulders
 ```toml
 name = "Kiriko"
 mouth = "plain"                                   # plain, small, wide, cat, fang
-bust = {at = [[0.405, 0.63], [0.60, 0.63]], r = [0.105, 0.075], give = 1.0}      # optional: centres, half sizes, how freely
+bust = {side = [[0.31, 0.62], [0.69, 0.62]], under = [[0.39, 0.68], [0.61, 0.68]], give = 1.0, hang = 0.8}      # optional: the widest and the lowest point of each breast
 
 [parts.hair_front]
 part = "+, together with the silver scissors hair clip"     # "+ ..." adds to the standard wording, anything else replaces it
@@ -80,7 +80,7 @@ For `[parts.NAME]`, and for `[body.NAME]`, `[legs.NAME]`, `[back.NAME]` of the w
 |---|---|
 | `name` | what the model is called |
 | `mouth` | `plain`, `small`, `wide`, `cat`, `fang`. `fang` keeps the drawn line at closure with extra stroke weight. Positive form lifts the canine side and reveals a single upper tooth as the smile opens; round vowels cover it. `ParamMouthOpenY = 0.0` in `[rest]` gives a closed smile |
-| `bust` | optional: `{at = [[x, y], [x, y]], r = [half width, half height], give = 1.0}`, the two middles, half sizes, how freely they move |
+| `bust` | optional: `{side = [[x, y], [x, y]], under = [[x, y], [x, y]], give = 1.0, hang = 0.8}`. `side`: the widest point of each breast, on its drawn outline at the side. `under`: its lowest point, where the underside is drawn: an outline, the edge of the shadow below it, the place where the cloth falls in. **Not the neckline and not the edge of the top.** `kirie grid NAME` shows the places, `kirie check` draws the marks into `runs/NAME/chest.jpg`: look at it. `give`: how freely they move. `hang`: how far the clothes below go along, in half heights: 0.4 over a belt or a sash, 0.6 for something tight, 1 for a loose sweater or a cape |
 | `order` | array of part names from back to front, at the top or in `[body]`, `[legs]`, `[back]`: fixes an ambiguous overlap (a braid that must always stay behind the face). Left out, it is solved from the pictures |
 | `texture_scale`, `atlas` | the size of the textures against the cels (.75), and of one texture page (4096) |
 | `face_box` | `[x0, y0, x1, y1]`: the square the small face parts are painted from. Left out, found from the bald head |
